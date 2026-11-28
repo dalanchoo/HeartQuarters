@@ -571,16 +571,17 @@ function Lightbox({ photo, expressionNames = [], imageUrl, note, starred, starDi
     onRate(rating).catch((e: unknown) => setConfirmError(`The rating could not be saved: ${e instanceof Error ? e.message : String(e)}`));
   };
   const [assessmentId, setAssessmentId] = useState(''); const [assessmentMessage, setAssessmentMessage] = useState(''); const [assessmentBusy, setAssessmentBusy] = useState(false);
+  const [assessmentModels, setAssessmentModels] = useState<Record<AiId, string> | null>(null);
   // All three AIs are checked by default; John can untick any of them for a reassessment.
   const [assessAis, setAssessAis] = useState<AiId[]>(['claude', 'codex', 'gemini']);
-  useEffect(() => { setAssessmentId(''); setAssessmentMessage(''); setAssessmentBusy(false); }, [photo.path]);
+  useEffect(() => { setAssessmentId(''); setAssessmentMessage(''); setAssessmentBusy(false); setAssessmentModels(null); }, [photo.path]);
   useEffect(() => {
     if (!assessmentId) return;
     let alive = true;
-    const check = async () => { try { const job = await getJson<{ state: 'working' | 'done' | 'failed'; error?: string; models: Record<'claude' | 'codex' | 'gemini', string> }>(`/api/expressions/assessment?id=${encodeURIComponent(assessmentId)}`); if (!alive) return; if (job.state === 'working') { setAssessmentMessage(`Assessing: ${AI_OPTIONS.filter(a => job.models[a.id] !== 'skipped').map(a => `${a.name} ${job.models[a.id]}`).join(', ')}.`); return; } setAssessmentId(''); setAssessmentBusy(false); if (job.state === 'done') { setAssessmentMessage(`${AI_OPTIONS.filter(a => job.models[a.id] !== 'skipped').length === 3 ? 'All three assessments are' : 'The assessment is'} complete. Unconfirmed guesses below 75% were omitted; confirmed and disconfirmed attributes were kept.`); onAssessmentDone?.(); } else setAssessmentMessage(job.error ?? 'Assessment failed.'); } catch (e) { if (alive) { setAssessmentId(''); setAssessmentBusy(false); setAssessmentMessage(e instanceof Error ? e.message : String(e)); } } };
+    const check = async () => { try { const job = await getJson<{ state: 'working' | 'done' | 'failed'; error?: string; models: Record<'claude' | 'codex' | 'gemini', string> }>(`/api/expressions/assessment?id=${encodeURIComponent(assessmentId)}`); if (!alive) return; setAssessmentModels(job.models); if (job.state === 'working') { setAssessmentMessage(`Assessing: ${AI_OPTIONS.filter(a => job.models[a.id] !== 'skipped').map(a => `${a.name} ${job.models[a.id]}`).join(', ')}.`); return; } setAssessmentId(''); setAssessmentBusy(false); if (job.state === 'done') { setAssessmentMessage(`${AI_OPTIONS.filter(a => job.models[a.id] !== 'skipped').length === 3 ? 'All three assessments are' : 'The assessment is'} complete. Unconfirmed guesses below 75% were omitted; confirmed and disconfirmed attributes were kept.`); onAssessmentDone?.(); } else setAssessmentMessage(job.error ?? 'Assessment failed.'); } catch (e) { if (alive) { setAssessmentId(''); setAssessmentBusy(false); setAssessmentMessage(e instanceof Error ? e.message : String(e)); } } };
     void check(); const timer = setInterval(() => void check(), 3000); return () => { alive = false; clearInterval(timer); };
   }, [assessmentId]);
-  const assess = async () => { if (!assessAis.length) return; setAssessmentBusy(true); setAssessmentMessage('Preparing a blind assessment…'); try { const job = await postJson<{ id: string }>('/api/expressions/assess', { photo: photo.path, ais: assessAis }); setAssessmentId(job.id); onAssessmentStarted?.(job.id); setAssessmentMessage('Assessing photo… You can leave this view while it runs.'); } catch (e) { setAssessmentBusy(false); setAssessmentMessage(e instanceof Error ? e.message : String(e)); } };
+  const assess = async () => { if (!assessAis.length) return; setAssessmentBusy(true); setAssessmentModels({ claude: assessAis.includes('claude') ? 'waiting' : 'skipped', codex: assessAis.includes('codex') ? 'waiting' : 'skipped', gemini: assessAis.includes('gemini') ? 'waiting' : 'skipped' }); setAssessmentMessage('Preparing a blind assessment…'); try { const job = await postJson<{ id: string }>('/api/expressions/assess', { photo: photo.path, ais: assessAis }); setAssessmentId(job.id); onAssessmentStarted?.(job.id); setAssessmentMessage('Assessing photo… You can leave this view while it runs.'); } catch (e) { setAssessmentBusy(false); setAssessmentMessage(e instanceof Error ? e.message : String(e)); } };
 
   const [newFraming, setNewFraming] = useState('');
   const [newPose, setNewPose] = useState('');
@@ -774,10 +775,22 @@ function Lightbox({ photo, expressionNames = [], imageUrl, note, starred, starDi
                 <PhotoMarks reference={reference} referenceDisabled={referenceDisabled} onToggleReference={onToggleReference} starred={starred} starDisabled={starDisabled} onToggleStar={onToggleStar} rating={photo.rating} onRate={onRate ? rating => saveRating(rating) : undefined} />
               </div>
               {detailsExpanded && onTagAction && <div className="lb-assess-list small-text">
-                {AI_OPTIONS.map(a => <label key={a.id} className="lb-assess-row">
-                  <span><input type="checkbox" checked={assessAis.includes(a.id)} onChange={e => { const next = AI_OPTIONS.map(o => o.id).filter(id => id === a.id ? e.target.checked : assessAis.includes(id)); setAssessAis(next); }} /> {a.name}</span>
-                  <span className="muted">{photo.assessedAt?.[a.id] ?? ''}</span>
-                </label>)}
+                {AI_OPTIONS.map(a => {
+                  const status = assessmentModels?.[a.id] ?? 'skipped';
+                  return <label key={a.id} className="lb-assess-row">
+                    <span><input type="checkbox" checked={assessAis.includes(a.id)} onChange={e => { const next = AI_OPTIONS.map(o => o.id).filter(id => id === a.id ? e.target.checked : assessAis.includes(id)); setAssessAis(next); }} /> {a.name}</span>
+                    <span className="lb-assess-status">
+                      {status === 'working' || status === 'waiting'
+                        ? <span className="lb-assess-spinner" title="Assessing…" aria-label="Assessing" />
+                        : status === 'done'
+                        ? <span className="lb-assess-done" title="Assessment complete" aria-label="Done">✓</span>
+                        : status === 'failed'
+                        ? <span className="lb-assess-failed" title="Assessment failed" aria-label="Failed">✕</span>
+                        : <span className="muted" title="Not requested in this assessment" aria-label="Not requested">—</span>}
+                    </span>
+                    <span className="muted">{photo.assessedAt?.[a.id] ?? ''}</span>
+                  </label>;
+                })}
               </div>}
               {detailsExpanded && onTagAction && <div className="lb-controls-actions">
                 <button type="button" disabled={assessmentBusy || savingTag || assessAis.length === 0} onClick={() => void assess()} title="A blind assessment by the ticked AIs. Only all three mark the photo as assessed by all three.">Reassess</button>

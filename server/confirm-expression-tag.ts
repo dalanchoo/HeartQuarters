@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { safeResolve } from './config.js';
-import { REMOVED_LINE, allThreeAIsAgreed, clearExpressionIndex, expressionIndex, isExpressionPhoto, parseRemovedTags, parseTags } from './expressions.js';
+import { REMOVED_LINE, clearExpressionIndex, expressionIndex, isExpressionPhoto, parseRemovedTags, parseTags } from './expressions.js';
 import { writeFileSafely } from './files.js';
 import { FRAMING_TAGS, MORPHOLOGY_TAGS, POSE_TAGS } from './expression-attribute-vocabulary.js';
 
@@ -42,7 +42,7 @@ export function disconfirmExpressionTag(photoPath: string, name: string, confide
   writeFileSafely(sidecar, lines.join('')); clearExpressionIndex();
 }
 
-/** Remove exactly the tag the user reviewed; keep a "# Removed:" record when all three AIs had agreed on it. */
+/** Remove exactly the tag the user reviewed; keep a "# Removed:" record when any AI had assessed it. */
 export function removeExpressionTag(photoPath: string, name: string, confidence: unknown, confirmed: unknown): void {
   const photo = isExpressionPhoto(photoPath);
   if (!photo || !name || typeof confirmed !== 'boolean' || (confidence !== null && (typeof confidence !== 'number' || !Number.isFinite(confidence)))) throw new Error('That photo or tag is not available.');
@@ -51,7 +51,8 @@ export function removeExpressionTag(photoPath: string, name: string, confidence:
   const lines = fs.readFileSync(sidecar, 'utf8').split(/(?<=\n)/);
   const matching = lines.map((line, i) => ({ i, tag: parseTags(line)[0] })).filter(item => item.tag?.tag === name);
   if (matching.length !== 1 || matching[0].tag.confidence !== confidence || matching[0].tag.confirmed !== confirmed) throw new Error('The tag changed since it was shown. Refresh and try again.');
-  if (allThreeAIsAgreed(matching[0].tag)) lines[matching[0].i] = `# Removed: ${lines[matching[0].i]}`;
+  const hasAiAssessment = !!matching[0].tag.assessments && Object.keys(matching[0].tag.assessments).length > 0;
+  if (hasAiAssessment) lines[matching[0].i] = `# Removed: ${lines[matching[0].i]}`;
   else lines.splice(matching[0].i, 1);
   writeFileSafely(sidecar, lines.join(''));
   clearExpressionIndex();
