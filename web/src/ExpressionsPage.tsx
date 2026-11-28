@@ -28,7 +28,7 @@ import { FRAMING_TAGS, MORPHOLOGY_TAGS, POSE_TAGS } from '../../server/expressio
 import { matchesMarkFilter, matchesRatingFilter, ratingSearchWords, type Rating, type RatingChoice } from './expressionRating';
 import { PhotoMarkFilters, PhotoMarks } from './PhotoMarks';
 
-const isAiList = (v: unknown): v is AiId[] => Array.isArray(v) && v.length > 0 && v.every(x => x === 'claude' || x === 'codex' || x === 'gemini');
+const isAiList = (v: unknown): v is AiId[] => Array.isArray(v) && v.every(x => x === 'claude' || x === 'codex' || x === 'gemini');
 
 type TagAction = { kind: 'confirm' | 'disconfirm' | 'remove'; tag: ExpressionPhoto['tags'][number]; expression?: boolean } | { kind: 'add'; name: string; group: 'expression' | 'framing' | 'pose' | 'morphology' };
 
@@ -267,6 +267,7 @@ export function ExpressionsPage() {
     return filterSelectablePhotos(index.photos, [], { scope: 'all', category: current.path || '*', includeSub, query: '', attributes: pickedAttributes.include, excludeAttributes: pickedAttributes.exclude }).filter(p => (keptInView.includes(p.path) || (matchesMarkFilter(p.path, markFilter, references, likeness) && matchesRatingFilter(p, markFilter.ratings))) && matches(p, words) && matchesExpressionOrigin(p, origin) && matchesMotionFilter(p, motionFilter) && (assessmentFilter === 'all' || (assessmentFilter === 'three-ais' ? !!p.assessedByThreeAIs : !p.assessedByThreeAIs)) && (!conflictsOnly || threeAiDisagreements(p).length > 0) && (reviewFolders === 'all' || reviewExpressionFolder(p, categoryNames, reviewFolders) !== null));
   }, [index, current, includeSub, query, origin, motionFilter, assessmentFilter, conflictsOnly, markFilter, references, likeness, keptInView, libraryFilters, reviewFolders, categoryNames]);
 
+  const expressionNames = useMemo(() => [...new Set((index?.categories ?? []).filter(c => c.path).map(c => c.name))].sort((a, b) => a.localeCompare(b)), [index]);
   const gridActions = useRef<GridActions>(null as unknown as GridActions);
   gridActions.current = {
     open: setOpen,
@@ -394,6 +395,7 @@ export function ExpressionsPage() {
       {viewedPhoto && (
         <Lightbox
           photo={viewedPhoto}
+          expressionNames={expressionNames}
           starred={references.includes(viewedPhoto.path)}
           starDisabled={!referenceReady || referenceBusy}
           onToggleStar={() => void setReference(viewedPhoto.path, !references.includes(viewedPhoto.path))}
@@ -413,6 +415,7 @@ export function ExpressionsPage() {
         <Lightbox
           key={preview.imageUrl ?? preview.photo.path}
           photo={preview.photo}
+          expressionNames={expressionNames}
           imageUrl={preview.imageUrl}
           note={preview.note}
           starred={!preview.imageUrl && preview.photo.category !== '_Inbox' ? references.includes(preview.photo.path) : undefined}
@@ -556,8 +559,8 @@ function PhotoActions({ photo, rootDir, categories, onChanged }: {
   </div>;
 }
 
-function Lightbox({ photo, imageUrl, note, starred, starDisabled, onToggleStar, reference, referenceDisabled, onToggleReference, onClose, onPrev, onNext, onTagAction, onRate, onAssessmentStarted, onAssessmentDone }: {
-  photo: ExpressionPhoto; imageUrl?: string; /** A line above the tags, e.g. why they can't be confirmed here. */ note?: string; starred?: boolean; starDisabled?: boolean; onToggleStar?: () => void; reference?: boolean; referenceDisabled?: boolean; onToggleReference?: () => void; onClose: () => void; onPrev?: () => void; onNext?: () => void; onTagAction?: (photo: ExpressionPhoto, action: TagAction) => Promise<void>; onRate?: (rating: Rating | null) => Promise<void>; onAssessmentStarted?: (id: string) => void; onAssessmentDone?: () => void;
+function Lightbox({ photo, expressionNames = [], imageUrl, note, starred, starDisabled, onToggleStar, reference, referenceDisabled, onToggleReference, onClose, onPrev, onNext, onTagAction, onRate, onAssessmentStarted, onAssessmentDone }: {
+  photo: ExpressionPhoto; expressionNames?: string[]; imageUrl?: string; /** A line above the tags, e.g. why they can't be confirmed here. */ note?: string; starred?: boolean; starDisabled?: boolean; onToggleStar?: () => void; reference?: boolean; referenceDisabled?: boolean; onToggleReference?: () => void; onClose: () => void; onPrev?: () => void; onNext?: () => void; onTagAction?: (photo: ExpressionPhoto, action: TagAction) => Promise<void>; onRate?: (rating: Rating | null) => Promise<void>; onAssessmentStarted?: (id: string) => void; onAssessmentDone?: () => void;
 }) {
   const [pendingTag, setPendingTag] = useState<Extract<TagAction, { tag: ExpressionPhoto['tags'][number] }> | null>(null);
   const [savingTag, setSavingTag] = useState(false);
@@ -568,8 +571,8 @@ function Lightbox({ photo, imageUrl, note, starred, starDisabled, onToggleStar, 
     onRate(rating).catch((e: unknown) => setConfirmError(`The rating could not be saved: ${e instanceof Error ? e.message : String(e)}`));
   };
   const [assessmentId, setAssessmentId] = useState(''); const [assessmentMessage, setAssessmentMessage] = useState(''); const [assessmentBusy, setAssessmentBusy] = useState(false);
-  // Which AIs assess, remembered in this browser. All three by default.
-  const [assessAis, setAssessAis] = useRemembered<AiId[]>('hq-assess-ais', ['claude', 'codex', 'gemini'], isAiList);
+  // All three AIs are checked by default; John can untick any of them for a reassessment.
+  const [assessAis, setAssessAis] = useState<AiId[]>(['claude', 'codex', 'gemini']);
   useEffect(() => { setAssessmentId(''); setAssessmentMessage(''); setAssessmentBusy(false); }, [photo.path]);
   useEffect(() => {
     if (!assessmentId) return;
@@ -577,11 +580,12 @@ function Lightbox({ photo, imageUrl, note, starred, starDisabled, onToggleStar, 
     const check = async () => { try { const job = await getJson<{ state: 'working' | 'done' | 'failed'; error?: string; models: Record<'claude' | 'codex' | 'gemini', string> }>(`/api/expressions/assessment?id=${encodeURIComponent(assessmentId)}`); if (!alive) return; if (job.state === 'working') { setAssessmentMessage(`Assessing: ${AI_OPTIONS.filter(a => job.models[a.id] !== 'skipped').map(a => `${a.name} ${job.models[a.id]}`).join(', ')}.`); return; } setAssessmentId(''); setAssessmentBusy(false); if (job.state === 'done') { setAssessmentMessage(`${AI_OPTIONS.filter(a => job.models[a.id] !== 'skipped').length === 3 ? 'All three assessments are' : 'The assessment is'} complete. Unconfirmed guesses below 75% were omitted; confirmed and disconfirmed attributes were kept.`); onAssessmentDone?.(); } else setAssessmentMessage(job.error ?? 'Assessment failed.'); } catch (e) { if (alive) { setAssessmentId(''); setAssessmentBusy(false); setAssessmentMessage(e instanceof Error ? e.message : String(e)); } } };
     void check(); const timer = setInterval(() => void check(), 3000); return () => { alive = false; clearInterval(timer); };
   }, [assessmentId]);
-  const assess = async () => { setAssessmentBusy(true); setAssessmentMessage('Preparing a blind assessment…'); try { const job = await postJson<{ id: string }>('/api/expressions/assess', { photo: photo.path, ais: assessAis }); setAssessmentId(job.id); onAssessmentStarted?.(job.id); setAssessmentMessage('Assessing photo… You can leave this view while it runs.'); } catch (e) { setAssessmentBusy(false); setAssessmentMessage(e instanceof Error ? e.message : String(e)); } };
+  const assess = async () => { if (!assessAis.length) return; setAssessmentBusy(true); setAssessmentMessage('Preparing a blind assessment…'); try { const job = await postJson<{ id: string }>('/api/expressions/assess', { photo: photo.path, ais: assessAis }); setAssessmentId(job.id); onAssessmentStarted?.(job.id); setAssessmentMessage('Assessing photo… You can leave this view while it runs.'); } catch (e) { setAssessmentBusy(false); setAssessmentMessage(e instanceof Error ? e.message : String(e)); } };
 
   const [newFraming, setNewFraming] = useState('');
   const [newPose, setNewPose] = useState('');
   const [newMorphology, setNewMorphology] = useState('');
+  const [newExpression, setNewExpression] = useState('');
   const [confirmError, setConfirmError] = useState('');
   const [zoom, setZoom] = useState(1);
   const [detailsExpanded, setDetailsExpanded] = useState(true);
@@ -657,18 +661,27 @@ function Lightbox({ photo, imageUrl, note, starred, starDisabled, onToggleStar, 
   const saveTag = async (action: TagAction) => {
     if (!onTagAction) return;
     setSavingTag(true); setConfirmError('');
-    try { await onTagAction(photo, action); setPendingTag(null); setNewFraming(''); setNewPose(''); setNewMorphology(''); }
+    try { await onTagAction(photo, action); setPendingTag(null); setNewFraming(''); setNewPose(''); setNewMorphology(''); setNewExpression(''); }
     catch (e) { setConfirmError(e instanceof Error ? e.message : String(e)); }
     finally { setSavingTag(false); }
   };
   const showTags = (tags: ExpressionPhoto['tags'], expression = false) => <><div className="chips">{tags.map(t => {
     const conflict = (t.disconfirmed || t.removed) && allThreeAIsAgreed(t);
     return <span key={`${t.tag}${t.removed ? '-removed' : ''}`} className={`attribute-chip${t.confirmed ? ' confirmed' : t.disconfirmed ? ' disconfirmed' : t.removed ? ' removed' : ''}${conflict ? ' three-ai-conflict' : ''}`}>
-      <span title={conflict ? 'All three AIs agreed on this, but you disconfirmed or removed it' : t.confirmed ? 'Confirmed' : t.disconfirmed ? 'Disconfirmed' : t.removed ? 'Removed' : 'AI suggestion'}>
-        {conflict && <strong className="three-ai-conflict-mark" aria-label="All 3 AIs agreed">⚠ All 3 AIs · </strong>}
-        {t.tag}{t.disconfirmed ? ' · Disconfirmed' : t.removed ? ' · Removed' : ''}{!t.confirmed && !t.disconfirmed && !t.removed && !t.assessments && t.confidence !== null && ` ${t.confidence}%`}
-      </span>{t.assessments && <span className="attribute-assessments">{([['claude', 'Claude'], ['codex', 'ChatGPT'], ['gemini', 'Gemini']] as const).filter(([id]) => t.assessments?.[id] !== undefined).map(([id, name]) => `${name} ${t.assessments?.[id]}%`).join(' · ')}</span>}
-      {onTagAction && <>{!t.confirmed && <button type="button" disabled={savingTag} onClick={() => void saveTag({ kind: 'confirm', tag: t, expression })}>Confirm</button>}{!t.disconfirmed && <button type="button" disabled={savingTag} onClick={() => void saveTag({ kind: 'disconfirm', tag: t })}>Disconfirm</button>}{!t.removed && <button type="button" disabled={savingTag} onClick={() => setPendingTag({ kind: 'remove', tag: t })} aria-label={`Remove ${t.tag}`}>×</button>}</>}
+      <details className="attribute-chip-details" open>
+        <summary className="attribute-chip-name" title={conflict ? 'All three AIs agreed on this, but you disconfirmed or removed it' : t.confirmed ? 'Confirmed' : t.disconfirmed ? 'Disconfirmed' : t.removed ? 'Removed' : 'AI suggestion'}>
+          {conflict && <strong className="three-ai-conflict-mark" aria-label="All 3 AIs agreed">⚠ All 3 AIs · </strong>}
+          <strong>{t.tag}</strong>{t.disconfirmed ? ' · Disconfirmed' : t.removed ? ' · Removed' : ''}{!t.confirmed && !t.disconfirmed && !t.removed && !t.assessments && t.confidence !== null && ` ${t.confidence}%`}
+        </summary>
+        {t.assessments && <span className="attribute-assessments">{([['claude', 'Claude'], ['codex', 'ChatGPT'], ['gemini', 'Gemini']] as const).filter(([id]) => t.assessments?.[id] !== undefined).map(([id, name]) => <span key={id}>{name} {t.assessments?.[id]}%</span>)}</span>}
+      </details>
+      {onTagAction && <span className="attribute-chip-actions">
+        {(!t.confirmed || !t.disconfirmed) && <span className="attribute-chip-stack">
+          {!t.confirmed && <button type="button" disabled={savingTag} onClick={() => void saveTag({ kind: 'confirm', tag: t, expression })}>Confirm</button>}
+          {!t.disconfirmed && <button type="button" disabled={savingTag} onClick={() => void saveTag({ kind: 'disconfirm', tag: t })}>Disconfirm</button>}
+        </span>}
+        {!t.removed && <button type="button" className="attribute-chip-remove" disabled={savingTag} onClick={() => setPendingTag({ kind: 'remove', tag: t })} aria-label={`Remove ${t.tag}`}>×</button>}
+      </span>}
     </span>;
   })}</div>{pendingTag && tags.some(t => t.tag === pendingTag.tag.tag) && <div className="attribute-confirmation" role="alertdialog" aria-label={`${pendingTag.kind === 'confirm' ? 'Confirm' : 'Remove'} ${pendingTag.tag.tag}`}><p>{pendingTag.kind === 'confirm' ? `Confirm that ${pendingTag.tag.tag} applies to this photo?` : `Remove ${pendingTag.tag.tag} from this photo?`}</p><div className="attribute-confirmation-buttons"><button disabled={savingTag} onClick={() => void saveTag(pendingTag)}>{pendingTag.kind === 'confirm' ? 'Confirm Attribute' : 'Remove Attribute'}</button><button disabled={savingTag} onClick={() => setPendingTag(null)}>Cancel</button></div></div>}</>;
 
@@ -692,25 +705,9 @@ function Lightbox({ photo, imageUrl, note, starred, starDisabled, onToggleStar, 
         </div>
         {onNext && <button className="lb-nav lb-next" onClick={onNext} title="Next (→)">›</button>}
         <div className={`lb-info${detailsExpanded ? '' : ' is-collapsed'}`}>
-          <div className="lb-details">
-          <div className="lb-title">
-            <div className="lb-title-name">
-              <PhotoMarks reference={reference} referenceDisabled={referenceDisabled} onToggleReference={onToggleReference} starred={starred} starDisabled={starDisabled} onToggleStar={onToggleStar} rating={photo.rating} onRate={onRate ? rating => saveRating(rating) : undefined} />
-              <strong>{photo.name}</strong>
-              <span className="muted">{photo.category.split('/').join(' › ')}</span>
-            </div>
-            {detailsExpanded && onTagAction && <span className="expression-assess analysis-plan small-text">{AI_OPTIONS.map(a => <label key={a.id}><input type="checkbox" checked={assessAis.includes(a.id)} onChange={e => { const next = AI_OPTIONS.map(o => o.id).filter(id => id === a.id ? e.target.checked : assessAis.includes(id)); if (next.length) setAssessAis(next); }} /> {a.name}</label>)}<button type="button" disabled={assessmentBusy || savingTag} onClick={() => void assess()} title="A blind assessment by the ticked AIs. Only all three mark the photo as assessed by all three.">{assessAis.length === 3 ? 'Reassess With All Three AIs' : `Reassess With ${assessAis.map(aiName).join(' and ')}`}</button></span>}
-            {detailsExpanded && !imageUrl && <button type="button" className="small" onClick={() => void openInExplorer('expressions', photo.path)}>Select in Explorer</button>}
-            <button type="button" aria-expanded={detailsExpanded} aria-controls="expression-photo-details" onClick={() => { const el = viewport.current; if (el) center.current = { x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth, y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight }; setDetailsExpanded(open => !open); }}>{detailsExpanded ? 'Hide Details' : 'Show Details'}</button>
-          </div>
-          <div id="expression-photo-details" hidden={!detailsExpanded}>
+          <div className="lb-details" hidden={!detailsExpanded}>
+          <div id="expression-photo-details">
           {assessmentMessage && <p role="status">{assessmentMessage}</p>}
-          {photo.assessedAt && (
-            <p className="muted small-text">
-              <strong>Last Assessed:</strong>{' '}
-              {AI_OPTIONS.filter(a => photo.assessedAt?.[a.id]).map(a => `${a.name} ${photo.assessedAt![a.id]}`).join(' · ')}
-            </p>
-          )}
           {groups.details.length > 0 && showTags(groups.details)}
           {note && <p className="muted small-text">{note}</p>}
           {photo.generation && <div className="muted small-text expression-generation" aria-label="What the picture was asked to show">
@@ -719,21 +716,88 @@ function Lightbox({ photo, imageUrl, note, starred, starDisabled, onToggleStar, 
             <p>This is what the AI was asked to make. The tags and AI scores are what the picture actually shows.</p>
           </div>}
           <div className="attribute-groups">
-            <div className="attribute-row"><section><AttributeDefinitions title="Framing" file="Framing.txt" />{groups.framing.length ? showTags(groups.framing) : <p className="muted small-text">None recorded.</p>}</section>
-              {onTagAction && <div className="lb-attribute-control"><CategoryPicker label="Add Framing" value={newFraming} disabled={savingTag} onChange={setNewFraming} placeholder="Choose…" searchPlaceholder="Search framing…" emptyMessage="No matching attributes." options={FRAMING_TAGS.filter(name => !photo.tags.some(t => t.tag.toLowerCase() === name.toLowerCase())).map(name => ({ value: name, label: name.replace(/([a-z])([A-Z])/g, '$1 $2') }))} /><button aria-label="Add framing" disabled={savingTag || !newFraming} onClick={() => void saveTag({ kind: 'add', name: newFraming, group: 'framing' })}>Add</button></div>}</div>
-            <div className="attribute-row"><section><AttributeDefinitions title="Pose & Gaze" file="PoseGaze.txt" />{groups.pose.length ? showTags(groups.pose) : <p className="muted small-text">None recorded.</p>}</section>
-              {onTagAction && <div className="lb-attribute-control"><CategoryPicker label="Add Pose" value={newPose} disabled={savingTag} onChange={setNewPose} placeholder="Choose…" searchPlaceholder="Search pose…" emptyMessage="No matching attributes." options={POSE_TAGS.filter(name => !photo.tags.some(t => t.tag.toLowerCase() === name.toLowerCase())).map(name => ({ value: name, label: name.replace(/([a-z])([A-Z])/g, '$1 $2') }))} /><button aria-label="Add pose" disabled={savingTag || !newPose} onClick={() => void saveTag({ kind: 'add', name: newPose, group: 'pose' })}>Add</button></div>}</div>
-            <div className="attribute-row"><section><AttributeDefinitions title="Morphology" file="Morphology.txt" />{groups.morphology.length ? showTags(groups.morphology) : <p className="muted small-text">None recorded.</p>}</section>
-              {onTagAction && <div className="lb-attribute-control"><CategoryPicker label="Add Morphology" value={newMorphology} disabled={savingTag} onChange={setNewMorphology} placeholder="Choose…" searchPlaceholder="Search morphology…" emptyMessage="No matching attributes." options={MORPHOLOGY_TAGS.filter(name => !photo.tags.some(t => t.tag.toLowerCase() === name.toLowerCase())).map(name => ({ value: name, label: name.replace(/([a-z])([A-Z])/g, '$1 $2') }))} /><button aria-label="Add morphology" disabled={savingTag || !newMorphology} onClick={() => void saveTag({ kind: 'add', name: newMorphology, group: 'morphology' })}>Add</button></div>}</div>
-            <section><h4>Expressions</h4>{groups.expressions.length ? showTags(groups.expressions, true) : <p className="muted small-text">None recorded.</p>}
-            </section>
+            <details className="yt-section attribute-section attribute-expressions" open>
+              <summary>Expressions <span className="muted">{groups.expressions.length}</span></summary>
+              <div className="attribute-col-head">
+                <AttributeDefinitions file="ExpressionCategories.txt">
+                  {onTagAction && expressionNames.length > 0 && <div className="lb-attribute-control"><CategoryPicker label="Add Expression" value={newExpression} disabled={savingTag} onChange={setNewExpression} placeholder="Choose…" searchPlaceholder="Search expressions…" emptyMessage="No matching expressions." options={expressionNames.filter(name => !photo.tags.some(t => t.tag.toLowerCase() === name.toLowerCase())).map(name => ({ value: name, label: name.replace(/([a-z])([A-Z])/g, '$1 $2') }))} /><button aria-label="Add expression" disabled={savingTag || !newExpression} onClick={() => void saveTag({ kind: 'add', name: newExpression, group: 'expression' })}>Add</button></div>}
+                </AttributeDefinitions>
+              </div>
+              {groups.expressions.length ? showTags(groups.expressions, true) : <p className="muted small-text">None recorded.</p>}
+            </details>
+            <div className="attribute-columns">
+              <details className="yt-section attribute-section attribute-column" open>
+                <summary>Framing <span className="muted">{groups.framing.length}</span></summary>
+                <div className="attribute-col-head">
+                  <AttributeDefinitions file="Framing.txt">
+                    {onTagAction && <div className="lb-attribute-control"><CategoryPicker label="Add Framing" value={newFraming} disabled={savingTag} onChange={setNewFraming} placeholder="Choose…" searchPlaceholder="Search framing…" emptyMessage="No matching attributes." options={FRAMING_TAGS.filter(name => !photo.tags.some(t => t.tag.toLowerCase() === name.toLowerCase())).map(name => ({ value: name, label: name.replace(/([a-z])([A-Z])/g, '$1 $2') }))} /><button aria-label="Add framing" disabled={savingTag || !newFraming} onClick={() => void saveTag({ kind: 'add', name: newFraming, group: 'framing' })}>Add</button></div>}
+                  </AttributeDefinitions>
+                </div>
+                {groups.framing.length ? showTags(groups.framing) : <p className="muted small-text">None recorded.</p>}
+              </details>
+              <details className="yt-section attribute-section attribute-column" open>
+                <summary>Pose &amp; Gaze <span className="muted">{groups.pose.length}</span></summary>
+                <div className="attribute-col-head">
+                  <AttributeDefinitions file="PoseGaze.txt">
+                    {onTagAction && <div className="lb-attribute-control"><CategoryPicker label="Add Pose" value={newPose} disabled={savingTag} onChange={setNewPose} placeholder="Choose…" searchPlaceholder="Search pose…" emptyMessage="No matching attributes." options={POSE_TAGS.filter(name => !photo.tags.some(t => t.tag.toLowerCase() === name.toLowerCase())).map(name => ({ value: name, label: name.replace(/([a-z])([A-Z])/g, '$1 $2') }))} /><button aria-label="Add pose" disabled={savingTag || !newPose} onClick={() => void saveTag({ kind: 'add', name: newPose, group: 'pose' })}>Add</button></div>}
+                  </AttributeDefinitions>
+                </div>
+                {groups.pose.length ? showTags(groups.pose) : <p className="muted small-text">None recorded.</p>}
+              </details>
+              <details className="yt-section attribute-section attribute-column" open>
+                <summary>Morphology <span className="muted">{groups.morphology.length}</span></summary>
+                <div className="attribute-col-head">
+                  <AttributeDefinitions file="Morphology.txt">
+                    {onTagAction && <div className="lb-attribute-control"><CategoryPicker label="Add Morphology" value={newMorphology} disabled={savingTag} onChange={setNewMorphology} placeholder="Choose…" searchPlaceholder="Search morphology…" emptyMessage="No matching attributes." options={MORPHOLOGY_TAGS.filter(name => !photo.tags.some(t => t.tag.toLowerCase() === name.toLowerCase())).map(name => ({ value: name, label: name.replace(/([a-z])([A-Z])/g, '$1 $2') }))} /><button aria-label="Add morphology" disabled={savingTag || !newMorphology} onClick={() => void saveTag({ kind: 'add', name: newMorphology, group: 'morphology' })}>Add</button></div>}
+                  </AttributeDefinitions>
+                </div>
+                {groups.morphology.length ? showTags(groups.morphology) : <p className="muted small-text">None recorded.</p>}
+              </details>
+            </div>
           </div>
           {confirmError && <p className="error">{confirmError}</p>}
           <p className="muted small-text">Use the mouse wheel or slider to zoom, and drag to pan. Click the photo to switch between fit and full size.</p>
           </div>
           </div>
-          <div className="lb-zoom"><label htmlFor="expression-zoom">Zoom</label><div className="lb-zoom-track"><input id="expression-zoom" type="range" min={originalSizePercent(fit, 1)} max="200" step="any" value={percent} onChange={(e) => changeZoom(snapOriginalSize(Number(e.target.value)) / (fit * 100))} /><button type="button" className="lb-zoom-original" style={{ top: `calc(${10000 / (200 - originalSizePercent(fit, 1))}% + ${8 - 1600 / (200 - originalSizePercent(fit, 1))}px)` }} onClick={() => changeZoom(1 / fit)} aria-label="Set zoom to 100%">100%</button></div><span>{percent < 10 ? percent.toFixed(1) : Math.round(percent)}%</span></div>
-          <button type="button" className="lb-close" onClick={onClose} aria-label="Close photo viewer" title="Close (Esc)">×</button>
+          <div className="lb-sidebar">
+            <div className="lb-controls">
+              <div className="lb-controls-buttons">
+                {detailsExpanded && !imageUrl && <button type="button" className="small" onClick={() => void openInExplorer('expressions', photo.path)}>Select in Explorer</button>}
+                <button type="button" aria-expanded={detailsExpanded} aria-controls="expression-photo-details" onClick={() => { const el = viewport.current; if (el) center.current = { x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth, y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight }; setDetailsExpanded(open => !open); }}>{detailsExpanded ? 'Hide Details' : 'Show Details'}</button>
+                <button type="button" className="lb-close" onClick={onClose} aria-label="Close photo viewer" title="Close (Esc)">×</button>
+              </div>
+              <div className="lb-title-name">
+                <strong>{photo.name}</strong>
+                <span className="muted">{photo.category.split('/').join(' › ')}</span>
+              </div>
+              <div className="lb-controls-marks">
+                <PhotoMarks reference={reference} referenceDisabled={referenceDisabled} onToggleReference={onToggleReference} starred={starred} starDisabled={starDisabled} onToggleStar={onToggleStar} rating={photo.rating} onRate={onRate ? rating => saveRating(rating) : undefined} />
+              </div>
+              {detailsExpanded && onTagAction && <div className="lb-assess-list small-text">
+                {AI_OPTIONS.map(a => <label key={a.id} className="lb-assess-row">
+                  <span><input type="checkbox" checked={assessAis.includes(a.id)} onChange={e => { const next = AI_OPTIONS.map(o => o.id).filter(id => id === a.id ? e.target.checked : assessAis.includes(id)); setAssessAis(next); }} /> {a.name}</span>
+                  <span className="muted">{photo.assessedAt?.[a.id] ?? ''}</span>
+                </label>)}
+              </div>}
+              {detailsExpanded && onTagAction && <div className="lb-controls-actions">
+                <button type="button" disabled={assessmentBusy || savingTag || assessAis.length === 0} onClick={() => void assess()} title="A blind assessment by the ticked AIs. Only all three mark the photo as assessed by all three.">Reassess</button>
+              </div>}
+              {detailsExpanded && !onTagAction && photo.assessedAt && (
+                <p className="muted small-text lb-last-assessed">
+                  <strong>Last Assessed:</strong>{' '}
+                  {AI_OPTIONS.filter(a => photo.assessedAt?.[a.id]).map(a => `${a.name} ${photo.assessedAt![a.id]}`).join(' · ')}
+                </p>
+              )}
+            </div>
+            <div className="lb-zoom">
+              <label htmlFor="expression-zoom">Zoom</label>
+              <div className="lb-zoom-track">
+                <input id="expression-zoom" type="range" min={originalSizePercent(fit, 1)} max="200" step="any" value={percent} onChange={(e) => changeZoom(snapOriginalSize(Number(e.target.value)) / (fit * 100))} />
+                <button type="button" className="lb-zoom-original" onClick={() => changeZoom(1 / fit)} aria-label="Set zoom to 100%">100%</button>
+              </div>
+              <span>{percent < 10 ? percent.toFixed(1) : Math.round(percent)}%</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -741,10 +805,11 @@ function Lightbox({ photo, imageUrl, note, starred, starDisabled, onToggleStar, 
 }
 
 /** Show the current library reference without leaving the photo viewer. */
-function AttributeDefinitions({ title, file }: { title: string; file: string }) {
+function AttributeDefinitions({ file, children }: { file: string; children?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const label = file.replace(/\.txt$/i, '');
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -752,9 +817,9 @@ function AttributeDefinitions({ title, file }: { title: string; file: string }) 
     void getText('expressions', file).then(value => { if (active) setText(value); }, (e: Error) => { if (active) setError(e.message); });
     return () => { active = false; };
   }, [open, file]);
-  return <><div className="attribute-heading"><h4>{title}</h4><button type="button" aria-label={`${open ? 'Hide' : 'View'} ${title} Definitions`} aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? 'Hide Definitions' : 'View Definitions'}</button></div>
-    {open && <div className="attribute-definitions" aria-label={`${title} Definitions`}>
-      <strong>{title} Definitions</strong>
+  return <><div className="attribute-col-controls"><button type="button" className="attribute-defs-button" aria-label={`${open ? 'Hide' : 'View'} ${label} Definitions`} aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? 'Hide Definitions' : 'View Definitions'}</button>{children}</div>
+    {open && <div className="attribute-definitions" aria-label={`${label} Definitions`}>
+      <strong>Definitions</strong>
       {error ? <p role="alert">Could not load {file}: {error}</p> : text === null ? <p>Loading definitions…</p> : text ? <pre>{text}</pre> : <p>This file is empty.</p>}
     </div>}
   </>;
