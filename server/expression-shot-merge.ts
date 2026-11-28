@@ -10,7 +10,7 @@ import { appDir, safeResolve } from './config.js';
 import { addToMatchingShot, changeShotList, checkShotSuggestions, cueKey, readShotList, shotFromSuggestion, shotHasSuggestion, SHOT_LIST_FILE, shotKey, type ExpressionShot } from './expression-shot-list.js';
 import { copyShotPictures } from './shot-reference.js';
 import { tagShots } from './expression-shot-tags.js';
-import { writable } from './safe-files.js';
+import { makeFolder, writable } from './safe-files.js';
 
 /** Asks an AI one question and gives back its answer. */
 export type AskText = (prompt: string) => Promise<string>;
@@ -145,15 +145,18 @@ export async function addShotsMerging(piece: string, input: unknown, ask: AskTex
 
 let merging = false;
 
-/** Saves a copy of the list as it is ("Expression Shot List (Before Merging 2026-11-25 1430).json"). Returns its name. */
-function keepCopy(): string {
+/** Where the list's backups go, out of the way of the expression folders. */
+export const BACKUP_FOLDER = '_Backups';
+/** Saves a copy of the list as it is in _Backups ("Expression Shot List (Before Merging 2026-11-25 1430).json"). Returns its name. */
+export function keepCopy(label = ''): string {
   const file = safeResolve('expressions', SHOT_LIST_FILE);
   const now = new Date(); const p = (n: number) => String(n).padStart(2, '0');
   const stamp = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}${p(now.getMinutes())}`;
   for (let n = 1; ; n++) {
-    const name = `Expression Shot List (Before Merging ${stamp}${n > 1 ? ` ${n}` : ''}).json`;
-    const copy = writable(path.join(path.dirname(file), name), 'expressions');
+    const name = `Expression Shot List (Before Merging ${label ? label + ' ' : ''}${stamp}${n > 1 ? ` ${n}` : ''}).json`;
+    const copy = writable(path.join(path.dirname(file), BACKUP_FOLDER, name), 'expressions');
     if (fs.existsSync(copy)) continue;
+    makeFolder(path.dirname(copy), 'expressions');
     fs.copyFileSync(file, copy, fs.constants.COPYFILE_EXCL);
     return name;
   }

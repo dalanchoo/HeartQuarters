@@ -118,7 +118,7 @@ describe('merging duplicate looks', () => {
     expect(result.merged).toBe(1);
     expect(result.shots.map(s => s.id)).toEqual([shots[0].id, shots[2].id]);
     expect(result.copy).toMatch(/^Expression Shot List \(Before Merging \d{4}-\d\d-\d\d \d{4}\)\.json$/);
-    expect(JSON.parse(fs.readFileSync(path.join(root, 'Expressions', result.copy!), 'utf8')).shots).toHaveLength(3);
+    expect(JSON.parse(fs.readFileSync(path.join(root, 'Expressions', '_Backups', result.copy!), 'utf8')).shots).toHaveLength(3);
     expect(shotReferences()[shots[0].id].pictures).toEqual(['reference-003.jpg', 'reference-002.png', 'reference-001.png']);
     // The merged look's own folder is left as it was.
     expect(fs.readdirSync(path.join(root, 'Refs', shots[1].id))).toContain('reference-002.jpg');
