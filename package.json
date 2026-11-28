@@ -10,7 +10,8 @@
     "start": "vite build && concurrently -k -n screens,engine -c magenta,blue \"vite build --watch --logLevel warn\" \"node server/watch-server.cjs\"",
     "serve": "tsx server/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "merge-expression": "tsx scripts/merge-expression.ts"
   },
   "dependencies": {
     "dompurify": "^3.4.17",
