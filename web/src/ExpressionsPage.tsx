@@ -14,7 +14,7 @@ import {
 import { AI_OPTIONS, aiName, useRemembered } from './AiChoice';
 import type { AiId } from './api';
 import { CopyButton } from './PackagingDoc';
-import { filterSelectablePhotos, openPhotoSelection, generationCategories, generationCategoryOnSwitch, readReferences, readyCandidateCount, saveReferences, readChosenLikeness, saveChosenLikeness } from './expressionPlanning';
+import { filterCategoryOptions, filterSelectablePhotos, openPhotoSelection, generationCategories, generationCategoryOnSwitch, readReferences, readyCandidateCount, saveReferences, readChosenLikeness, saveChosenLikeness } from './expressionPlanning';
 import { CategoryPicker } from './CategoryPicker';
 import { emptyPhotoFilters, ExpressionPhotoFilters, selectedAttributes } from './ExpressionPhotoFilters';
 import { ExpressionCandidates, ExpressionGenerator, LikenessPicker } from './ExpressionGenerator';
@@ -260,12 +260,19 @@ export function ExpressionsPage() {
 
   const categoryNames = useMemo(() => expressionCategoryNames(index?.categories ?? []), [index]);
   const current = byPath.get(selected) ?? byPath.get('');
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  // The search box narrows the list of expressions on the left, like the Photo Category dropdown (a match keeps its parents).
+  const treeVisible = useMemo(() => {
+    if (!index || !query.trim()) return null;
+    const options = index.categories.filter(c => c.path).map(c => ({ value: c.path, label: c.path.split('/').join(' > ') }));
+    const visible = new Set<string>();
+    for (const option of filterCategoryOptions(options, query)) { const parts = option.value.split('/'); for (let i = 1; i <= parts.length; i++) visible.add(parts.slice(0, i).join('/')); }
+    return visible;
+  }, [index, query]);
   const shown = useMemo(() => {
     if (!index || !current) return [];
     const pickedAttributes = selectedAttributes(libraryFilters);
-    return filterSelectablePhotos(index.photos, [], { scope: 'all', category: current.path || '*', includeSub, query: '', attributes: pickedAttributes.include, excludeAttributes: pickedAttributes.exclude }).filter(p => (keptInView.includes(p.path) || (matchesMarkFilter(p.path, markFilter, references, likeness) && matchesRatingFilter(p, markFilter.ratings))) && matches(p, words) && matchesExpressionOrigin(p, origin) && matchesMotionFilter(p, motionFilter) && (assessmentFilter === 'all' || (assessmentFilter === 'three-ais' ? !!p.assessedByThreeAIs : !p.assessedByThreeAIs)) && (!conflictsOnly || threeAiDisagreements(p).length > 0) && (reviewFolders === 'all' || reviewExpressionFolder(p, categoryNames, reviewFolders) !== null));
-  }, [index, current, includeSub, query, origin, motionFilter, assessmentFilter, conflictsOnly, markFilter, references, likeness, keptInView, libraryFilters, reviewFolders, categoryNames]);
+    return filterSelectablePhotos(index.photos, [], { scope: 'all', category: current.path || '*', includeSub, query: '', attributes: pickedAttributes.include, excludeAttributes: pickedAttributes.exclude }).filter(p => (keptInView.includes(p.path) || (matchesMarkFilter(p.path, markFilter, references, likeness) && matchesRatingFilter(p, markFilter.ratings))) && matchesExpressionOrigin(p, origin) && matchesMotionFilter(p, motionFilter) && (assessmentFilter === 'all' || (assessmentFilter === 'three-ais' ? !!p.assessedByThreeAIs : !p.assessedByThreeAIs)) && (!conflictsOnly || threeAiDisagreements(p).length > 0) && (reviewFolders === 'all' || reviewExpressionFolder(p, categoryNames, reviewFolders) !== null));
+  }, [index, current, includeSub, origin, motionFilter, assessmentFilter, conflictsOnly, markFilter, references, likeness, keptInView, libraryFilters, reviewFolders, categoryNames]);
 
   const expressionNames = useMemo(() => [...new Set((index?.categories ?? []).filter(c => c.path).map(c => c.name))].sort((a, b) => a.localeCompare(b)), [index]);
   const gridActions = useRef<GridActions>(null as unknown as GridActions);
@@ -305,11 +312,11 @@ export function ExpressionsPage() {
         <input
           className="search"
           type="search"
-          placeholder="Search tags, e.g. joy frontal"
+          placeholder="Search expressions, e.g. fear"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <CategoryTree path="" childrenOf={children} byPath={byPath} selected={current.path} />
+        <CategoryTree path="" childrenOf={children} byPath={byPath} selected={current.path} visible={treeVisible} />
       </aside>
       {activeTab === 'library' && <SidebarResizer />}
 
@@ -384,7 +391,6 @@ export function ExpressionsPage() {
         {referenceError && <p className="error">{referenceError}</p>}
         <p className="muted">
           {photosLoaded ? `${shown.length} photo${shown.length === 1 ? '' : 's'}` : `${current.totalCount} photo${current.totalCount === 1 ? '' : 's'}`}
-          {words.length > 0 && ` matching “${query.trim()}”`}
         </p>
 
         {!photosLoaded && <p className="muted">Loading Photos…</p>}
@@ -469,14 +475,16 @@ function CategoryTree({
   childrenOf,
   byPath,
   selected,
+  visible,
 }: {
   path: string;
   childrenOf: Map<string, ExpressionCategory[]>;
   byPath: Map<string, ExpressionCategory>;
   selected: string;
+  visible: Set<string> | null;
 }) {
   const node = byPath.get(path);
-  if (!node) return null;
+  if (!node || (visible && path && !visible.has(path))) return null;
   const kids = childrenOf.get(path) ?? [];
   const link = (
     <a
@@ -496,19 +504,19 @@ function CategoryTree({
       <div>
         {link}
         {kids.map((k) => (
-          <CategoryTree key={k.path} path={k.path} childrenOf={childrenOf} byPath={byPath} selected={selected} />
+          <CategoryTree key={k.path} path={k.path} childrenOf={childrenOf} byPath={byPath} selected={selected} visible={visible} />
         ))}
       </div>
     );
   }
   if (kids.length === 0) return <div className="tree-leaf">{link}</div>;
-  const isOpen = selected === path || selected.startsWith(path + '/');
+  const isOpen = visible !== null || selected === path || selected.startsWith(path + '/');
   return (
     <details className="tree-node" open={isOpen}>
       <summary>{link}</summary>
       <div className="tree-children">
         {kids.map((k) => (
-          <CategoryTree key={k.path} path={k.path} childrenOf={childrenOf} byPath={byPath} selected={selected} />
+          <CategoryTree key={k.path} path={k.path} childrenOf={childrenOf} byPath={byPath} selected={selected} visible={visible} />
         ))}
       </div>
     </details>
