@@ -1282,6 +1282,21 @@ ul.ai-suggestions { list-style: none; padding-left: 0; }
 .brainstorm-messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.45rem; padding-right: 0.2rem; }
 .brainstorm-msg { border: 1px solid var(--line); border-radius: 8px; padding: 0.45rem 0.6rem; background: var(--bg); }
 .brainstorm-msg--john { background: var(--accent-soft); }
+.brainstorm-msg--claude { background: #fff0e5; border-color: #f0c29e; }
+.brainstorm-msg--claude .brainstorm-msg-head strong { color: #8c3b07; }
+.brainstorm-msg--codex { background: #e8f6ee; border-color: #a2d8ba; }
+.brainstorm-msg--codex .brainstorm-msg-head strong { color: #165e39; }
+.brainstorm-msg--gemini { background: #e8f1fe; border-color: #a4c3f4; }
+.brainstorm-msg--gemini .brainstorm-msg-head strong { color: #174ea6; }
+.ai-send-btn--claude { background: #ffebd9; border-color: #e4a16f; color: #7c3306; box-shadow: 0 2px 0 #cf8a56, 0 3px 6px #7c330618; }
+.ai-send-btn--claude:hover:not(:disabled) { background: #ffe0c4; border-color: #d48246; color: #612603; }
+.ai-send-btn--claude:active:not(:disabled) { background: #ffd3ad; box-shadow: 0 0 0 #cf8a56; }
+.ai-send-btn--codex { background: #dcf2e5; border-color: #7cc49b; color: #135332; box-shadow: 0 2px 0 #5ba87d, 0 3px 6px #13533218; }
+.ai-send-btn--codex:hover:not(:disabled) { background: #caeadd; border-color: #56ad7c; color: #0d3e24; }
+.ai-send-btn--codex:active:not(:disabled) { background: #b7e2ce; box-shadow: 0 0 0 #5ba87d; }
+.ai-send-btn--gemini { background: #dceafe; border-color: #84b0f0; color: #154594; box-shadow: 0 2px 0 #6293dc, 0 3px 6px #15459418; }
+.ai-send-btn--gemini:hover:not(:disabled) { background: #cbe0fd; border-color: #5c94e8; color: #0f3575; }
+.ai-send-btn--gemini:active:not(:disabled) { background: #b9d5fc; box-shadow: 0 0 0 #6293dc; }
 .brainstorm-msg-head { display: flex; align-items: center; gap: 0.45rem; margin-bottom: 0.2rem; }
 .brainstorm-add-note { margin-left: auto; }
 .brainstorm-msg-text { white-space: pre-wrap; font-size: 0.9rem; line-height: 1.38; overflow-wrap: anywhere; }

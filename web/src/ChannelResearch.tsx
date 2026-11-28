@@ -197,7 +197,7 @@ function ReportConversation({ topic, report, busy, setBusy, onSaved }: {
       />
       <div className="research-actions">
         {AIS.map((ai) => (
-          <button key={ai.id} type="button" className="small" disabled={busy || !draft.trim()} onClick={() => void send(ai.id)}>
+          <button key={ai.id} type="button" className={`small ai-send-btn ai-send-btn--${ai.id}`} disabled={busy || !draft.trim()} onClick={() => void send(ai.id)}>
             {asking === ai.id ? `${ai.name} Is Replying…` : `Send to ${ai.name}`}
           </button>
         ))}

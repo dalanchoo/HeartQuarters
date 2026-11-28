@@ -895,7 +895,7 @@ function BrainstormPanel({ idea, width, busyIdeas, onAddToNotes, onClose }: {
               <button
                 key={id}
                 type="button"
-                className="small"
+                className={`small ai-send-btn ai-send-btn--${id}`}
                 disabled={!!asking || !draft.trim() || !available}
                 title={!available ? `${name} is not installed` : undefined}
                 onClick={() => void sendTo(id)}

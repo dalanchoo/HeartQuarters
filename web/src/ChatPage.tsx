@@ -930,6 +930,7 @@ export function ChatPage() {
                     <button
                       key={id}
                       type="button"
+                      className={`ai-send-btn ai-send-btn--${id}`}
                       disabled={!!asking || (!draft.trim() && !pending.length) || !available}
                       title={!available ? `${name} is not installed` : undefined}
                       onClick={() => void sendTo(id)}
