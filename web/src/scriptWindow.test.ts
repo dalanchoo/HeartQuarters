@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { openScriptWindow } from './scriptWindow';
+import { openChatWindow, openScriptWindow } from './scriptWindow';
 
 function setup(blocked = false) {
   let parent = 'inline';
@@ -86,5 +86,45 @@ describe('script window', () => {
     expect(handle).toBeNull();
     expect(parent()).toBe('inline');
     expect(onReturn).not.toHaveBeenCalled();
+  });
+
+  it('pops out the chat host without wrapping it in an extra card and updates its title', () => {
+    let parent = 'inline';
+    const inline = { append: vi.fn(() => { parent = 'inline'; }) };
+    const setProperty = vi.fn();
+    const popup = Object.assign(new EventTarget(), {
+      document: {
+        title: '',
+        documentElement: { lang: '', style: { setProperty } },
+        createElement: vi.fn(() => ({})),
+        head: { append: vi.fn() },
+        body: { append: vi.fn(() => { parent = 'popup'; }), className: '' },
+      },
+      focus: vi.fn(),
+      close: vi.fn(),
+    });
+    const opener = Object.assign(new EventTarget(), { open: vi.fn(() => popup) });
+    const chatHost = {
+      ownerDocument: {
+        defaultView: opener,
+        documentElement: { lang: 'en', style: { getPropertyValue: () => '320px' } },
+        baseURI: 'http://127.0.0.1:4321/',
+        querySelectorAll: vi.fn(() => []),
+      },
+      parentElement: inline,
+    };
+    const onReturn = vi.fn();
+    const handle = openChatWindow(chatHost as unknown as HTMLElement, 'Chat — Ideas', onReturn);
+    expect(popup.document.title).toBe('Chat — Ideas');
+    expect(popup.document.body.className).toBe('chat-window');
+    expect(setProperty).toHaveBeenCalledWith('--sidebar-width', '320px');
+    expect(popup.document.body.append).toHaveBeenCalledWith(chatHost);
+    expect(parent).toBe('popup');
+    handle!.setTitle('Chat — Renamed');
+    expect(popup.document.title).toBe('Chat — Renamed');
+    handle!.close();
+    expect(inline.append).toHaveBeenCalledExactlyOnceWith(chatHost);
+    expect(parent).toBe('inline');
+    expect(onReturn).toHaveBeenCalledOnce();
   });
 });

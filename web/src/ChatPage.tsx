@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
+import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { copyText, filesFromClipboard, formatSize, getJson, insertTextAtCursor, postFile, postJson, replaceHash, type AiId } from './api';
 import { AI_OPTIONS, aiName } from './AiChoice';
 import { useAi } from './AiPicker';
+import { PopInIcon, PopOutIcon } from './PopoutIcons';
+import { openChatWindow, type PopoutWindow } from './scriptWindow';
 import { SidebarResizer } from './SidebarResizer';
 import { clampComposeHeight, COMPOSE_DEFAULT_HEIGHT, COMPOSE_MAX_HEIGHT, COMPOSE_MIN_HEIGHT, loadComposeHeight, saveComposeHeight } from './chatComposeResize';
 import type { ChatIndex, ChatMessage, ChatSummary, ChatThread, UploadedChatFile, VideoPart } from '../../server/chat';
@@ -91,29 +94,64 @@ export function ChatPage() {
   const loadEpoch = useRef(0);
   const askingRef = useRef<AiId | null>(null);
   askingRef.current = asking;
+  const inlineRef = useRef<HTMLDivElement>(null);
+  const windowButton = useRef<HTMLButtonElement>(null);
+  // Keep the portal target the same when moving Chat between windows.
+  const [chatHost] = useState(() => {
+    const el = document.createElement('div');
+    el.className = 'chat-host';
+    return el;
+  });
+  const [popup, setPopup] = useState<PopoutWindow | null>(null);
+  const [popupBlocked, setPopupBlocked] = useState(false);
+
+  const ownerDoc = () => chatHost.ownerDocument;
+  const ownerWin = () => ownerDoc().defaultView ?? window;
+
+  useLayoutEffect(() => {
+    inlineRef.current?.append(chatHost);
+  }, [chatHost]);
+
+  useEffect(() => () => popup?.dispose(), [popup]);
+
+  const chatTitle = thread?.title ? `Chat — ${thread.title}` : 'Chat';
+  useEffect(() => {
+    popup?.setTitle(chatTitle);
+  }, [popup, chatTitle]);
+
+  const popOut = () => {
+    const next = openChatWindow(chatHost, chatTitle, () => {
+      setPopup(null);
+      requestAnimationFrame(() => windowButton.current?.focus());
+    });
+    setPopupBlocked(!next);
+    setPopup(next);
+  };
 
   useEffect(() => {
+    const doc = ownerDoc();
+    const win = doc.defaultView ?? window;
     const move = (event: PointerEvent) => {
       const active = composeDrag.current;
       if (active?.pointerId !== event.pointerId) return;
-      setComposeHeight(clampComposeHeight(active.height + (active.y - event.clientY), window.innerHeight));
+      setComposeHeight(clampComposeHeight(active.height + (active.y - event.clientY), win.innerHeight));
     };
     const stop = (event: PointerEvent) => {
       if (composeDrag.current?.pointerId !== event.pointerId) return;
       composeDrag.current = null;
-      document.body.classList.remove('is-resizing-chat-compose');
+      doc.body.classList.remove('is-resizing-chat-compose');
       if (event.type === 'pointerup') saveComposeHeight(composeHeightRef.current);
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', stop);
-    window.addEventListener('pointercancel', stop);
+    win.addEventListener('pointermove', move);
+    win.addEventListener('pointerup', stop);
+    win.addEventListener('pointercancel', stop);
     return () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', stop);
-      window.removeEventListener('pointercancel', stop);
-      if (composeDrag.current) document.body.classList.remove('is-resizing-chat-compose');
+      win.removeEventListener('pointermove', move);
+      win.removeEventListener('pointerup', stop);
+      win.removeEventListener('pointercancel', stop);
+      if (composeDrag.current) doc.body.classList.remove('is-resizing-chat-compose');
     };
-  }, []);
+  }, [popup]);
 
   const loadAll = async (requestedId = chatIdFromHash()) => {
     const epoch = ++loadEpoch.current;
@@ -222,7 +260,7 @@ export function ChatPage() {
 
   const renameCurrentChat = async () => {
     if (!thread?.id || asking) return;
-    const next = window.prompt('Conversation Name', thread.title);
+    const next = ownerWin().prompt('Conversation Name', thread.title);
     if (next === null || !next.trim()) return;
     setError(null);
     try {
@@ -249,7 +287,7 @@ export function ChatPage() {
 
   const deleteCurrentChat = async () => {
     if (!thread?.id || asking) return;
-    if (!window.confirm(`Delete “${thread.title}” and move its files to Trash?`)) return;
+    if (!ownerWin().confirm(`Delete “${thread.title}” and move its files to Trash?`)) return;
     setError(null);
     try {
       const idx = await postJson<ChatIndex>('/api/chat/delete', { id: thread.id });
@@ -267,7 +305,7 @@ export function ChatPage() {
   };
 
   const addFolder = async () => {
-    const name = window.prompt('New Folder Name');
+    const name = ownerWin().prompt('New Folder Name');
     if (name === null || !name.trim()) return;
     setError(null);
     try {
@@ -278,7 +316,7 @@ export function ChatPage() {
   };
 
   const renameOneFolder = async (folderId: string, currentName: string) => {
-    const name = window.prompt('Rename Folder', currentName);
+    const name = ownerWin().prompt('Rename Folder', currentName);
     if (name === null || !name.trim()) return;
     setError(null);
     try {
@@ -289,7 +327,7 @@ export function ChatPage() {
   };
 
   const deleteOneFolder = async (folderId: string, currentName: string) => {
-    if (!window.confirm(`Delete folder “${currentName}”? Conversations inside will be moved out of the folder.`)) return;
+    if (!ownerWin().confirm(`Delete folder “${currentName}”? Conversations inside will be moved out of the folder.`)) return;
     setError(null);
     try {
       const idx = await postJson<ChatIndex>('/api/chat/folder/delete', { id: folderId });
@@ -457,7 +495,7 @@ export function ChatPage() {
 
   const clear = async () => {
     if (!thread?.id || (!thread.messages.length && !pending.length)) return;
-    if (thread.messages.length && !window.confirm(`Clear messages in “${thread.title}” and move its files to Trash?`)) return;
+    if (thread.messages.length && !ownerWin().confirm(`Clear messages in “${thread.title}” and move its files to Trash?`)) return;
     setError(null);
     try {
       const cleared = await postJson<ChatThread>('/api/chat/clear', { id: thread.id });
@@ -492,7 +530,7 @@ export function ChatPage() {
     );
   };
 
-  return (
+  const chatContent = (
     <div className="split chat-split">
       {sidebarOpen ? (
         <>
@@ -621,7 +659,7 @@ export function ChatPage() {
               </details>
             )}
           </aside>
-          <SidebarResizer />
+          <SidebarResizer windowKey={popup} />
         </>
       ) : (
         <aside className="chat-sidebar-collapsed">
@@ -651,7 +689,16 @@ export function ChatPage() {
                 <div className="chat-title-row">
                   <h1 className="ellipsis">{thread?.title || 'Chat'}</h1>
                   {thread?.ideaId && (
-                    <a href={`#Ideas/${encodeURIComponent(thread.ideaId)}`} className="chat-idea-link">
+                    <a
+                      href={`#Ideas/${encodeURIComponent(thread.ideaId)}`}
+                      className="chat-idea-link"
+                      onClick={(e) => {
+                        if (!popup) return;
+                        e.preventDefault();
+                        window.location.hash = `#Ideas/${encodeURIComponent(thread.ideaId!)}`;
+                        window.focus();
+                      }}
+                    >
                       ← Back to Idea
                     </a>
                   )}
@@ -691,9 +738,19 @@ export function ChatPage() {
                   </button>
                 </>
               )}
+              {popup ? (
+                <button type="button" className="script-icon-button" aria-label="Pop In Chat" title="Pop In Chat" onClick={popup.close}>
+                  <PopInIcon />
+                </button>
+              ) : (
+                <button ref={windowButton} type="button" className="script-icon-button" aria-label="Pop Out Chat" title="Pop Out Chat" onClick={popOut}>
+                  <PopOutIcon />
+                </button>
+              )}
             </div>
           </div>
 
+          {popupBlocked && <p className="error chat-error" role="alert">Allow pop-ups for HeartQuarters and try again.</p>}
           {error && <p className="error chat-error">{error}</p>}
 
           <div className="chat-messages-wrap">
@@ -819,7 +876,7 @@ export function ChatPage() {
                 const startHeight = draftRef.current?.getBoundingClientRect().height ?? composeHeight ?? COMPOSE_DEFAULT_HEIGHT;
                 composeDrag.current = { y: e.clientY, height: startHeight, pointerId: e.pointerId };
                 e.currentTarget.setPointerCapture(e.pointerId);
-                document.body.classList.add('is-resizing-chat-compose');
+                ownerDoc().body.classList.add('is-resizing-chat-compose');
               }}
               onDoubleClick={() => {
                 setComposeHeight(null);
@@ -830,7 +887,7 @@ export function ChatPage() {
                 e.preventDefault();
                 const step = e.shiftKey ? 48 : 16;
                 const current = draftRef.current?.getBoundingClientRect().height ?? composeHeight ?? COMPOSE_DEFAULT_HEIGHT;
-                const next = clampComposeHeight(current + (e.key === 'ArrowUp' ? step : -step), window.innerHeight);
+                const next = clampComposeHeight(current + (e.key === 'ArrowUp' ? step : -step), ownerWin().innerHeight);
                 setComposeHeight(next);
                 saveComposeHeight(next);
               }}
@@ -903,5 +960,27 @@ export function ChatPage() {
         </div>
       </div>
     </div>
+  );
+
+  return (
+    <>
+      {popup && (
+        <div className="chat-page">
+          <div className="card chat-popped-notice">
+            <p className="muted">Chat is open in a separate window.</p>
+            <div className="chat-popped-actions">
+              <button ref={windowButton} type="button" className="script-icon-button" aria-label="Focus Chat Window" title="Focus Chat Window" onClick={popup.focus}>
+                <PopOutIcon />
+              </button>
+              <button type="button" className="small" onClick={popup.close}>
+                Pop In Chat
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      <div ref={inlineRef} className="chat-inline-host" hidden={!!popup} />
+      {createPortal(chatContent, chatHost)}
+    </>
   );
 }

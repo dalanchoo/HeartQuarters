@@ -1401,6 +1401,10 @@ button.remove-x:hover:not(:disabled) { color: #c0392b; background: none; }
 .idea-card[open] > summary { margin-bottom: 0.65rem; }
 
 /* Full-screen Chat tab */
+.chat-inline-host, .chat-host { height: 100%; }
+.chat-window { margin: 0; height: 100vh; overflow: hidden; }
+.chat-popped-notice { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; margin: 0; }
+.chat-popped-actions { display: flex; align-items: center; gap: 0.5rem; }
 .chat-split { height: 100%; overflow: hidden; }
 .chat-sidebar { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.6rem; }
 .chat-sidebar-collapsed { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; padding: 0.6rem 0.45rem; background: var(--panel); border-right: 1px solid var(--line); }
