@@ -22,6 +22,12 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
+- **Expressions are being simplified by merging (2026-11-28).** Acceptance is merged into Calm and
+  Welcoming into Warmth. `npm run merge-expression -- <from> <to>` previews; add `--apply` to do it. It
+  moves photos and sidecars, rewrites tag guesses and the Shot List, joins the definitions, and trashes the
+  old folder. Free-text wording in the Shot List is left as written. Shot List backups now go in
+  `Expressions\_Backups`. If Drive locks the Shot List file, close Google Drive and Explorer windows and retry.
+  The Expressions search box now filters the expression list, not photos.
 - **Start with the channel's own evidence.** Compare longform and Shorts
   across the whole catalog using views, watch time, search and browse
   traffic, impressions and CTR, and retention curves where available.
