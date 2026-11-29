@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { ideaLabels, linkLabel, linkTitle } from './IdeasPage';
+import { ideaLabels, ideaSection, linkLabel, linkTitle } from './IdeasPage';
 import { hasPendingEdits, setPendingEdit } from './unsavedEdits';
+
+describe('idea sections', () => {
+  it('puts Made and Dropped ideas in Done regardless of their previous list', () => {
+    expect(ideaSection({ status: 'made', upNext: true })).toBe('done');
+    expect(ideaSection({ status: 'dropped', upNext: false })).toBe('done');
+  });
+
+  it('returns reopened ideas to Active or Backlog using their saved flag', () => {
+    expect(ideaSection({ status: 'processed', upNext: true })).toBe('active');
+    expect(ideaSection({ status: 'processed', upNext: false })).toBe('backlog');
+  });
+});
 
 describe('unsaved edits (unsavedEdits.ts)', () => {
   it('counts an edit as pending until it is saved or dropped', () => {

@@ -28,6 +28,10 @@ export const STATUS_LABELS: Record<IdeaStatus, string> = {
   dropped: 'Dropped',
 };
 const FINISHED: IdeaStatus[] = ['made', 'dropped'];
+export function ideaSection(idea: Pick<VideoIdea, 'status' | 'upNext'>): 'active' | 'backlog' | 'done' {
+  if (FINISHED.includes(idea.status)) return 'done';
+  return idea.upNext ? 'active' : 'backlog';
+}
 export const CATEGORY_LABELS: Record<IdeaCategory, string> = { unassigned: 'Unassigned', sdam: 'SDAM', aphantasia: 'Aphantasia', psychedelics: 'Psychedelics', emotions: 'Emotions', relationships: 'Relationships', kink: 'Kink', healing: 'Healing', meaning: 'Meaning', wisdom: 'Wisdom', story: 'My Story' };
 export const FORMAT_LABELS: Record<IdeaFormat, string> = { undecided: 'Undecided', longform: 'Longform', short: 'Short' };
 
@@ -64,7 +68,6 @@ export function IdeasPage() {
   const [writing, setWriting] = useState<WritingSection[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [title, setTitle] = useState('');
-  const [showFinished, setShowFinished] = useState(false);
   const [busy, setBusy] = useState(false);
   const [category, setCategory] = useState<Filter<IdeaCategory>>('all');
   const [format, setFormat] = useState<Filter<IdeaFormat>>('all');
@@ -72,7 +75,6 @@ export function IdeasPage() {
   const [text, setText] = useState('');
   const [brainstormId, setBrainstormId] = useState<string | null>(null);
   const [targetIdeaId, setTargetIdeaId] = useState<string>(ideaIdFromHash);
-  const [backlogOpen, setBacklogOpen] = useState(false);
   const [panelWidth, setPanelWidth] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem('hq-brainstorm-width'));
@@ -93,7 +95,12 @@ export function IdeasPage() {
   useEffect(() => {
     const onHash = () => {
       const id = ideaIdFromHash();
-      if (id) setTargetIdeaId(id);
+      if (!id) return;
+      setCategory('all');
+      setFormat('all');
+      setStatus('all');
+      setText('');
+      setTargetIdeaId(id);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -103,11 +110,11 @@ export function IdeasPage() {
     if (!targetIdeaId || !ideas) return;
     const found = ideas.find((i) => i.id === targetIdeaId);
     if (!found) return;
-    if (FINISHED.includes(found.status)) setShowFinished(true);
-    if (!found.upNext) setBacklogOpen(true);
     requestAnimationFrame(() => {
       const el = document.getElementById(`idea-${found.id}`);
       if (el instanceof HTMLDetailsElement) {
+        const section = el.parentElement?.closest('details');
+        if (section) section.open = true;
         el.open = true;
         el.scrollIntoView({ block: 'nearest' });
       }
@@ -151,12 +158,10 @@ export function IdeasPage() {
     && (format === 'all' || idea.format === format)
     && (status === 'all' || idea.status === status)
     && (!text.trim() || `${idea.title} ${idea.notes}`.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()));
-  const filtering = category !== 'all' || format !== 'all' || status !== 'all' || text.trim() !== '';
-  const visible = (idea: VideoIdea) => matches(idea) && (showFinished || filtering || !FINISHED.includes(idea.status));
-  // Up Next ideas show only in their own short list at the top, not again in Raw or Processed.
-  const upNext = all.filter((idea) => idea.upNext && visible(idea));
-  const others = all.filter((idea) => !idea.upNext && visible(idea));
-  const hidden = all.filter((idea) => matches(idea) && !visible(idea)).length;
+  const sections = { active: [] as VideoIdea[], backlog: [] as VideoIdea[], done: [] as VideoIdea[] };
+  for (const idea of all) {
+    if (matches(idea)) sections[ideaSection(idea)].push(idea);
+  }
 
   const list = (items: VideoIdea[]) => items.map((idea, index) => (
     <IdeaCard
@@ -217,24 +222,24 @@ export function IdeasPage() {
       {ideas && !ideas.length && <p className="muted">No ideas yet. Type one above.</p>}
 
       {ideas && (
-        <details className="page-section idea-section" open>
-          <summary>Active <span className="muted">({upNext.length}) · the few you're working on now</span></summary>
-          {upNext.length ? list(upNext) : <p className="muted">Open an idea and click Add to Active to keep it here.</p>}
+        <details className="yt-section idea-section" open>
+          <summary>Active <span className="muted">({sections.active.length})</span></summary>
+          {sections.active.length ? list(sections.active) : <p className="muted">Open an idea and click Add to Active to keep it here.</p>}
         </details>
       )}
 
       {ideas && (
-        <details className="page-section idea-section" open={backlogOpen} onToggle={(e) => setBacklogOpen(e.currentTarget.open)}>
-          <summary>Backlog <span className="muted">({others.length}) · use the Status filter for Raw or Processed</span></summary>
-          {others.length ? list(others) : <p className="muted">No other ideas match.</p>}
+        <details className="yt-section idea-section">
+          <summary>Backlog <span className="muted">({sections.backlog.length})</span></summary>
+          {sections.backlog.length ? list(sections.backlog) : <p className="muted">No backlog ideas match.</p>}
         </details>
       )}
 
-      {(hidden > 0 || showFinished) && (
-        <label className="small-label">
-          <input type="checkbox" checked={showFinished} onChange={(e) => setShowFinished(e.target.checked)} />
-          Show Made and Dropped Ideas{hidden > 0 ? ` (${hidden})` : ''}
-        </label>
+      {ideas && (
+        <details className="yt-section idea-section">
+          <summary>Done <span className="muted">({sections.done.length})</span></summary>
+          {sections.done.length ? list(sections.done) : <p className="muted">No done ideas match.</p>}
+        </details>
       )}
     </div>
   );
@@ -269,6 +274,7 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
   uploadAttachment: (ideaId: string, file: File, note: string) => Promise<boolean>;
   onBrainstorm: () => void;
 }) {
+  const done = ideaSection(idea) === 'done';
   // Title and notes save themselves a moment after typing stops, like the dropdowns.
   const title = useAutosavedText(idea.title, (value) => send('/api/ideas/update', { id: idea.id, title: value }), (value) => !!value.trim());
   const notes = useAutosavedText(idea.notes, (value) => send('/api/ideas/update', { id: idea.id, notes: value }));
@@ -279,7 +285,7 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
   };
 
   return (
-    <details id={`idea-${idea.id}`} className={`card idea-card${FINISHED.includes(idea.status) ? ' finished' : ''}`}>
+    <details id={`idea-${idea.id}`} className={`card idea-card${done ? ' finished' : ''}`}>
       <summary>
         <span className="idea-title">{idea.title}</span>
         <span className="muted small-text">{ideaLabels(idea)}</span>
@@ -297,8 +303,13 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
             {Object.entries(FORMAT_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
           <span className="spacer" />
-          <button type="button" className="small" disabled={busy} onClick={() => void send('/api/ideas/update', { id: idea.id, upNext: !idea.upNext })}>
-            {idea.upNext ? 'Move to Backlog' : 'Add to Active'}
+          {!done && (
+            <button type="button" className="small" disabled={busy} onClick={() => void send('/api/ideas/update', { id: idea.id, upNext: !idea.upNext })}>
+              {idea.upNext ? 'Move to Backlog' : 'Add to Active'}
+            </button>
+          )}
+          <button type="button" className="small" disabled={busy} onClick={() => void send('/api/ideas/update', { id: idea.id, status: done ? 'processed' : 'made' })}>
+            {done ? 'Reopen' : 'Mark as Done'}
           </button>
           <button type="button" className="small danger-outline" disabled={busy} onClick={remove}>Delete</button>
           <button type="button" className="small idea-move-btn" aria-label="Move up" title="Move up" disabled={busy || !prevId} onClick={() => void send('/api/ideas/move', { id: idea.id, step: -1, targetId: prevId })}>
