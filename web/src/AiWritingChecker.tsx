@@ -84,9 +84,10 @@ function SuggestionText({ text, suggestions, picked, onPick }: { text: string; s
  * Under a field: quick checks for common AI phrasing, and "Check for AI Writing", which asks the chosen AI for whole
  * sentences to rewrite. With `onReplace` (an editable field), a rewrite can be put straight into the field.
  */
-export function AiWritingChecker({ text, label, onReplace, suggestionKey, action }: { text: string; label: string; onReplace?: (next: string) => void | Promise<void>; suggestionKey?: string; action?: ReactNode }) {
+export function AiWritingChecker({ text, label, onReplace, suggestionKey, action, marksInEditor }: { text: string; label: string; onReplace?: (next: string) => void | Promise<void>; suggestionKey?: string; action?: ReactNode; marksInEditor?: boolean }) {
   // With an edit box above that underlines rewrites (it shares `suggestionKey`), the rewrites are shown there instead.
-  const inBox = !!onReplace && !!suggestionKey;
+  // `marksInEditor` says the editor above does this itself (the script editor), so no copy of the text is shown here.
+  const inBox = (!!onReplace || !!marksInEditor) && !!suggestionKey;
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<AiWritingReview | null>(null);
   const [error, setError] = useState('');
@@ -207,7 +208,7 @@ export function AiWritingChecker({ text, label, onReplace, suggestionKey, action
           {review.suggestions.length > 0 && (
             <>
               {inBox ? (
-                <p className="small-text">The sentences that sound like AI are underlined in the box above. Click one to see its rewrite and accept it.</p>
+                <p className="small-text">The sentences that sound like AI are underlined in the {marksInEditor ? 'script' : 'box'} above. Click one to see its rewrite and accept it.</p>
               ) : (
                 <>
                   <p className="small-text muted">Click a highlighted sentence to see its rewrite{onReplace ? ' and put it in' : ''}.</p>

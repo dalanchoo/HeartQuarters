@@ -1074,6 +1074,9 @@ ul.ai-suggestions { list-style: none; padding-left: 0; }
 .suggest-layer { position: absolute; top: 0; left: 0; overflow: hidden; pointer-events: none; color: transparent; margin: 0; }
 .suggest-mark { text-decoration: underline 2px #e0a100; text-underline-offset: 3px; background: rgba(255, 196, 0, 0.14); border-radius: 2px; }
 .suggest-mark.open { background: rgba(255, 196, 0, 0.32); }
+/* The script editor marks rewrites with the browser's highlight API, which leaves the script itself unchanged. */
+::highlight(ai-suggestion) { text-decoration: underline 2px #e0a100; background-color: rgba(255, 196, 0, 0.14); }
+::highlight(ai-suggestion-open) { text-decoration: underline 2px #e0a100; background-color: rgba(255, 196, 0, 0.32); }
 .suggest-popup { position: absolute; z-index: 30; width: min(380px, 100%); padding: 0.6rem 0.8rem; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16); font-size: 0.95rem; }
 .suggest-popup-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 0.85rem; }
 .suggest-close { border: none; background: none; cursor: pointer; color: var(--muted); font-size: 1rem; padding: 0 0.2rem; }

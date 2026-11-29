@@ -9,6 +9,8 @@ import type { ScriptFile } from '../../server/script';
 import { openScriptWindow } from './scriptWindow';
 import { PopInIcon, PopOutIcon } from './PopoutIcons';
 import { defaultScriptFormatting, readScriptFormatting } from './scriptFormatting';
+import { fieldKey } from './fieldSuggestions';
+import { ScriptSuggestions } from './ScriptSuggestions';
 
 const SCRIPT_COLORS = [
   ['Black', '#000000'], ['Charcoal', '#374151'], ['Gray', '#6b7280'], ['Silver', '#9ca3af'], ['Light Gray', '#e5e7eb'], ['White', '#ffffff'],
@@ -138,6 +140,8 @@ export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () 
   };
 
   const dirty = file !== null && html !== file.html;
+  // Check Writing's rewrites for this script, shared with the editor so it can underline them.
+  const suggestionKey = fieldKey(`script:${piece}`, 'YouTube Script');
   // Refreshing or opening another project asks first while the script has unsaved changes.
   useUnsavedWarning(dirty);
 
@@ -321,6 +325,7 @@ export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () 
           {popupBlocked && <p className="error" role="alert">Allow pop-ups for HeartQuarters and try again.</p>}
 
           {/* Cleaned with DOMPurify before display. */}
+          <ScriptSuggestions editorRef={editorRef} suggestionKey={suggestionKey} version={popup ? `${html}\u0000window` : html} onChanged={syncFromDom}>
           <div
             ref={attachEditor}
             className="script-rich-editor"
@@ -334,7 +339,8 @@ export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () 
             onKeyUp={updateFormatting}
             onKeyDown={onKeyDown}
           />
-          <AiWritingChecker text={plain} label="YouTube Script" />
+          </ScriptSuggestions>
+          <AiWritingChecker text={plain} label="YouTube Script" suggestionKey={suggestionKey} marksInEditor />
         </div>
       )}
     </>
