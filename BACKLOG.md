@@ -37,7 +37,8 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   traffic, impressions and CTR, and retention curves where available.
   Use existing Topic and Angle values and treat missing counts as unknown.
 - **Channel is the home for analytics.** Overview refreshes the catalog and
-  channel snapshot together. What to Make Next opens the newest completed report
+  channel snapshot together. The tabs are ordered Overview, Video Detail, What to Make Next, Research, then Comments.
+  What to Make Next opens the newest completed report
   and lets John browse reports across stats snapshots. New Report starts a separate run.
   Move Report to Trash sits beside Open Analysis Folder in the report header. It removes the selected report and keeps the stats snapshot available.
   Video Detail continues to show the reports for its video. Detailed analysis reuses stats from the last 24

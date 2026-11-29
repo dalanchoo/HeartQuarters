@@ -302,10 +302,10 @@ export function ChannelPage() {
       </div>
       <nav className="channel-nav" aria-label="Channel Views">
         <a href="#Channel" aria-current={view === 'Overview' ? 'page' : undefined}>Overview</a>
-        <a href="#Channel/Recommendations" aria-current={view === 'Recommendations' ? 'page' : undefined}>What to Make Next</a>
         <a href={id && view === 'Video' ? videoHash(id) : '#Channel/Video'} aria-current={view === 'Video' ? 'page' : undefined}>Video Detail</a>
-        <a href="#Channel/Comments" aria-current={view === 'Comments' ? 'page' : undefined}>Comments</a>
+        <a href="#Channel/Recommendations" aria-current={view === 'Recommendations' ? 'page' : undefined}>What to Make Next</a>
         <a href={id && view === 'Research' ? `#Channel/Research/${encodeURIComponent(id)}` : '#Channel/Research'} aria-current={view === 'Research' ? 'page' : undefined}>Research</a>
+        <a href="#Channel/Comments" aria-current={view === 'Comments' ? 'page' : undefined}>Comments</a>
       </nav>
       {error && <p className="error" role="alert">{error}</p>}
       {view === 'Recommendations' && <AnalyticsAnalysis piece="" refresh={refreshCount} evidenceName={(id) => {
