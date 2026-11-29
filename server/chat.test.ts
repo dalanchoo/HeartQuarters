@@ -359,6 +359,35 @@ describe('full-screen multi-AI chat', () => {
     expect(web).toEqual({ kind: 'text', text: '[SDAM Article](https://example.com/article)' });
   });
 
+  it('attaches linked Channel reports as files', async () => {
+    const reports = path.join(config.videoProjectsDir, '_HeartQuarters', 'Research', 'sdam', 'Reports');
+    fs.mkdirSync(reports, { recursive: true });
+    fs.writeFileSync(path.join(reports, '1764000000000-claude-r1.json'), JSON.stringify({
+      id: 'r1', ai: 'claude', at: '2026-11-24T18:12:00.000Z', focus: 'Why grief?', videos: [], commentCount: 0, transcriptCount: 0,
+      text: 'Grief videos do well.', messages: [{ id: 'm1', from: 'john', text: 'Why?', at: '2026-11-24T19:00:00.000Z' }],
+    }));
+    const research = await attachLinkToChat('#Channel/Research/sdam/r1', 'SDAM · Claude · Nov 24, 2026, 06:12 PM');
+    expect(research.kind).toBe('file');
+    if (research.kind === 'file') {
+      expect(research.file.name).toBe('SDAM · Claude · Nov 24, 2026, 06-12 PM.txt');
+      const text = fs.readFileSync(chatFilePath(research.file.name), 'utf8');
+      expect(text).toContain('Grief videos do well.');
+      expect(text).toContain('Question: Why grief?');
+      expect(text).toContain('John:\nWhy?');
+    }
+
+    const id = '110f60d4-a99e-4e8e-ac89-c6aba7103add';
+    const snapshot = path.join(config.videoProjectsDir, '_HeartQuarters', 'Analytics', '2026-11-23');
+    fs.mkdirSync(path.join(snapshot, 'Analysis', id), { recursive: true });
+    fs.writeFileSync(path.join(snapshot, 'Stats.json'), '{}');
+    fs.writeFileSync(path.join(snapshot, 'Analysis', id, 'Recommendations.md'), 'Make more SDAM videos.');
+    const next = await attachLinkToChat(`#Channel/Recommendations/${id}`, 'What to Make Next');
+    expect(next.kind).toBe('file');
+    if (next.kind === 'file') expect(fs.readFileSync(chatFilePath(next.file.name), 'utf8')).toContain('Make more SDAM videos.');
+
+    await expect(attachLinkToChat('#Channel/Research/sdam/missing', 'Gone')).rejects.toThrow('no longer saved');
+  });
+
   it('resumes the same AI session without resending history, and sends full history when switching AIs', async () => {
     const calls: { ai: string; prompt: string; isResume?: boolean; sessionId?: string }[] = [];
     const fakeAsk = async (

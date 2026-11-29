@@ -17,7 +17,7 @@ import {
   type AiId,
 } from './ai.js';
 import { config, isInside, safeResolve } from './config.js';
-import { linkedPieces, linkedSubstackText, linkedTranscript } from './chat-linked-content.js';
+import { linkedPieces, linkedReportText, linkedSubstackText, linkedTranscript } from './chat-linked-content.js';
 import { makeFolder, readable, readText, writable, writeFile } from './safe-files.js';
 import { sessionFrom } from './thumbnails.js';
 
@@ -592,6 +592,15 @@ export async function attachLinkToChat(
     const kindLabel = found.source === 'script' ? 'Script' : 'Transcript';
     const warning = found.source === 'script' ? '(This is the script, which may differ from what was said.)\n\n' : '';
     const file = uploadChatFile(`${label} (${kindLabel}).txt`, Buffer.from(`${label}\n\n${warning}${found.text}`, 'utf8'));
+    return { kind: 'file', file };
+  }
+
+  if (url.startsWith('#Channel/')) {
+    const text = linkedReportText(url);
+    if (!text) throw new Error('That report is no longer saved.');
+    const label = note || 'Channel Report';
+    const fileName = label.replace(/[\\/:*?"<>|]/g, '-');
+    const file = uploadChatFile(`${fileName}.txt`, Buffer.from(`${label}\n\n${text}`, 'utf8'));
     return { kind: 'file', file };
   }
 
