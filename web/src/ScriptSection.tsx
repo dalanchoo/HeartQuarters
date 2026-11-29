@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useUnsavedWarning } from './unsavedEdits';
 import DOMPurify from 'dompurify';
@@ -10,9 +10,10 @@ import { openScriptWindow } from './scriptWindow';
 import { PopInIcon, PopOutIcon } from './PopoutIcons';
 import { defaultScriptFormatting, readScriptFormatting } from './scriptFormatting';
 
-const SCRIPT_TEXT_COLORS = [
-  ['Red', '#b91c1c'], ['Orange', '#a34308'], ['Green', '#166534'],
-  ['Blue', '#1d4ed8'], ['Purple', '#7e22ce'], ['Gray', '#4b5563'],
+const SCRIPT_COLORS = [
+  ['Black', '#000000'], ['Charcoal', '#374151'], ['Gray', '#6b7280'], ['Silver', '#9ca3af'], ['Light Gray', '#e5e7eb'], ['White', '#ffffff'],
+  ['Red', '#b91c1c'], ['Orange', '#c2410c'], ['Yellow', '#ca8a04'], ['Green', '#166534'], ['Blue', '#1d4ed8'], ['Purple', '#7e22ce'],
+  ['Light Red', '#fecaca'], ['Light Orange', '#fed7aa'], ['Light Yellow', '#fef08a'], ['Light Green', '#bbf7d0'], ['Light Blue', '#bfdbfe'], ['Light Purple', '#e9d5ff'],
 ];
 
 export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () => void }) {
@@ -27,6 +28,8 @@ export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () 
   const [lockedByOther, setLockedByOther] = useState(false);
   const [openAttempt, setOpenAttempt] = useState(0);
   const editorRef = useRef<HTMLDivElement>(null);
+  const colorsId = useId();
+  const colorsRef = useRef<HTMLDivElement>(null);
   const initialHtml = useRef('');
   const attachEditor = useCallback((editor: HTMLDivElement | null) => {
     editorRef.current = editor;
@@ -175,6 +178,15 @@ export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () 
   };
 
   const keepFocus = (e: React.MouseEvent) => e.preventDefault();
+  const applyColor = (command: 'foreColor' | 'hiliteColor', color?: string) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const value = color ?? (command === 'hiliteColor'
+      ? 'transparent'
+      : editor.ownerDocument.defaultView?.getComputedStyle(editor).color);
+    colorsRef.current?.hidePopover();
+    if (value) runCmd(command, value);
+  };
   const windowAction = popup ? 'Focus Script Window' : 'Pop Out Script';
   const popOutButton = (
     <button ref={windowButton} type="button" className="script-icon-button" aria-label={windowAction} title={windowAction} onClick={popup ? popup.focus : popOut}>
@@ -240,23 +252,24 @@ export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () 
                 <button type="button" className="script-tool" aria-pressed={active.includes('strikeThrough')} aria-label="Strikethrough" onMouseDown={keepFocus} onClick={() => runCmd('strikeThrough')} title="Strikethrough">
                   <s>S</s>
                 </button>
-                <select
-                  className="script-heading-select"
-                  aria-label="Text Color"
-                  value=""
-                  onChange={(e) => {
-                    const editor = editorRef.current;
-                    if (!editor) return;
-                    const color = e.target.value === 'default'
-                      ? editor.ownerDocument.defaultView?.getComputedStyle(editor).color
-                      : e.target.value;
-                    if (color) runCmd('foreColor', color);
-                  }}
-                >
-                  <option value="" disabled>Text Color</option>
-                  <option value="default">Default Color</option>
-                  {SCRIPT_TEXT_COLORS.map(([name, color]) => <option key={color} value={color}>{name}</option>)}
-                </select>
+                <button type="button" className="small" popoverTarget={colorsId} onMouseDown={keepFocus}>Colors</button>
+                <div id={colorsId} ref={colorsRef} className="script-colors" popover="auto">
+                  {([
+                    { label: 'Text Color', command: 'foreColor', reset: 'Default Color' },
+                    { label: 'Background Color', command: 'hiliteColor', reset: 'No Background' },
+                  ] as const).map(({ label, command, reset }) => (
+                    <div key={command} role="group" aria-label={label}>
+                      <div className="script-colors-label">{label}</div>
+                      <div className="script-colors-grid">
+                        {SCRIPT_COLORS.map(([name, color]) => (
+                          <button key={color} type="button" className="script-color-swatch" aria-label={name} title={name}
+                            style={{ backgroundColor: color }} onMouseDown={keepFocus} onClick={() => applyColor(command, color)} />
+                        ))}
+                      </div>
+                      <button type="button" className="small" onMouseDown={keepFocus} onClick={() => applyColor(command)}>{reset}</button>
+                    </div>
+                  ))}
+                </div>
                 <span className="script-divider" aria-hidden="true" />
                 <button type="button" className="script-tool" aria-pressed={active.includes('insertOrderedList')} aria-label="Numbered List" onMouseDown={keepFocus} onClick={() => runCmd('insertOrderedList')} title="Numbered List">
                   1.☰

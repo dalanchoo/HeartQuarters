@@ -86,6 +86,22 @@ describe('video script reader and .docx writer', () => {
     expect(reopened.text).toBe('Blue red blue plain still plain');
   });
 
+  it('round-trips background colors independently of text colors and recognizes Word highlights', async () => {
+    const piece = '022 - Worth Telling Them/Longform';
+    const saved = await saveScript(piece, { html: '<p><span style="background-color: rgb(254, 240, 138)"><font color="#1d4ed8">both</font><span style="background-color: transparent"> clear</span></span> <mark>marked</mark></p>' }, 'missing');
+    expect(saved.html).toContain('<span style="color: #1D4ED8; background-color: #FEF08A">both</span> clear');
+    expect(saved.html).toContain('<span style="background-color: #FFFF00">marked</span>');
+
+    const file = path.join(config.videoProjectsDir, saved.path);
+    const zip = await JSZip.loadAsync(fs.readFileSync(file));
+    const document = await zip.file('word/document.xml')!.async('string');
+    expect(document).toContain('<w:shd w:val="clear" w:fill="FEF08A"/>');
+    zip.file('word/document.xml', document.replace('<w:shd w:val="clear" w:fill="FEF08A"/>',
+      '<w:highlight w:val="cyan"/><w:shd w:val="clear" w:fill="FEF08A"/>'));
+    fs.writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+    expect((await readScript(piece)).html).toContain('<span style="color: #1D4ED8; background-color: #00FFFF">both</span>');
+  });
+
   it('rejects paths outside Video Projects or folders without Packaging', async () => {
     await expect(readScript('../outside')).rejects.toThrow();
     await expect(saveScript('../outside', 'x', 'missing')).rejects.toThrow();
