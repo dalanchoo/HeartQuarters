@@ -12,22 +12,30 @@ import { readVideoProfile } from './video-profile.js';
 
 export const IDEAS_FILE = '_HeartQuarters/Ideas/Video Ideas.json';
 export const IDEA_RESOURCES_DIR = '_HeartQuarters/Ideas/Resources';
-/** Where an idea is on its way to becoming a video. */
-/** Raw is a brain dump; Processed has been turned into a clear idea; the rest follow the idea toward a video. */
-export const IDEA_STATUSES = ['raw', 'processed', 'brainstorming', 'researching', 'packaged', 'filming', 'made', 'dropped'] as const;
+/** Raw is a brain dump; Processed has been turned into a clear idea. */
+export const IDEA_STATUSES = ['raw', 'processed'] as const;
 export type IdeaStatus = (typeof IDEA_STATUSES)[number];
+export const IDEA_SECTIONS = ['active', 'backlog', 'done'] as const;
+export type IdeaSection = (typeof IDEA_SECTIONS)[number];
+const STORED_IDEA_STATUSES = [...IDEA_STATUSES, 'thinking', 'brainstorming', 'researching', 'packaged', 'filming', 'made', 'dropped'] as const;
 /** Whether the idea would be a longform video or a Short. New ideas start Undecided, and so do ideas saved before this field existed. */
 export const IDEA_FORMATS = ['undecided', 'longform', 'short'] as const;
 export type IdeaFormat = (typeof IDEA_FORMATS)[number];
 /** The topic an idea belongs to. New and older ideas start Unassigned. */
 export const IDEA_CATEGORIES = ['unassigned', 'sdam', 'aphantasia', 'psychedelics', 'emotions', 'relationships', 'kink', 'healing', 'meaning', 'wisdom', 'story'] as const;
 export type IdeaCategory = (typeof IDEA_CATEGORIES)[number];
-/** `upNext` puts an idea on the short list at the top of the Ideas tab. */
 /** A link to a place or thing that informs the idea, with a note saying why it matters. */
 export interface IdeaReference { id: string; url: string; note: string }
 /** A file attached to an idea (such as a PDF or notes doc), stored in Video Projects\_IdeaResources\<ideaId>\. */
 export interface IdeaAttachment { id: string; name: string; note: string; size: number; addedAt: string }
-export interface VideoIdea { id: string; title: string; notes: string; status: IdeaStatus; format: IdeaFormat; category: IdeaCategory; upNext: boolean; references: IdeaReference[]; attachments: IdeaAttachment[]; createdAt: string; updatedAt: string }
+export interface VideoIdea { id: string; title: string; notes: string; status: IdeaStatus; section: IdeaSection; format: IdeaFormat; category: IdeaCategory; references: IdeaReference[]; attachments: IdeaAttachment[]; createdAt: string; updatedAt: string }
+
+type StoredIdea = Omit<VideoIdea, 'status' | 'section'> & {
+  status: (typeof STORED_IDEA_STATUSES)[number];
+  section?: IdeaSection;
+  processed?: boolean;
+  upNext?: boolean;
+};
 
 const TITLE_MAX = 300;
 const NOTES_MAX = 20_000;
@@ -53,10 +61,12 @@ function validAttachment(a: unknown): boolean {
     && typeof item.addedAt === 'string';
 }
 
-function valid(idea: unknown): idea is VideoIdea {
-  const i = idea as VideoIdea;
+function valid(idea: unknown): idea is StoredIdea {
+  const i = idea as StoredIdea;
   return !!i && typeof i.id === 'string' && typeof i.title === 'string' && typeof i.notes === 'string'
-    && (IDEA_STATUSES.includes(i.status) || (i.status as string) === 'thinking') && (i.format === undefined || IDEA_FORMATS.includes(i.format)) && (i.category === undefined || IDEA_CATEGORIES.includes(i.category)) && ((i as { processed?: unknown }).processed === undefined || typeof (i as { processed?: unknown }).processed === 'boolean') && (i.upNext === undefined || typeof i.upNext === 'boolean')
+    && STORED_IDEA_STATUSES.includes(i.status) && (i.section === undefined || IDEA_SECTIONS.includes(i.section))
+    && (i.format === undefined || IDEA_FORMATS.includes(i.format)) && (i.category === undefined || IDEA_CATEGORIES.includes(i.category))
+    && (i.processed === undefined || typeof i.processed === 'boolean') && (i.upNext === undefined || typeof i.upNext === 'boolean')
     && (i.references === undefined || (Array.isArray(i.references) && i.references.every(r => !!r && typeof r.id === 'string' && typeof r.url === 'string' && typeof r.note === 'string')))
     && (i.attachments === undefined || (Array.isArray(i.attachments) && i.attachments.every(validAttachment)))
     && typeof i.createdAt === 'string' && typeof i.updatedAt === 'string';
@@ -70,14 +80,13 @@ function load(): { ideas: VideoIdea[]; original: string | null } {
   try { data = JSON.parse(original.replace(/^﻿/, '')); }
   catch { throw new Error('The ideas list could not be read. Nothing was changed.'); }
   if (data?.version !== 1 || !Array.isArray(data.ideas) || !data.ideas.every(valid)) throw new Error('The ideas list has an unexpected format. Nothing was changed.');
-  // Ideas saved before the format, processed, references, or attachments fields existed get safe defaults.
-  // Older files had a Thinking About It status and a separate processed tick: those become the Raw and Processed statuses.
-  const ideas = (data.ideas as (VideoIdea & { processed?: boolean })[]).map(({ processed, ...i }) => ({
+  // Older files used status to flag finished ideas and upNext to distinguish Active from Backlog.
+  const ideas = (data.ideas as StoredIdea[]).map(({ processed, upNext, ...i }): VideoIdea => ({
     ...i,
-    status: (i.status as string) === 'thinking' ? (processed ? 'processed' : 'raw') : i.status,
+    status: i.status === 'raw' || (i.status === 'thinking' && !processed) ? 'raw' : 'processed',
+    section: i.section ?? (i.status === 'made' || i.status === 'dropped' ? 'done' : upNext ? 'active' : 'backlog'),
     format: i.format ?? 'undecided',
     category: i.category ?? 'unassigned',
-    upNext: i.upNext ?? false,
     references: (i.references ?? []).map(r => ({ id: r.id, url: r.url, note: r.note })),
     attachments: (i.attachments ?? []).map(a => ({ id: a.id, name: a.name, note: a.note, size: a.size, addedAt: a.addedAt })),
   }));
@@ -106,17 +115,17 @@ function find(ideas: VideoIdea[], id: unknown): number {
 
 export function readIdeas(): VideoIdea[] { return load().ideas; }
 
-/** A new idea goes at the top, as Raw. */
+/** A new idea goes at the top of Backlog, as Raw. */
 export function addIdea(title: unknown, notes: unknown = ''): VideoIdea[] {
   const clean = text(title, TITLE_MAX, 'title').trim();
   if (!clean) throw new Error('Give the idea a title.');
   const { ideas, original } = load(); const now = new Date().toISOString();
-  ideas.unshift({ id: randomUUID(), title: clean, notes: text(notes, NOTES_MAX, 'notes'), status: 'raw', format: 'undecided', category: 'unassigned', upNext: false, references: [], attachments: [], createdAt: now, updatedAt: now });
+  ideas.unshift({ id: randomUUID(), title: clean, notes: text(notes, NOTES_MAX, 'notes'), status: 'raw', section: 'backlog', format: 'undecided', category: 'unassigned', references: [], attachments: [], createdAt: now, updatedAt: now });
   save(ideas, original); return ideas;
 }
 
 /** Change an idea's title, notes or status; leave out what isn't changing. */
-export function updateIdea(id: unknown, changes: { title?: unknown; notes?: unknown; status?: unknown; format?: unknown; category?: unknown; upNext?: unknown }): VideoIdea[] {
+export function updateIdea(id: unknown, changes: { title?: unknown; notes?: unknown; status?: unknown; section?: unknown; format?: unknown; category?: unknown }): VideoIdea[] {
   const { ideas, original } = load(); const idea = ideas[find(ideas, id)];
   if (changes.title !== undefined) {
     const clean = text(changes.title, TITLE_MAX, 'title').trim();
@@ -136,9 +145,9 @@ export function updateIdea(id: unknown, changes: { title?: unknown; notes?: unkn
     if (!IDEA_CATEGORIES.includes(changes.category as IdeaCategory)) throw new Error('Choose a valid category.');
     idea.category = changes.category as IdeaCategory;
   }
-  if (changes.upNext !== undefined) {
-    if (typeof changes.upNext !== 'boolean') throw new Error('Choose whether the idea is up next.');
-    idea.upNext = changes.upNext;
+  if (changes.section !== undefined) {
+    if (!IDEA_SECTIONS.includes(changes.section as IdeaSection)) throw new Error('Choose Active, Backlog or Done.');
+    idea.section = changes.section as IdeaSection;
   }
   idea.updatedAt = new Date().toISOString();
   save(ideas, original); return ideas;

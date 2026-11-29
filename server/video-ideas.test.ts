@@ -23,16 +23,17 @@ describe('video ideas', () => {
     addIdea('  SDAM and grief  ');
     const ideas = addIdea('Psychedelics and memory', 'Ask the group');
     expect(ideas.map(i => i.title)).toEqual(['Psychedelics and memory', 'SDAM and grief']);
-    expect(ideas[0]).toMatchObject({ notes: 'Ask the group', status: 'raw' });
+    expect(ideas[0]).toMatchObject({ notes: 'Ask the group', status: 'raw', section: 'backlog' });
     expect(readIdeas()).toEqual(ideas);
   });
 
   it('edits title, notes and status, and refuses bad values', () => {
     const [idea] = addIdea('Old title');
-    const [changed] = updateIdea(idea.id, { title: 'New title', notes: 'More', status: 'brainstorming' });
-    expect(changed).toMatchObject({ title: 'New title', notes: 'More', status: 'brainstorming' });
-    expect(updateIdea(idea.id, { notes: 'Only notes' })[0]).toMatchObject({ title: 'New title', status: 'brainstorming' });
+    const [changed] = updateIdea(idea.id, { title: 'New title', notes: 'More', status: 'processed' });
+    expect(changed).toMatchObject({ title: 'New title', notes: 'More', status: 'processed' });
+    expect(updateIdea(idea.id, { notes: 'Only notes' })[0]).toMatchObject({ title: 'New title', status: 'processed' });
     expect(() => updateIdea(idea.id, { status: 'famous' })).toThrow('valid status');
+    expect(() => updateIdea(idea.id, { status: 'brainstorming' })).toThrow('valid status');
     expect(() => updateIdea(idea.id, { title: '   ' })).toThrow('title');
     expect(() => updateIdea('missing', { notes: 'x' })).toThrow('no longer');
     expect(() => addIdea('')).toThrow('title');
@@ -69,19 +70,38 @@ describe('video ideas', () => {
       { ...old, id: 'd', status: 'brainstorming', processed: true },
     ] }));
     const read = readIdeas();
-    expect(read.map((i) => i.status)).toEqual(['processed', 'raw', 'raw', 'brainstorming']);
+    expect(read.map((i) => i.status)).toEqual(['processed', 'raw', 'raw', 'processed']);
     expect(read.every((i) => !('processed' in i))).toBe(true);
     expect(() => updateIdea('a', { status: 'thinking' })).toThrow('valid status');
   });
 
-  it('puts ideas on and off the Up Next list; older ideas are not up next', () => {
+  it('moves ideas among sections independently of their status', () => {
     const [idea] = addIdea('Next one');
-    expect(idea.upNext).toBe(false);
-    expect(updateIdea(idea.id, { upNext: true })[0].upNext).toBe(true);
-    expect(updateIdea(idea.id, { upNext: false })[0].upNext).toBe(false);
-    expect(() => updateIdea(idea.id, { upNext: 'yes' })).toThrow('up next');
-    fs.writeFileSync(file(), JSON.stringify({ version: 1, ideas: [{ ...idea, upNext: undefined }] }));
-    expect(readIdeas()[0].upNext).toBe(false);
+    for (const section of ['active', 'done', 'backlog']) {
+      expect(updateIdea(idea.id, { section })[0]).toMatchObject({ section, status: 'raw' });
+      expect(readIdeas()[0].section).toBe(section);
+    }
+    expect(updateIdea(idea.id, { section: 'done', status: 'processed' })[0]).toMatchObject({ section: 'done', status: 'processed' });
+    expect(updateIdea(idea.id, { status: 'raw' })[0]).toMatchObject({ section: 'done', status: 'raw' });
+    expect(() => updateIdea(idea.id, { section: 'elsewhere' })).toThrow('Active, Backlog or Done');
+  });
+
+  it('maps older stages to Processed and keeps older ideas in their existing section', () => {
+    const [idea] = addIdea('Example');
+    const old = { ...idea, section: undefined };
+    const contents = JSON.stringify({ version: 1, ideas: [
+      { ...old, id: 'a', status: 'brainstorming', upNext: true },
+      { ...old, id: 'b', status: 'researching', upNext: false },
+      { ...old, id: 'c', status: 'packaged' },
+      { ...old, id: 'd', status: 'filming', upNext: true },
+      { ...old, id: 'e', status: 'made', upNext: true },
+      { ...old, id: 'f', status: 'dropped', upNext: false },
+    ] });
+    fs.writeFileSync(file(), contents);
+    const ideas = readIdeas();
+    expect(ideas.map((i) => i.section)).toEqual(['active', 'backlog', 'backlog', 'active', 'done', 'done']);
+    expect(ideas.every((i) => i.status === 'processed' && !('upNext' in i))).toBe(true);
+    expect(fs.readFileSync(file(), 'utf8')).toBe(contents);
   });
 
   it('adds, edits, reorders and deletes references on one idea', () => {

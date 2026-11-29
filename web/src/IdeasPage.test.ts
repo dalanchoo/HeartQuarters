@@ -1,17 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ideaLabels, ideaSection, linkLabel, linkTitle } from './IdeasPage';
+import { ideaLabels, linkLabel, linkTitle, STATUS_LABELS } from './IdeasPage';
 import { hasPendingEdits, setPendingEdit } from './unsavedEdits';
 
-describe('idea sections', () => {
-  it('puts Made and Dropped ideas in Done regardless of their previous list', () => {
-    expect(ideaSection({ status: 'made', upNext: true })).toBe('done');
-    expect(ideaSection({ status: 'dropped', upNext: false })).toBe('done');
-  });
-
-  it('returns reopened ideas to Active or Backlog using their saved flag', () => {
-    expect(ideaSection({ status: 'processed', upNext: true })).toBe('active');
-    expect(ideaSection({ status: 'processed', upNext: false })).toBe('backlog');
-  });
+it('offers only Raw and Processed idea statuses', () => {
+  expect(Object.values(STATUS_LABELS)).toEqual(['Raw', 'Processed']);
 });
 
 describe('unsaved edits (unsavedEdits.ts)', () => {
@@ -60,7 +52,7 @@ describe('idea row labels', () => {
     expect(ideaLabels({ ...base, category: 'unassigned', format: 'undecided', status: 'raw' })).toBe('');
     expect(ideaLabels({ ...base, category: 'sdam', format: 'undecided', status: 'raw', notes: 'x' })).toBe('SDAM · Has Notes');
     expect(ideaLabels({ ...base, category: 'unassigned', format: 'undecided', status: 'processed' })).toBe('Processed');
-    expect(ideaLabels({ ...base, category: 'unassigned', format: 'longform', status: 'brainstorming', references: [{ id: 'a', url: 'u', note: '' }] }))
-      .toBe('Longform · Brainstorming · 1 Link');
+    expect(ideaLabels({ ...base, category: 'unassigned', format: 'longform', status: 'processed', references: [{ id: 'a', url: 'u', note: '' }] }))
+      .toBe('Longform · Processed · 1 Link');
   });
 });

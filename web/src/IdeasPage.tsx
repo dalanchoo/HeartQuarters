@@ -5,30 +5,16 @@ import { channelRows, rowName, videoProjectsHash } from './channelRows';
 import { ALL_VIDEO_FILTERS, VideoFilterBar, type VideoSearchFilters } from './VideoFinder';
 import type { ChannelVideo } from '../../server/channel-videos';
 import type { WritingSummary } from '../../server/writing';
-import type { IdeaAttachment, IdeaCategory, IdeaFormat, IdeaReference, IdeaStatus, VideoIdea } from '../../server/video-ideas';
+import type { IdeaAttachment, IdeaCategory, IdeaFormat, IdeaReference, IdeaSection, IdeaStatus, VideoIdea } from '../../server/video-ideas';
 import type { ChatIndex, ChatThread } from '../../server/chat';
 
 /** A filter dropdown value: "all" shows everything. */
 type Filter<T extends string> = 'all' | T;
 
 // The Ideas tab: John's own list of videos he might make, kept in Video Projects\Video Ideas.json.
-// Status runs Raw (a brain dump), Processed (a clear idea), then Brainstorming and on toward Made.
 // The order is his: the top is what he'd make next.
-export const STATUS_LABELS: Record<IdeaStatus, string> = {
-  raw: 'Raw',
-  processed: 'Processed',
-  brainstorming: 'Brainstorming',
-  researching: 'Researching',
-  packaged: 'Packaged',
-  filming: 'Filming',
-  made: 'Made',
-  dropped: 'Dropped',
-};
-const FINISHED: IdeaStatus[] = ['made', 'dropped'];
-export function ideaSection(idea: Pick<VideoIdea, 'status' | 'upNext'>): 'active' | 'backlog' | 'done' {
-  if (FINISHED.includes(idea.status)) return 'done';
-  return idea.upNext ? 'active' : 'backlog';
-}
+export const STATUS_LABELS: Record<IdeaStatus, string> = { raw: 'Raw', processed: 'Processed' };
+const SECTION_LABELS: Record<IdeaSection, string> = { active: 'Active', backlog: 'Backlog', done: 'Done' };
 export const CATEGORY_LABELS: Record<IdeaCategory, string> = { unassigned: 'Unassigned', sdam: 'SDAM', aphantasia: 'Aphantasia', psychedelics: 'Psychedelics', emotions: 'Emotions', relationships: 'Relationships', kink: 'Kink', healing: 'Healing', meaning: 'Meaning', wisdom: 'Wisdom', story: 'My Story' };
 export const FORMAT_LABELS: Record<IdeaFormat, string> = { undecided: 'Undecided', longform: 'Longform', short: 'Short' };
 
@@ -147,7 +133,7 @@ export function IdeasPage() {
     && (!text.trim() || `${idea.title} ${idea.notes}`.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase()));
   const sections = { active: [] as VideoIdea[], backlog: [] as VideoIdea[], done: [] as VideoIdea[] };
   for (const idea of all) {
-    if (matches(idea)) sections[ideaSection(idea)].push(idea);
+    if (matches(idea)) sections[idea.section].push(idea);
   }
 
   const list = (items: VideoIdea[]) => items.map((idea, index) => (
@@ -209,7 +195,7 @@ export function IdeasPage() {
       {ideas && (
         <details className="yt-section idea-section" open>
           <summary>Active <span className="muted">({sections.active.length})</span></summary>
-          {sections.active.length ? list(sections.active) : <p className="muted">Open an idea and click Add to Active to keep it here.</p>}
+          {sections.active.length ? list(sections.active) : <p className="muted">Open an idea and choose Active from its Section dropdown.</p>}
         </details>
       )}
 
@@ -235,7 +221,6 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
   send: (url: string, data: unknown) => Promise<boolean>;
   uploadAttachment: (ideaId: string, file: File, note: string) => Promise<boolean>;
 }) {
-  const done = ideaSection(idea) === 'done';
   // Title and notes save themselves a moment after typing stops, like the dropdowns.
   const title = useAutosavedText(idea.title, (value) => send('/api/ideas/update', { id: idea.id, title: value }), (value) => !!value.trim());
   const notes = useAutosavedText(idea.notes, (value) => send('/api/ideas/update', { id: idea.id, notes: value }));
@@ -246,7 +231,7 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
   };
 
   return (
-    <details id={`idea-${idea.id}`} className={`card idea-card${done ? ' finished' : ''}`}>
+    <details id={`idea-${idea.id}`} className={`card idea-card${idea.section === 'done' ? ' finished' : ''}`}>
       <summary>
         <span className="idea-title">{idea.title}</span>
         <span className="muted small-text">{ideaLabels(idea)}</span>
@@ -257,6 +242,9 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
           <select aria-label="Status" value={idea.status} disabled={busy} onChange={(e) => void send('/api/ideas/update', { id: idea.id, status: e.target.value })}>
             {Object.entries(STATUS_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
+          <select aria-label="Section" title="Section" value={idea.section} disabled={busy} onChange={(e) => void send('/api/ideas/update', { id: idea.id, section: e.target.value })}>
+            {Object.entries(SECTION_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
           <select aria-label="Category" value={idea.category} disabled={busy} onChange={(e) => void send('/api/ideas/update', { id: idea.id, category: e.target.value })}>
             {Object.entries(CATEGORY_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
@@ -264,14 +252,6 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
             {Object.entries(FORMAT_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
           <span className="spacer" />
-          {!done && (
-            <button type="button" className="small" disabled={busy} onClick={() => void send('/api/ideas/update', { id: idea.id, upNext: !idea.upNext })}>
-              {idea.upNext ? 'Move to Backlog' : 'Add to Active'}
-            </button>
-          )}
-          <button type="button" className="small" disabled={busy} onClick={() => void send('/api/ideas/update', { id: idea.id, status: done ? 'processed' : 'made' })}>
-            {done ? 'Reopen' : 'Mark as Done'}
-          </button>
           <button type="button" className="small danger-outline" disabled={busy} onClick={remove}>Delete</button>
           <button type="button" className="small idea-move-btn" aria-label="Move up" title="Move up" disabled={busy || !prevId} onClick={() => void send('/api/ideas/move', { id: idea.id, step: -1, targetId: prevId })}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
