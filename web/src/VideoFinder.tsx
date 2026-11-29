@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ANGLE_LABELS, TOPIC_LABELS } from './videoProfile';
 import { channelRows, rowName, type RowFilters } from './channelRows';
 import type { ChannelVideo } from '../../server/channel-videos';
@@ -66,17 +66,17 @@ export function VideoSidebar({
 }
 
 /** Kind, Topic, and Angle dropdowns shared by Channel and Ideas. */
-export function VideoFacetControls({ filters, onChange }: { filters: VideoFacets; onChange: (filters: VideoFacets) => void }) {
+export function VideoFacetControls({ filters, onChange, hideKind }: { filters: VideoFacets; onChange: (filters: VideoFacets) => void; hideKind?: boolean }) {
   return (
     <>
-      <label>Kind
+      {!hideKind && <label>Kind
         <select value={filters.kind} onChange={(e) => onChange({ ...filters, kind: e.target.value as VideoFacets['kind'] })}>
           <option value="all">All Videos</option>
           <option value="longform">Longform</option>
           <option value="short">Shorts</option>
           <option value="standalone">Standalone</option>
         </select>
-      </label>
+      </label>}
       <label>Topic
         <select value={filters.topic} onChange={(e) => onChange({ ...filters, topic: e.target.value as VideoFacets['topic'] })}>
           <option value="all">All Topics</option>
@@ -95,25 +95,64 @@ export function VideoFacetControls({ filters, onChange }: { filters: VideoFacets
 
 /** Reusable "Find a Video" search box + Kind/Topic/Angle dropdowns + Clear Filters button. */
 /** `searchAction` (for example an Add button) sits to the right of the search box. */
-export function VideoFilterBar({ filters, onChange, searchAction }: { filters: VideoSearchFilters; onChange: (filters: VideoSearchFilters) => void; searchAction?: ReactNode }) {
+export function VideoFilterBar({ filters, onChange, searchAction, hideKind }: { filters: VideoSearchFilters; onChange: (filters: VideoSearchFilters) => void; searchAction?: ReactNode; hideKind?: boolean }) {
+  const searchId = useId();
   const filtering = filters.kind !== 'all' || filters.topic !== 'all' || filters.angle !== 'all' || !!filters.text;
   return (
     <>
-      <label className="channel-video-search">Find a Video
+      <div className="channel-video-search">
+        <label htmlFor={searchId}>Find a Video</label>
         <span className="channel-video-search-row">
           <input
             type="search"
+            id={searchId}
             value={filters.text}
             placeholder="Project name or YouTube title"
             onChange={(e) => onChange({ ...filters, text: e.target.value })}
           />
           {searchAction}
         </span>
-      </label>
+      </div>
       <div className="idea-filters">
-        <VideoFacetControls filters={filters} onChange={(next) => onChange({ ...next, text: filters.text })} />
+        <VideoFacetControls filters={filters} hideKind={hideKind} onChange={(next) => onChange({ ...next, text: filters.text })} />
         {filtering && <button type="button" className="small" onClick={() => onChange(ALL_VIDEO_FILTERS)}>Clear Filters</button>}
       </div>
     </>
+  );
+}
+
+export function VideoPicker({ videos, busy, action, onPick, hideKind }: {
+  videos: ChannelVideo[];
+  busy: boolean;
+  action: string;
+  onPick: (video: ChannelVideo) => Promise<boolean>;
+  hideKind?: boolean;
+}) {
+  const [filters, setFilters] = useState<VideoSearchFilters>(ALL_VIDEO_FILTERS);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const matching = channelRows(videos, filters, 'title', false);
+  const picked = matching.find((video) => video.id === chosen);
+  async function pick(video: ChannelVideo) {
+    if (!busy && await onPick(video)) setChosen(null);
+  }
+  return (
+    <div className="idea-video-finder-body">
+      <VideoFilterBar filters={filters} onChange={setFilters} hideKind={hideKind}
+        searchAction={<button type="button" className="small" disabled={busy || !picked}
+          title={picked ? `${action}: ${rowName(picked)}` : 'Choose a video below first'}
+          onClick={() => { if (picked) void pick(picked); }}>{action}</button>}
+      />
+      <p className="muted small-text idea-video-count" role="status">{matching.length} {matching.length === 1 ? 'Video' : 'Videos'}</p>
+      <div className="idea-video-list">
+        {matching.map((video) => (
+          <button key={video.id} type="button" className={`idea-video-option${video.id === chosen ? ' chosen' : ''}`}
+            aria-pressed={video.id === chosen} title={video.title}
+            onClick={() => setChosen((current) => current === video.id ? null : video.id)} onDoubleClick={() => void pick(video)}>
+            {rowName(video)}
+          </button>
+        ))}
+        {matching.length === 0 && <p className="muted small-text">No videos match these filters.</p>}
+      </div>
+    </div>
   );
 }

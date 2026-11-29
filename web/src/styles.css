@@ -385,6 +385,7 @@ pre.raw { white-space: pre-wrap; background: var(--bg); padding: 0.5rem 0.6rem; 
 .yt-section > summary::before, .compare-field > summary::before { content: '▸'; display: inline-block; color: var(--muted); }
 .yt-section[open] > summary::before, .compare-field[open] > summary::before { transform: rotate(90deg); }
 .related-projects .section-detail { font-weight: 400; }
+.related-video-picker { margin-bottom: 0; }
 .related-projects form { margin-top: 0.45rem; }
 .related-projects select { min-width: 0; max-width: min(100%, 34rem); }
 .related-project-list { list-style: none; padding: 0; margin: 0.45rem 0 0; font-size: 0.9rem; }

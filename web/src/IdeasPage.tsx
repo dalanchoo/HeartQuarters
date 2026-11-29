@@ -5,8 +5,8 @@ import { reportLabel } from './AnalyticsAnalysis';
 import { formatWhen } from './ChannelResearch';
 import { TOPIC_LABELS } from './videoProfile';
 import { useAutosavedText } from './unsavedEdits';
-import { channelRows, rowName, videoProjectsHash } from './channelRows';
-import { ALL_VIDEO_FILTERS, VideoFilterBar, type VideoSearchFilters } from './VideoFinder';
+import { rowName, videoProjectsHash } from './channelRows';
+import { VideoPicker } from './VideoFinder';
 import type { ChannelVideo } from '../../server/channel-videos';
 import type { ChannelAnalysisReport } from '../../server/analytics-analysis';
 import type { ResearchReportSummary, ResearchTopic } from '../../server/channel-research';
@@ -561,11 +561,6 @@ function AddResearchLink({ ideaId, busy, send }: {
 function VideoFinder({ ideaId, videos, busy, send }: {
   ideaId: string; videos: ChannelVideo[]; busy: boolean; send: (url: string, data: unknown) => Promise<boolean>;
 }) {
-  const [filters, setFilters] = useState<VideoSearchFilters>(ALL_VIDEO_FILTERS);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const matching = channelRows(videos, filters, 'title', false);
-  const filtering = filters.kind !== 'all' || filters.topic !== 'all' || filters.angle !== 'all' || !!filters.text;
-  const picked = videos.find((v) => v.id === chosen) ?? null;
   // John can drag the finder's right edge; the width is remembered in this browser (a convenience only).
   const finderRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -580,42 +575,12 @@ function VideoFinder({ ideaId, videos, busy, send }: {
     return () => watch.disconnect();
   }, [videos.length]);
 
-  const add = async () => {
-    if (!picked) return;
-    const done = await send('/api/ideas/reference/add', { id: ideaId, url: videoProjectsHash(picked.piece ?? ''), note: rowName(picked) });
-    if (done) setChosen(null);
-  };
-
   if (!videos.length) return null;
   return (
     <section className="idea-video-finder" ref={finderRef}>
       <div className="idea-refs-head">Find a Video in HeartQuarters</div>
-      <div className="idea-video-finder-body">
-        <VideoFilterBar
-          filters={filters}
-          onChange={setFilters}
-          searchAction={<button type="button" className="small" disabled={busy || !picked} title={picked ? `Add ${rowName(picked)}` : 'Click a video below first'} onClick={() => void add()}>Add Video</button>}
-        />
-        <p className="muted small-text idea-video-count">
-          {matching.length} {filtering ? 'Matching ' : ''}{matching.length === 1 ? 'Video' : 'Videos'} · click one, then Add Video
-        </p>
-        <div className="idea-video-list">
-          {matching.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              className={`idea-video-option${v.id === chosen ? ' chosen' : ''}`}
-              aria-pressed={v.id === chosen}
-              title={v.title}
-              onClick={() => setChosen((cur) => (cur === v.id ? null : v.id))}
-              onDoubleClick={() => void add()}
-            >
-              {rowName(v)}
-            </button>
-          ))}
-          {matching.length === 0 && <p className="muted small-text">No videos match these filters.</p>}
-        </div>
-      </div>
+      <VideoPicker videos={videos} busy={busy} action="Add Video"
+        onPick={(video) => send('/api/ideas/reference/add', { id: ideaId, url: videoProjectsHash(video.piece ?? ''), note: rowName(video) })} />
     </section>
   );
 }
