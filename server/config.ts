@@ -106,7 +106,7 @@ function realPath(p: string): string | null {
 }
 
 /** Real location of `p`; if it doesn't exist yet, of its nearest existing parent folder. Returns null on dangling/unreadable links. */
-function realPathOfNearest(p: string): string | null {
+export function realPathOfNearest(p: string): string | null {
   const rest: string[] = [];
   let current = p;
   for (;;) {

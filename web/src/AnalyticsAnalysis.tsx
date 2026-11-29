@@ -37,6 +37,11 @@ export function selectedChannelReport(reports: ChannelAnalysisReport[], id: stri
   return reports.find(report => report.id === id) ?? reports.find(report => report.state === 'saved') ?? reports[0];
 }
 
+function reportLabel(report: ChannelAnalysisReport) {
+  const date = new Date(report.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+  return `${date} · Snapshot ${report.snapshot}`;
+}
+
 export function AnalyticsAnalysis({ piece, videoId, refresh = 0, evidenceName }: { piece: string; videoId?: string; refresh?: number; evidenceName?: (id: string) => string | undefined }) {
   const channel = !piece;
   const [snapshots, setSnapshots] = useState<string[]>([]);
@@ -46,6 +51,8 @@ export function AnalyticsAnalysis({ piece, videoId, refresh = 0, evidenceName }:
   const [loaded, setLoaded] = useState<{ snapshot: string; id?: string; runs: Run[] } | null>(null);
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
+  const [trashing, setTrashing] = useState(false);
+  const [notice, setNotice] = useState('');
   const [tick, setTick] = useState(0);
   const [plan, setPlan] = useRemembered<AnalysisPlan>('hq-analysis-plan', DEFAULT_PLAN, isPlan);
   const report = channel && reports ? selectedChannelReport(reports, reportId) : undefined;
@@ -62,7 +69,7 @@ export function AnalyticsAnalysis({ piece, videoId, refresh = 0, evidenceName }:
     return () => { active = false; };
   }, [piece, videoId, refresh, tick]);
   useEffect(() => {
-    if (!channel || starting) return;
+    if (!channel || starting || trashing) return;
     let active = true; let timer: ReturnType<typeof setTimeout>;
     const load = () => {
       void getJson<ChannelAnalysisReport[]>('/api/channel/reports').then(items => {
@@ -72,7 +79,7 @@ export function AnalyticsAnalysis({ piece, videoId, refresh = 0, evidenceName }:
       }, (e: Error) => { if (active) setError(e.message); });
     };
     load(); return () => { active = false; clearTimeout(timer); };
-  }, [channel, refresh, starting]);
+  }, [channel, refresh, starting, trashing]);
   useEffect(() => {
     if (!reportSnapshot) return;
     let active = true; let timer: ReturnType<typeof setTimeout>;
@@ -100,19 +107,37 @@ export function AnalyticsAnalysis({ piece, videoId, refresh = 0, evidenceName }:
     finally { setStarting(false); }
   };
   const summarize = async (id: string) => { setStarting(true); setError(''); try { await postJson('/api/youtube/analytics/summarize', { piece, snapshot: reportSnapshot, id, ai: plan.combiner }); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setStarting(false); } };
+  const trashReport = async () => {
+    if (!report || report.state === 'running' || starting || trashing) return;
+    if (!window.confirm(`Move this report to HeartQuarters Trash?\n\n${reportLabel(report)}\n\nThe stats snapshot will stay available.`)) return;
+    setTrashing(true); setError(''); setNotice('');
+    try {
+      await postJson('/api/channel/reports/trash', { snapshot: report.snapshot, id: report.id });
+      setReports(items => items?.filter(item => item.id !== report.id) ?? []);
+      setReportId('');
+      setNotice('Report moved to HeartQuarters Trash.');
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setTrashing(false); }
+  };
   const running = channel ? reports?.some(item => item.snapshot === selected && item.state === 'running') : runs.some(run => run.job?.state === 'working');
   const startLabel = videoId ? 'Analyze Video' : 'Generate New Report';
   const analysisControls = !videoId && !snapshots.length ? <p>Use Refresh YouTube Data to get a channel snapshot first.</p> :
     <div className="yt-linkbar-row">
       <AnalysisPlanPicker plan={plan} onChange={setPlan} />
       {!!snapshots.length && <label>{channel ? 'Stats Snapshot' : 'Saved Snapshot'} <select value={selected} onChange={e => { setError(''); setSelected(e.target.value); }}>{snapshots.map(name => <option key={name}>{name}</option>)}</select></label>}
-      <button type="button" disabled={(!videoId && !selected) || starting || running} onClick={() => void start()}>{starting ? (videoId ? 'Preparing Video Stats…' : 'Starting Analysis…') : startLabel}</button>
+      <button type="button" disabled={(!videoId && !selected) || starting || trashing || running} onClick={() => void start()}>{starting ? (videoId ? 'Preparing Video Stats…' : 'Starting Analysis…') : startLabel}</button>
     </div>;
   return <section className={channel ? 'card' : undefined} aria-label={piece ? 'Video Analysis' : 'What to Make Next'}>
     {channel && <>
-      {reports?.length ? <div className="yt-linkbar-row"><label>Saved Report <select value={runId ?? ''} onChange={e => { setError(''); setReportId(e.target.value); }}>
-        {reports.map(item => <option key={item.id} value={item.id}>{new Date(item.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' })} · Snapshot {item.snapshot}{item.state === 'saved' ? '' : item.state === 'running' ? ' · Running' : ' · Incomplete'}</option>)}
-      </select></label></div> : reports && <p className="muted">No saved reports yet.</p>}
+      {reports?.length ? <div className="yt-linkbar-row">
+        <label>Saved Report <select value={runId ?? ''} disabled={trashing} onChange={e => { setError(''); setNotice(''); setReportId(e.target.value); }}>
+          {reports.map(item => <option key={item.id} value={item.id}>{reportLabel(item)}{item.state === 'saved' ? '' : item.state === 'running' ? ' · Running' : ' · Incomplete'}</option>)}
+        </select></label>
+        <button type="button" className="small danger-outline" disabled={!report || report.state === 'running' || starting || trashing} onClick={() => void trashReport()}>
+          {trashing ? 'Moving Report…' : 'Move Report to Trash'}
+        </button>
+      </div> : reports && <p className="muted">No saved reports yet.</p>}
+      {notice && <p className="muted small-text" role="status">{notice}</p>}
       {report && !current && !error && <p role="status">Loading report…</p>}
       {report && current && !runs.length && <p className="muted">This report is no longer available.</p>}
     </>}
@@ -127,7 +152,7 @@ export function AnalyticsAnalysis({ piece, videoId, refresh = 0, evidenceName }:
         {!run.job && (run.failure?.trim() || 'This run ended before recommendations were saved. The cause is unknown.')} {'Use '}<strong>{startLabel}</strong> to start a fresh run.
       </p>}
       {!!run.evidenceIds?.length && <div className="yt-linkbar-row">{run.evidenceIds.map(id => <a key={id} href={`#Channel/Video/${encodeURIComponent(id)}`}>{evidenceName?.(id) ?? 'Open Video Evidence'}</a>)}</div>}
-      {run.summary ? <details className="yt-section" open><summary>Summary for John</summary>{analyticsSummarySections(run.summary).map((section, i) => section.title ? <details className="yt-section" open key={i}><summary>{section.title}</summary><div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{section.body}</ReactMarkdown></div></details> : <div className="markdown" key={i}><ReactMarkdown remarkPlugins={[remarkGfm]}>{section.body}</ReactMarkdown></div>)}</details> : run.summaryJob?.state === 'working' ? <p role="status">Preparing Summary…</p> : <>{(run.recommendations || run.claude || run.codex || run.gemini) && <button type="button" disabled={starting || run.job?.state === 'working'} onClick={() => void summarize(run.id)}>Create Readable Summary</button>}{run.summaryJob?.error && <p className="error">{run.summaryJob.error}</p>}</>}
+      {run.summary ? <details className="yt-section" open><summary>Summary for John</summary>{analyticsSummarySections(run.summary).map((section, i) => section.title ? <details className="yt-section" open key={i}><summary>{section.title}</summary><div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{section.body}</ReactMarkdown></div></details> : <div className="markdown" key={i}><ReactMarkdown remarkPlugins={[remarkGfm]}>{section.body}</ReactMarkdown></div>)}</details> : run.summaryJob?.state === 'working' ? <p role="status">Preparing Summary…</p> : <>{(run.recommendations || run.claude || run.codex || run.gemini) && <button type="button" disabled={starting || trashing || run.job?.state === 'working'} onClick={() => void summarize(run.id)}>Create Readable Summary</button>}{run.summaryJob?.error && <p className="error">{run.summaryJob.error}</p>}</>}
       {([['Detailed Recommendations', run.recommendations], ['Claude Review', run.claude], ['ChatGPT Review', run.codex], ['Gemini Review', run.gemini]] as const).map(([name, content]) => content && <details className="yt-section" key={name} open={channel && name === 'Detailed Recommendations' && !run.summary ? true : undefined}><summary>{name}</summary><div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown></div></details>)}
     </details>)}
   </section>;

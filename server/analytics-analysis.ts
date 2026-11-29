@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { safeResolve } from './config.js';
+import { config, isInside, realPathOfNearest, safeResolve } from './config.js';
 import { AI_NAMES, isAiId, parseAi, type AiId } from './ai.js';
 import type { AskAi } from './brief.js';
 import { askReadOnlyImage } from './expression-assessment.js';
@@ -13,6 +13,7 @@ import { makeFolder, readText, readable, writable, writeFile } from './safe-file
 import { downloadLinkedVideoAnalytics, type AnalyticsSnapshot } from './analytics.js';
 import type { ChannelSnapshot } from './channel-analytics.js';
 import type { ReachData } from './youtube-reach.js';
+import { trashSlot } from './manage.js';
 
 const MODELS: AiId[] = ['claude', 'codex', 'gemini'];
 const FILES = { claude: 'Claude.md', codex: 'ChatGPT.md', gemini: 'Gemini.md' } as const;
@@ -206,10 +207,43 @@ export function channelAnalysisReports(): ChannelAnalysisReport[] {
     catch { return []; }
     return folders.map(({ id, folder, created }): ChannelAnalysisReport => ({
       id, snapshot, createdAt: new Date(created).toISOString(),
-      state: jobs.get(id)?.state === 'working' || summaryJobs.get(id)?.state === 'working' ? 'running'
+      state: jobs.get(id)?.state === 'working' || summaryJobs.get(id.toLowerCase())?.state === 'working' ? 'running'
         : hasReportFile(folder, 'Recommendations.md') || hasReportFile(folder, 'Summary.md') ? 'saved' : 'incomplete',
     }));
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Move only the selected report to HeartQuarters Trash, with its original run folder intact. */
+export function trashChannelReport(snapshot: unknown, id: unknown): { trashPath: string } {
+  if (typeof id !== 'string' || !ANALYSIS_ID.test(id)) throw new Error('Invalid analysis name.');
+  if (typeof snapshot !== 'string') throw new Error('Invalid snapshot name.');
+  const base = snapshotDir('', snapshot);
+  const folder = writable(safeResolve('projects', `${base}/Analysis/${id}`));
+  if (!fs.lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error('Report not found.');
+  const jobId = id.toLowerCase();
+  if (jobs.get(jobId)?.state === 'working' || summaryJobs.get(jobId)?.state === 'working') {
+    throw new Error('Wait for the report to finish before moving it to Trash.');
+  }
+  if (!config.trashDir) throw new Error('No HeartQuarters Trash folder is configured.');
+  const trash = path.resolve(config.trashDir);
+  const projects = path.resolve(config.videoProjectsDir);
+  const realProjects = fs.realpathSync.native(projects);
+  const realTrash = realPathOfNearest(trash);
+  if (!realTrash || realTrash.toLowerCase() !== trash.toLowerCase()
+    || [projects, realProjects].some(root => isInside(root, trash) || isInside(trash, root))) {
+    throw new Error('Choose a real HeartQuarters Trash folder outside Video Projects.');
+  }
+  const slot = trashSlot(`Channel Report ${snapshot}`);
+  const trashPath = path.join(slot, id);
+  try {
+    fs.renameSync(writable(folder), trashPath);
+  } catch (error) {
+    try { fs.rmdirSync(slot); } catch { /* The report was not moved. */ }
+    throw error;
+  }
+  jobs.delete(jobId);
+  summaryJobs.delete(jobId);
+  return { trashPath };
 }
 
 export function analyticsAnalysis(piece: string, snapshot: string, id?: string) {
@@ -235,7 +269,7 @@ export function analyticsAnalysis(piece: string, snapshot: string, id?: string) 
       try { evidenceIds = (JSON.parse(evidence) as { id: string }[]).map(item => item.id).filter(id => /^[\w-]{11}$/.test(id)); }
       catch { /* Earlier runs can have no readable evidence index. */ }
     }
-    return { id, claude: read(FILES.claude), codex: read(FILES.codex), gemini: read(FILES.gemini), recommendations: read('Recommendations.md'), summary: read('Summary.md'), evidenceIds, job: jobs.get(id) ?? null, failure: read('Failure.txt', false), summaryJob: summaryJobs.get(id) ?? null };
+    return { id, claude: read(FILES.claude), codex: read(FILES.codex), gemini: read(FILES.gemini), recommendations: read('Recommendations.md'), summary: read('Summary.md'), evidenceIds, job: jobs.get(id) ?? null, failure: read('Failure.txt', false), summaryJob: summaryJobs.get(id.toLowerCase()) ?? null };
   });
 }
 
@@ -341,7 +375,8 @@ export function startAnalyticsSummary(piece: string, snapshot: string, id: strin
   if (!fs.lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error('Analysis not found.');
   const target = safeResolve('projects', `${relative}/Summary.md`);
   if (fs.existsSync(target)) throw new Error('This analysis already has a summary.');
-  if (summaryJobs.get(id)?.state === 'working') throw new Error('Summary is already being prepared.');
+  const key = id.toLowerCase();
+  if (summaryJobs.get(key)?.state === 'working') throw new Error('Summary is already being prepared.');
   const sources = ['Recommendations.md', ...Object.values(FILES)].flatMap(name => {
     const file = safeResolve('projects', `${relative}/${name}`);
     if (!fs.existsSync(file)) return [];
@@ -356,7 +391,7 @@ export function startAnalyticsSummary(piece: string, snapshot: string, id: strin
   });
   const stats = checkedFile(`${base}/Stats.json`);
   if (fs.statSync(stats).size > 5_000_000) throw new Error('Snapshot is too large to summarize.');
-  const bytes = fs.readFileSync(stats); const step: Step = { state: 'working' }; summaryJobs.set(id, step);
+  const bytes = fs.readFileSync(stats); const step: Step = { state: 'working' }; summaryJobs.set(key, step);
   const finished = (async () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'hq-analytics-brief-'));
     try {

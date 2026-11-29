@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { analyticsAnalysis, analyticsSnapshots, channelAnalysisReports, parseAnalysisPlan, prepareVideoSnapshot, startAnalyticsAnalysis, startAnalyticsSummary, videoSnapshotNames } from './analytics-analysis.js';
+import { analyticsAnalysis, analyticsSnapshots, channelAnalysisReports, parseAnalysisPlan, prepareVideoSnapshot, startAnalyticsAnalysis, startAnalyticsSummary, trashChannelReport, videoSnapshotNames } from './analytics-analysis.js';
 import { config } from './config.js';
 import { makeTree, removeTree } from './testing.js';
 import type { AskAi } from './brief.js';
@@ -17,11 +17,71 @@ vi.mock('./video-links.js', () => ({
   ]),
 }));
 
-let root: string; let previous: string;
-beforeEach(() => { root = makeTree({ 'Video/Longform/Analytics/2026-11-18/Stats.json': JSON.stringify({ downloadedAt: '2026-11-18', periods: [] }), '_HeartQuarters/Analytics/2026-11-18/Stats.json': JSON.stringify({ downloadedAt: '2026-11-18', reports: [] }) }); previous = config.videoProjectsDir; config.videoProjectsDir = root; });
-afterEach(() => { config.videoProjectsDir = previous; removeTree(root); });
+let root: string; let workspace: string; let previous: string; let previousTrash: string;
+beforeEach(() => {
+  workspace = makeTree({ 'Projects/Video/Longform/Analytics/2026-11-18/Stats.json': JSON.stringify({ downloadedAt: '2026-11-18', periods: [] }), 'Projects/_HeartQuarters/Analytics/2026-11-18/Stats.json': JSON.stringify({ downloadedAt: '2026-11-18', reports: [] }) });
+  root = path.join(workspace, 'Projects');
+  previous = config.videoProjectsDir; previousTrash = config.trashDir;
+  config.videoProjectsDir = root; config.trashDir = path.join(workspace, 'Trash');
+});
+afterEach(() => { config.videoProjectsDir = previous; config.trashDir = previousTrash; removeTree(workspace); });
 
 describe('analytics analysis', () => {
+  it('moves only the selected report to Trash and keeps its snapshot and other reports', () => {
+    const base = path.join(root, '_HeartQuarters/Analytics/2026-11-18');
+    const selected = '11111111-1111-1111-1111-111111111111';
+    const other = '22222222-2222-2222-2222-222222222222';
+    for (const id of [selected, other]) {
+      const folder = path.join(base, 'Analysis', id);
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, 'Recommendations.md'), `Report ${id}`);
+    }
+    const { trashPath } = trashChannelReport('2026-11-18', selected);
+    expect(path.dirname(path.dirname(trashPath))).toBe(config.trashDir);
+    expect(path.basename(trashPath)).toBe(selected);
+    expect(fs.readFileSync(path.join(trashPath, 'Recommendations.md'), 'utf8')).toBe(`Report ${selected}`);
+    expect(channelAnalysisReports().map(item => item.id)).toEqual([other]);
+    expect(analyticsSnapshots('')).toEqual(['2026-11-18']);
+    expect(() => trashChannelReport('2026-11-18', selected)).toThrow('Report not found.');
+  });
+
+  it('rejects traversal, linked report folders, and a Trash folder that links into the project', () => {
+    const base = path.join(root, '_HeartQuarters/Analytics/2026-11-18/Analysis');
+    const id = '11111111-1111-1111-1111-111111111111';
+    const target = path.join(root, 'Private');
+    fs.mkdirSync(base, { recursive: true });
+    fs.mkdirSync(target);
+    const linked = path.join(base, id);
+    fs.symlinkSync(target, linked, 'junction');
+    expect(() => trashChannelReport('2026-11-18', '../Private')).toThrow('Invalid analysis name.');
+    expect(() => trashChannelReport('../2026-11-18', id)).toThrow('Invalid snapshot name.');
+    expect(() => trashChannelReport('2026-11-18', id)).toThrow('shortcut or junction');
+    fs.unlinkSync(linked);
+    fs.mkdirSync(linked);
+    fs.symlinkSync(target, config.trashDir, 'junction');
+    expect(() => trashChannelReport('2026-11-18', id)).toThrow('real HeartQuarters Trash folder');
+    expect(fs.readdirSync(target)).toEqual([]);
+    expect(fs.existsSync(linked)).toBe(true);
+  });
+
+  it('keeps a report in place while its analysis or summary is running', async () => {
+    let finishAnalysis!: (text: string) => void;
+    const analysisResult = new Promise<string>(resolve => { finishAnalysis = resolve; });
+    const { job, finished } = startAnalyticsAnalysis('', '2026-11-18', async () => analysisResult);
+    expect(() => trashChannelReport('2026-11-18', job.id)).toThrow('Wait for the report to finish');
+    finishAnalysis('Reviewed');
+    await finished;
+    const summary = path.join(root, '_HeartQuarters/Analytics/2026-11-18/Analysis', job.id, 'Summary.md');
+    fs.unlinkSync(summary);
+    let finishSummary!: (text: string) => void;
+    const summaryResult = new Promise<string>(resolve => { finishSummary = resolve; });
+    const pending = startAnalyticsSummary('', '2026-11-18', job.id, async () => summaryResult);
+    expect(() => trashChannelReport('2026-11-18', job.id)).toThrow('Wait for the report to finish');
+    finishSummary('Summary');
+    await pending.finished;
+    expect(fs.existsSync(trashChannelReport('2026-11-18', job.id).trashPath)).toBe(true);
+  });
+
   it('finds older channel reports across snapshots and reads only the selected run', () => {
     const base = path.join(root, '_HeartQuarters/Analytics');
     const saved = '11111111-1111-1111-1111-111111111111';
