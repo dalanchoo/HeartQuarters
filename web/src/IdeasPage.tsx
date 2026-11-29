@@ -12,7 +12,7 @@ import type { ChannelAnalysisReport } from '../../server/analytics-analysis';
 import type { ResearchReportSummary, ResearchTopic } from '../../server/channel-research';
 import type { WritingSummary } from '../../server/writing';
 import type { IdeaAttachment, IdeaCategory, IdeaFormat, IdeaReference, IdeaSection, IdeaStatus, VideoIdea } from '../../server/video-ideas';
-import type { ChatIndex, ChatThread } from '../../server/chat';
+import type { ChatIndex, ChatSummary, ChatThread } from '../../server/chat';
 
 /** A filter dropdown value: "all" shows everything. */
 type Filter<T extends string> = 'all' | T;
@@ -63,8 +63,12 @@ export function IdeasPage() {
   const [status, setStatus] = useState<Filter<IdeaStatus>>('all');
   const [text, setText] = useState('');
   const [targetIdeaId, setTargetIdeaId] = useState<string>(ideaIdFromHash);
+  const [chats, setChats] = useState<ChatSummary[]>([]);
 
-  const load = () => getJson<VideoIdea[]>('/api/ideas').then(setIdeas, (e: Error) => setError(e.message));
+  const load = () => {
+    void getJson<ChatIndex>('/api/chat/list').then((index) => setChats(index.chats), () => {});
+    return getJson<VideoIdea[]>('/api/ideas').then(setIdeas, (e: Error) => setError(e.message));
+  };
   useEffect(() => {
     void load();
     void getJson<ChannelVideo[]>('/api/ideas/videos').then(setVideos, () => {});
@@ -148,6 +152,7 @@ export function IdeasPage() {
       idea={idea}
       videos={videos}
       writing={writing}
+      chats={chats}
       busy={busy}
       send={send}
       uploadAttachment={uploadAttachment}
@@ -222,8 +227,61 @@ export function IdeasPage() {
   );
 }
 
-function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId, nextId }: {
-  idea: VideoIdea; videos: ChannelVideo[]; writing: WritingSection[]; busy: boolean; prevId?: string; nextId?: string;
+/**
+ * The idea's brainstorming chats, newest first. Clicking one carries on in it; New Brainstorm starts
+ * a separate thread (with the idea's notes, links and files, but none of the old conversation),
+ * for when an old thread has grown past what an AI will read.
+ */
+function IdeaBrainstorms({ idea, chats, busy }: { idea: VideoIdea; chats: ChatSummary[]; busy: boolean }) {
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const mine = chats
+    .filter((c) => c.ideaId === idea.id)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const open = (id: string) => { location.hash = `#Chat/${encodeURIComponent(id)}`; };
+  const start = async () => {
+    setStarting(true); setError(null);
+    try {
+      const res = await postJson<{ index: ChatIndex; chat: ChatThread }>('/api/chat/new', {
+        folderName: 'Brainstorming',
+        title: mine.length ? `Brainstorming ${mine.length + 1}: ${idea.title}` : `Brainstorming: ${idea.title}`,
+        ideaId: idea.id,
+        fresh: true,
+      });
+      open(res.chat.id);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setStarting(false);
+    }
+  };
+  return (
+    <div className="idea-brainstorms">
+      <div className="idea-refs-head">Brainstorms</div>
+      {mine.length > 0 && (
+        <ul className="idea-brainstorm-list">
+          {mine.map((chat) => (
+            <li key={chat.id}>
+              <a href={`#Chat/${encodeURIComponent(chat.id)}`}>{chat.title}</a>
+              <span className="muted small-text">
+                {' '}{new Date(chat.updatedAt).toLocaleDateString()} · {chat.messageCount} message{chat.messageCount === 1 ? '' : 's'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div>
+        <button type="button" className="small" disabled={busy || starting} onClick={() => void start()}>
+          {mine.length ? 'New Brainstorm' : 'Brainstorm'}
+        </button>
+      </div>
+      {error && <p className="error small-text">{error}</p>}
+    </div>
+  );
+}
+
+function IdeaCard({ idea, videos, writing, chats, busy, send, uploadAttachment, prevId, nextId }: {
+  idea: VideoIdea; videos: ChannelVideo[]; writing: WritingSection[]; chats: ChatSummary[]; busy: boolean; prevId?: string; nextId?: string;
   send: (url: string, data: unknown) => Promise<boolean>;
   uploadAttachment: (ideaId: string, file: File, note: string) => Promise<boolean>;
 }) {
@@ -283,29 +341,16 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
             <IdeaLinkList idea={idea} videos={videos} busy={busy} send={send} />
             <AddLink ideaId={idea.id} busy={busy} send={send} />
             <AddSubstackLink ideaId={idea.id} writing={writing} busy={busy} send={send} />
-            <AddResearchLink ideaId={idea.id} busy={busy} send={send} />
           </div>
-          <AttachmentsSection idea={idea} busy={busy} send={send} uploadAttachment={uploadAttachment} />
+          <div className="idea-refs">
+            <AttachmentsSection idea={idea} busy={busy} send={send} uploadAttachment={uploadAttachment} />
+            <IdeaBrainstorms idea={idea} chats={chats} busy={busy} />
+            <div className="idea-actions">
+              <span className="muted small-text">{title.dirty || notes.dirty ? 'Saving…' : `Saved · Changed ${new Date(idea.updatedAt).toLocaleDateString()}`}</span>
+            </div>
+          </div>
         </div>
-        <div className="idea-actions">
-          <button
-            type="button"
-            className="small"
-            disabled={busy}
-            onClick={() => {
-              void postJson<{ index: ChatIndex; chat: ChatThread }>('/api/chat/new', {
-                folderName: 'Brainstorming',
-                title: `Brainstorming: ${idea.title}`,
-                ideaId: idea.id,
-              }).then((res) => {
-                location.hash = `#Chat/${encodeURIComponent(res.chat.id)}`;
-              }).catch(() => {});
-            }}
-          >
-            Brainstorm in Chat
-          </button>
-          <span className="muted small-text">{title.dirty || notes.dirty ? 'Saving…' : `Saved · Changed ${new Date(idea.updatedAt).toLocaleDateString()}`}</span>
-        </div>
+        <AddResearchLink ideaId={idea.id} busy={busy} send={send} />
         </div>
         </div>
       </div>
@@ -493,7 +538,7 @@ function AddResearchLink({ ideaId, busy, send }: {
   };
   return <details className="yt-section" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>Link a Research Report</summary>
-    {open && <form className="idea-add-link research-actions" onSubmit={e => { e.preventDefault(); void add(); }}>
+    {open && <form className="idea-add-link idea-report-picker" onSubmit={e => { e.preventDefault(); void add(); }}>
       <select aria-label="Report Source" disabled={busy} value={source} onChange={e => {
         setSelected(''); setReports(null); setError(''); setSource(e.target.value as typeof source);
       }}>

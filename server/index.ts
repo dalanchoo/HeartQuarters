@@ -410,7 +410,7 @@ app.post('/api/ideas/attachment/update', handle((req, res) => { res.json(updateA
 app.post('/api/ideas/attachment/delete', handle((req, res) => { res.json(deleteAttachment(req.body?.id, req.body?.attachmentId)); }));
 app.get('/api/chat/list', handle((_req, res) => { res.json(listChats()); }));
 app.get('/api/chat', handle((req, res) => { res.json(readChat(req.query.id)); }));
-app.post('/api/chat/new', handle((req, res) => { res.json(createChat(req.body?.folderId, req.body?.title, req.body?.folderName, req.body?.ideaId)); }));
+app.post('/api/chat/new', handle((req, res) => { res.json(createChat(req.body?.folderId, req.body?.title, req.body?.folderName, req.body?.ideaId, req.body?.fresh === true)); }));
 app.post('/api/chat/rename', handle((req, res) => { res.json(renameChat(req.body?.id, req.body?.title)); }));
 app.post('/api/chat/move', handle((req, res) => { res.json(moveChat(req.body?.id, req.body?.folderId)); }));
 app.post('/api/chat/delete', handle((req, res) => { res.json(deleteChat(req.body?.id)); }));

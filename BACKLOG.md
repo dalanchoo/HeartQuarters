@@ -22,9 +22,9 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
-- **Ideas can link directly to saved Channel reports.** Under Links, choose a What to Make Next report or a report from a research topic. The saved link opens that exact report.
+- **Ideas can link directly to saved Channel reports.** The report picker spans the Links and Files columns and puts each dropdown on its own row. Choose a What to Make Next report or a report from a research topic. The saved link opens that exact report.
 - **Ideas has separate Section and Status dropdowns (2026-11-28).** Section sits next to Delete and moves an idea between Active, Backlog and Done. Status is Raw or Processed and stays the same when moving sections. Older Made and Dropped ideas appear under Done. Older Brainstorming, Researching, Packaged, Filming, Made and Dropped statuses appear as Processed.
-- **Ideas uses Brainstorm in Chat (2026-11-28).** The old sidebar and its API were retired. Its saved conversation files remain in `_HeartQuarters\Brainstorms`.
+- **Ideas uses Chat for brainstorming (2026-11-28).** A Brainstorms list below Files shows every chat started from the idea; New Brainstorm starts a separate thread when an old one grows too long for an AI to read. The old sidebar and its API were retired. Its saved conversation files remain in `_HeartQuarters\Brainstorms`.
 - **The Script toolbar has color swatches (2026-11-28).** The Colors button offers Text Color and Background Color for selected text, with Default Color and No Background to reset them independently. Both colors save in the script's Word document. Save is the leftmost toolbar control.
 - **Chat uses Enter to send and Shift+Enter for a new line (2026-11-28).** The most recent AI in the conversation is the default send button. Sending with a different button switches the default. The outline marks the default in that AI's own color.
 - **Expressions are being simplified by merging (2026-11-28).** Acceptance is merged into Calm and

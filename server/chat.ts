@@ -346,12 +346,18 @@ export function readChat(rawChatId?: unknown): ChatThread {
   };
 }
 
-/** Creates a new empty conversation, optionally inside a folder (by ID or folder name, creating the folder if needed). */
-export function createChat(rawFolderId?: unknown, rawTitle?: unknown, rawFolderName?: unknown, rawIdeaId?: unknown): { index: ChatIndex; chat: ChatThread } {
+/**
+ * Creates a new empty conversation, optionally inside a folder (by ID or folder name, creating the folder if needed).
+ * For an idea, the idea's most recent chat is reopened instead, unless `fresh` asks for a new thread
+ * (an old one can grow past what an AI will read).
+ */
+export function createChat(rawFolderId?: unknown, rawTitle?: unknown, rawFolderName?: unknown, rawIdeaId?: unknown, fresh = false): { index: ChatIndex; chat: ChatThread } {
   const { index, original } = readIndexState();
   const ideaId = rawIdeaId !== undefined && rawIdeaId !== null && rawIdeaId !== '' ? checkId(rawIdeaId, 'idea') : undefined;
-  if (ideaId) {
-    const existingChat = index.chats.find((c) => c.ideaId === ideaId);
+  if (ideaId && !fresh) {
+    const existingChat = [...index.chats]
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .find((c) => c.ideaId === ideaId);
     if (existingChat) {
       return { index: listChats(), chat: readChat(existingChat.id) };
     }
