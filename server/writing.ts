@@ -10,14 +10,12 @@
 //   Writing\My Wisdom\<piece>\...
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import mammoth from 'mammoth';
 import { config, safeResolve } from './config.js';
 import { checkFolderName } from './create.js';
 import { requireFolder, type FileRef } from './projects.js';
 import { makeFolder, moveFile, readText, readable, writable, writeFile } from './safe-files.js';
-import { buildDocx } from './script.js';
+import { buildDocx, describeDocument, saveDocument } from './script.js';
 
 export const SUBSTACK_LINK_FILE = 'Substack Link.txt';
 
@@ -225,11 +223,16 @@ export function readWriting(id: string): WritingDetail {
   };
 }
 
-/** Converts a Word draft to HTML for reading in the app. */
-export async function draftHtml(relPath: string): Promise<string> {
-  const full = writingDraftPath(relPath);
-  const result = await mammoth.convertToHtml({ path: full });
-  return result.value;
+export function readWritingDraft(relPath: string) {
+  const file = writingDraftPath(relPath);
+  return describeDocument(file, fs.readFileSync(readable(file, 'writing')), 'writing');
+}
+
+export async function saveWritingDraft(relPath: string, html: unknown, revision: unknown) {
+  if (typeof html !== 'string') throw new Error('No draft text was supplied.');
+  const file = writable(writingDraftPath(relPath), 'writing');
+  const bytes = fs.readFileSync(readable(file, 'writing'));
+  return saveDocument({ file, bytes }, file, 'writing', html, revision);
 }
 
 /** Extracts plain text from a Word draft for AI context. */
@@ -240,25 +243,18 @@ export async function draftText(relPath: string): Promise<string> {
 }
 
 function writingDraftPath(relPath: string): string {
+  const [section, piece, ...draft] = relPath.split('/');
+  if (!piece || draft.length === 0 || relPath.includes('\\') ||
+      [piece, ...draft].some((part) => !part || part === '.' || part === '..') ||
+      !SECTIONS.includes(section) || piece.startsWith(STAGING_PREFIX) ||
+      draft.at(-1)?.startsWith('~$')) {
+    throw new Error('Word draft not found.');
+  }
   const full = readable(safeResolve('writing', relPath), 'writing');
   if (path.extname(full).toLowerCase() !== '.docx' || !fs.statSync(full, { throwIfNoEntry: false })?.isFile()) {
     throw new Error('Word draft not found.');
   }
   return full;
-}
-
-const exec = promisify(execFile);
-
-export async function openDraftInWord(relPath: string): Promise<void> {
-  const full = writingDraftPath(relPath);
-  try {
-    // Pass the checked path as data so PowerShell never interprets the title as code.
-    await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-      `$ErrorActionPreference = 'Stop'; Start-Process -FilePath WINWORD.EXE -ArgumentList ([char]34 + $env:HQ_WORD_DRAFT + [char]34)`,
-    ], { env: { ...process.env, HQ_WORD_DRAFT: full }, windowsHide: true });
-  } catch {
-    throw new Error('Could not open Microsoft Word. You can select the draft in File Explorer.');
-  }
 }
 
 const normalizeDraftName = (s: string) => s.toLowerCase().replace(/[-–\s]+/g, ' ').trim();

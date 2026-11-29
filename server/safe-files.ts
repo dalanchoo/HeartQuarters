@@ -53,6 +53,11 @@ export function writeFile(full: string, data: string | Uint8Array, options?: fs.
   fs.writeFileSync(target, data, options);
 }
 
+/** Replaces an edited document only after its complete new contents have been written. */
+export function replaceFile(full: string, data: Uint8Array, root: RootId): void {
+  writeFileSafely(full, data, (file) => writable(file, root));
+}
+
 export function appendText(full: string, data: string, root: RootId = 'projects'): void {
   fs.appendFileSync(writable(full, root), data);
 }

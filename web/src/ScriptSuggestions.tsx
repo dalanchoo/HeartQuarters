@@ -33,6 +33,33 @@ function readPieces(root: Node): { pieces: TextPiece[]; nodes: (Node | null)[] }
 
 // The browser's highlight API paints these ranges without changing the script, so nothing extra is saved.
 type HighlightWindow = Window & { Highlight?: new (...ranges: Range[]) => unknown; CSS: { highlights?: Map<string, unknown> } };
+const marksByPage = new WeakMap<Document, Map<HTMLElement, { normal: Range[]; open: Range[] }>>();
+
+function paintSuggestions(editor: HTMLElement, normal: Range[], open: Range[]) {
+  const page = editor.ownerDocument;
+  const win = page.defaultView as HighlightWindow | null;
+  const Highlight = win?.Highlight;
+  const highlights = win?.CSS.highlights;
+  if (!Highlight || !highlights) return;
+  const editors = marksByPage.get(page) ?? new Map();
+  marksByPage.set(page, editors);
+  const paint = () => {
+    if (editors.size === 0) {
+      highlights.delete('ai-suggestion');
+      highlights.delete('ai-suggestion-open');
+      return;
+    }
+    const all = [...editors.values()];
+    highlights.set('ai-suggestion', new Highlight(...all.flatMap((marks) => marks.normal)));
+    highlights.set('ai-suggestion-open', new Highlight(...all.flatMap((marks) => marks.open)));
+  };
+  editors.set(editor, { normal, open });
+  paint();
+  return () => {
+    editors.delete(editor);
+    paint();
+  };
+}
 
 /**
  * After Check Writing, underlines each sentence the AI would rewrite right in the script editor, like Grammarly.
@@ -52,7 +79,6 @@ export function ScriptSuggestions({ editorRef, suggestionKey, version, onChanged
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
-    const win = editor.ownerDocument.defaultView as HighlightWindow | null;
     const { pieces, nodes } = readPieces(editor);
     const spans = locateSuggestions(pieces, all.map((s) => s.find));
     marks.current = [];
@@ -63,15 +89,12 @@ export function ScriptSuggestions({ editorRef, suggestionKey, version, onChanged
       range.setEnd(nodes[span.endPiece]!, span.endOffset);
       marks.current.push({ s: all[i], range });
     });
-    const highlights = win?.CSS.highlights;
-    if (!win?.Highlight || !highlights) return;
-    const shown = marks.current.filter((m) => m.s === open);
-    highlights.set('ai-suggestion', new win.Highlight(...marks.current.filter((m) => m.s !== open).map((m) => m.range)));
-    highlights.set('ai-suggestion-open', new win.Highlight(...shown.map((m) => m.range)));
-    return () => {
-      highlights.delete('ai-suggestion');
-      highlights.delete('ai-suggestion-open');
-    };
+    // Video Projects and Substack can both keep an editor mounted on the same page.
+    return paintSuggestions(
+      editor,
+      marks.current.filter((m) => m.s !== open).map((m) => m.range),
+      marks.current.filter((m) => m.s === open).map((m) => m.range),
+    );
   }, [editorRef, all, version, open]);
 
   const place = (s: AiWritingSuggestion) => {

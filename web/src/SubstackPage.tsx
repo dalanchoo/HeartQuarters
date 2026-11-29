@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { SidebarResizer } from './SidebarResizer';
-import DOMPurify from 'dompurify';
+import { DocumentEditor } from './DocumentEditor';
 import {
   fileUrl,
   formatSize,
   getJson,
   openInExplorer,
   postJson,
+  replaceHash,
   thumbUrl,
   type FileRef,
   type WritingDetail,
@@ -29,14 +30,29 @@ export function SubstackPage() {
   const [selected, setSelected] = useState<string | null>(pieceFromHash);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const selectedRef = useRef(selected);
+  const dirty = useRef(false);
+  const setDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
+  const canLeaveDraft = useCallback(() => !dirty.current ||
+    window.confirm('You have unsaved changes to this draft. Discard them and open another piece or draft?'), []);
 
   useEffect(() => {
     getJson<Section[]>('/api/writing').then(setSections, (e) => setError(e.message));
     // Another tab's address isn't for this page: it stays as it was while hidden.
-    const onHash = () => { if (/^#Substack(\/|$)/.test(location.hash)) setSelected(pieceFromHash()); };
+    const onHash = () => {
+      if (!/^#Substack(\/|$)/.test(location.hash)) return;
+      const next = pieceFromHash();
+      if (next === selectedRef.current) return;
+      if (!canLeaveDraft()) {
+        replaceHash(selectedRef.current ? `#Substack/${encodeURIComponent(selectedRef.current)}` : '#Substack');
+        return;
+      }
+      selectedRef.current = next;
+      setSelected(next);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, []);
+  }, [canLeaveDraft]);
 
   return (
     <div className="split">
@@ -67,7 +83,8 @@ export function SubstackPage() {
       </aside>
       <SidebarResizer />
       <section className="content">
-        {selected ? <PieceView id={selected} /> : <p className="muted">Pick a piece on the left.</p>}
+        {selected ? <PieceView key={selected} id={selected} canLeaveDraft={canLeaveDraft} setDirty={setDirty} />
+          : <p className="muted">Pick a piece on the left.</p>}
       </section>
       {creating && sections && (
         <NewWritingDialog
@@ -148,7 +165,11 @@ function NewWritingDialog({ sections, onClose, onCreated }: {
   );
 }
 
-function PieceView({ id }: { id: string }) {
+function PieceView({ id, canLeaveDraft, setDirty }: {
+  id: string;
+  canLeaveDraft: () => boolean;
+  setDirty: (dirty: boolean) => void;
+}) {
   const [piece, setPiece] = useState<WritingDetail | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [url, setUrl] = useState('');
@@ -182,6 +203,7 @@ function PieceView({ id }: { id: string }) {
   if (!piece) return <p className="muted">Loading…</p>;
 
   const hasDrafts = piece.drafts.length > 0 || piece.googleDocs.length > 0;
+  const showDraftChoices = piece.drafts.length > 1 || piece.googleDocs.length > 0;
   const saveLink = async () => {
     setSavingLink(true);
     setLinkError(null);
@@ -272,15 +294,15 @@ function PieceView({ id }: { id: string }) {
 
         {/* Below, full width: the drafts. */}
         <div className="piece-wide">
-          <h4>Drafts</h4>
+          {(!hasDrafts || showDraftChoices) && <h4>Drafts</h4>}
           {!hasDrafts && <p className="muted">No drafts in this folder.</p>}
-          {hasDrafts && (
+          {showDraftChoices && (
             <div className="versions">
               {piece.drafts.map((d) => (
                 <button
                   key={d.path}
                   className={`version small ${d.path === draft ? 'active' : ''}`}
-                  onClick={() => setDraft(d.path)}
+                  onClick={() => { if (d.path !== draft && canLeaveDraft()) setDraft(d.path); }}
                 >
                   {d.name.split('/').pop()?.replace(/\.docx$/i, '')}
                 </button>
@@ -292,63 +314,28 @@ function PieceView({ id }: { id: string }) {
               ))}
             </div>
           )}
-          {draft && <DraftView key={draft} path={draft} />}
+          {draft && (
+            <>
+              <DocumentEditor
+                key={draft}
+                label="Draft"
+                reviewLabel="Substack Draft"
+                windowTitle={`Draft — ${piece.title}`}
+                endpoint="/api/writing/draft"
+                idField="path"
+                documentId={draft}
+                initiallyOpen
+                onDirtyChange={setDirty}
+              />
+              <div className="draft-actions">
+                <button className="small" onClick={() => openInExplorer('writing', draft)}>Select in Explorer</button>
+                <a className="small button-link" href={fileUrl('writing', draft)} download>Download .docx</a>
+              </div>
+              <p className="muted small-text">Save keeps the editor’s formatting. The first save also keeps the original Word file as a .docx.bak copy.</p>
+            </>
+          )}
         </div>
       </div>
-    </div>
-  );
-}
-
-function DraftView({ path }: { path: string }) {
-  const [html, setHtml] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [opening, setOpening] = useState(false);
-  const [openError, setOpenError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let stale = false; // set when you pick another draft before this one has loaded
-    setHtml(null);
-    setError(null);
-    getJson<{ html: string }>(`/api/writing/draft?path=${encodeURIComponent(path)}`).then(
-      // Clean the converted Word file before showing it: removes scripts and
-      // dangerous links (e.g. "javascript:") a document could contain.
-      (r) => !stale && setHtml(DOMPurify.sanitize(r.html)),
-      (e) => !stale && setError(e.message),
-    );
-    return () => {
-      stale = true;
-    };
-  }, [path]);
-
-  return (
-    <div className="draft">
-      <div className="draft-actions">
-        <button className="small" disabled={opening} onClick={async () => {
-          setOpening(true);
-          setOpenError(null);
-          try {
-            await postJson('/api/writing/draft/open', { path });
-          } catch (e) {
-            setOpenError(e instanceof Error ? e.message : String(e));
-          } finally {
-            setOpening(false);
-          }
-        }}>
-          {opening ? 'Opening…' : 'Open Draft in Word'}
-        </button>
-        <button className="small" onClick={() => openInExplorer('writing', path)}>
-          Select in Explorer
-        </button>
-        <a className="small button-link" href={fileUrl('writing', path)} download>
-          Download .docx
-        </a>
-      </div>
-      {openError && <p className="error" role="alert">{openError}</p>}
-      {error && <p className="error">{error}</p>}
-      {html === null && !error && <p className="muted">Loading…</p>}
-      {html === '' && <p className="muted">This draft is empty.</p>}
-      {/* Converted from your Word file on this PC, then cleaned by DOMPurify above. */}
-      {html && <article className="markdown draft-body" dangerouslySetInnerHTML={{ __html: html }} />}
     </div>
   );
 }

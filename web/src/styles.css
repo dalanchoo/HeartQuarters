@@ -341,11 +341,7 @@ pre.raw { white-space: pre-wrap; background: var(--bg); padding: 0.5rem 0.6rem; 
 .button-link:hover { border-color: #7595c3; background: #dce8f8; color: #183f75; }
 .button-link:active { transform: translateY(2px); box-shadow: none; }
 .button-link.small { min-height: 24px; padding: 0.1rem 0.7rem; font-size: 0.9rem; }
-.draft { margin-top: 0.45rem; }
-.draft-actions { display: flex; gap: 0.4rem; margin-bottom: 0.4rem; }
-.markdown.draft-body { background: var(--bg); border-radius: 8px; padding: 0.6rem 1rem; max-width: none; }
-.draft-body > :first-child { margin-top: 0; }
-.draft-body img { max-width: 100%; height: auto; }
+.draft-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.4rem 0; }
 
 .youtube-form { border-top: 1px solid var(--line); margin-top: 0.6rem; padding-top: 0.6rem; }
 .youtube-form label { display: flex; flex-direction: column; gap: 0.2rem; margin: 0.5rem 0; }
@@ -1032,6 +1028,7 @@ button.script-color-swatch:hover:not(:disabled), button.script-color-swatch:focu
 .script-rich-editor:focus { border-color: #7595c3; box-shadow: 0 0 0 2px #dce8f8; }
 .script-rich-editor:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
 .script-rich-editor p { margin: 0 0 0.6rem; }
+.script-rich-editor img { max-width: 100%; height: auto; }
 .script-rich-editor h1 { font-size: 1.4rem; margin: 0.6rem 0 0.4rem; }
 .script-rich-editor h2 { font-size: 1.2rem; margin: 0.55rem 0 0.35rem; }
 .script-rich-editor h3 { font-size: 1.05rem; margin: 0.5rem 0 0.3rem; }

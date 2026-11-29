@@ -10,14 +10,14 @@ function pauseSync(ms: number) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-export function writeFileSafely(file: string, data: string) {
+export function writeFileSafely(file: string, data: string | Uint8Array, check = (file: string) => file) {
   const tmp = `${file}.${randomUUID().slice(0, 8)}.hq-tmp`;
   // "wx" refuses to write if a file by that name already exists, however unlikely.
-  fs.writeFileSync(tmp, data, { flag: 'wx' });
+  fs.writeFileSync(check(tmp), data, { flag: 'wx' });
   try {
     for (let attempt = 0; ; attempt++) {
       try {
-        fs.renameSync(tmp, file);
+        fs.renameSync(check(tmp), check(file));
         return;
       } catch (e) {
         const code = (e as NodeJS.ErrnoException).code ?? '';
@@ -26,7 +26,7 @@ export function writeFileSafely(file: string, data: string) {
       }
     }
   } catch (e) {
-    fs.rmSync(tmp, { force: true }); // only ever the file made just above
+    fs.rmSync(check(tmp), { force: true }); // only ever the file made just above
     throw e;
   }
 }

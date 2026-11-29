@@ -13,7 +13,7 @@ import { getJob, listTools, runTool } from './tools.js';
 import { savePackagingText, saveVersionNotes } from './metadata.js';
 import { copyPackagingVersion, createFirstPackagingVersion, trashPackagingVersion } from './packaging-version.js';
 import { copyVersionThumbnail, decodeThumbnail, savePackagingThumbnail } from './thumbnail-files.js';
-import { createWriting, draftHtml, listWriting, openDraftInWord, readWriting, saveSubstackLink } from './writing.js';
+import { createWriting, listWriting, readWriting, readWritingDraft, saveSubstackLink, saveWritingDraft } from './writing.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
 import { expressionCategories, expressionIndex, inboxExpressionPhotos } from './expressions.js';
@@ -515,19 +515,19 @@ app.post('/api/writing/create', handle((req, res) => {
   res.status(201).json(createWriting(req.body?.section, req.body?.title, req.body?.eventDate));
 }));
 
-app.post('/api/writing/draft/open', handle(async (req, res) => {
-  await openDraftInWord(String(req.body?.path ?? ''));
-  res.json({ ok: true });
-}));
-
 app.post('/api/writing/link', handle((req, res) => {
   res.json(saveSubstackLink(String(req.body?.id ?? ''), String(req.body?.url ?? '')));
 }));
 
-app.get('/api/writing/draft', (req, res) => {
-  draftHtml(String(req.query.path ?? '')).then(
-    (html) => res.json({ html }),
-    (e) => res.status(400).json({ error: e instanceof Error ? e.message : String(e) }),
+app.get('/api/writing/draft', handle(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await readWritingDraft(String(req.query.path ?? '')));
+}));
+
+app.post('/api/writing/draft', (req, res) => {
+  saveWritingDraft(String(req.body?.path ?? ''), req.body?.html, req.body?.revision).then(
+    (result) => res.json(result),
+    (e: unknown) => res.status(e instanceof ScriptConflict ? 409 : 400).json({ error: e instanceof Error ? e.message : String(e) }),
   );
 });
 

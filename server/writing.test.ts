@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
-import { createWriting, draftHtml, draftText, listWriting, openDraftInWord, readWriting, saveSubstackLink, SUBSTACK_LINK_FILE } from './writing';
+import { createWriting, draftText, listWriting, readWriting, readWritingDraft, saveSubstackLink, saveWritingDraft, SUBSTACK_LINK_FILE } from './writing';
+import { buildDocx, ScriptConflict } from './script';
 import { makeTree, removeTree } from './testing';
 
 let tmp: string;
@@ -36,7 +37,7 @@ describe('new Substack writing', () => {
     const [draft] = readWriting(piece.id).drafts;
     expect(draft.name).toBe('Drafts/Draft.docx');
     expect(await draftText(draft.path)).toBe('');
-    expect(await draftHtml(draft.path)).toBe('');
+    expect(await readWritingDraft(draft.path)).toMatchObject({ html: '', text: '', exists: true });
   });
 
   it('supports title-only and month-only pieces', () => {
@@ -54,20 +55,55 @@ describe('new Substack writing', () => {
     expect(() => createWriting('My Journey', 'Impossible Date', '2025-02-29')).toThrow(/event date/);
   });
 
-  it('refuses to create pieces or open drafts through a junction outside Writing', async () => {
-    const isolated = makeTree({ 'Writing/': '', 'Elsewhere/Draft.docx': 'untouched' });
+  it('refuses to create, read or save through a junction outside Writing', async () => {
+    const isolated = makeTree({ 'Writing/': '', 'Elsewhere/Piece/Draft.docx': 'untouched' });
     const current = config.writingDir;
     try {
       config.writingDir = path.join(isolated, 'Writing');
       const elsewhere = path.join(isolated, 'Elsewhere');
       fs.symlinkSync(elsewhere, path.join(config.writingDir, 'My Wisdom'), 'junction');
       expect(() => createWriting('My Wisdom', 'Outside')).toThrow(/outside the allowed folder/);
-      await expect(openDraftInWord('My Wisdom/Draft.docx')).rejects.toThrow(/outside the allowed folder/);
-      await expect(openDraftInWord('missing.docx')).rejects.toThrow(/draft not found/);
-      expect(fs.readdirSync(elsewhere)).toEqual(['Draft.docx']);
+      const draft = 'My Wisdom/Piece/Draft.docx';
+      expect(() => readWritingDraft(draft)).toThrow(/outside the allowed folder/);
+      await expect(saveWritingDraft(draft, '<p>Edited</p>', 'stale')).rejects.toThrow(/outside the allowed folder/);
+      expect(fs.readFileSync(path.join(elsewhere, 'Piece', 'Draft.docx'), 'utf8')).toBe('untouched');
     } finally {
       config.writingDir = current;
       removeTree(isolated);
+    }
+  });
+});
+
+describe('Substack draft editor', () => {
+  const piece = 'My Reflections/Other';
+  const draft = `${piece}/a.docx`;
+
+  it('saves rich edits to the selected Word draft and keeps the original exactly once', async () => {
+    const file = path.join(config.writingDir, draft);
+    const original = buildDocx('<p>Original draft.</p>');
+    fs.writeFileSync(file, original);
+    fs.writeFileSync(path.join(config.writingDir, piece, 'A separate document.docx'), 'untouched');
+    const opened = await readWritingDraft(draft);
+    const saved = await saveWritingDraft(draft, '<h2>New heading</h2><p><strong>New</strong> <span style="color: #166534">text</span></p>', opened.revision);
+
+    expect(await readWritingDraft(draft)).toEqual(saved);
+    expect(saved.html).toMatch(/<h2>New heading<\/h2>.*<strong>New<\/strong>.*color: #166534/i);
+    expect(saved.text).toContain('New text');
+    expect(await draftText(draft)).toContain('New text');
+    expect(fs.readFileSync(`${file}.bak`)).toEqual(original);
+    expect(fs.readFileSync(path.join(config.writingDir, piece, 'A separate document.docx'), 'utf8')).toBe('untouched');
+    await expect(saveWritingDraft(draft, '<p>Stale edit</p>', opened.revision)).rejects.toBeInstanceOf(ScriptConflict);
+    await saveWritingDraft(draft, '<p>Another edit</p>', saved.revision);
+    expect(fs.readFileSync(`${file}.bak`)).toEqual(original);
+    expect(readWriting(piece).drafts.map((item) => item.name).sort())
+      .toEqual(['A separate document.docx', 'Drafts/a.docx', 'a.docx']);
+  });
+
+  it('refuses files outside a piece, wrong extensions, missing drafts and traversal', async () => {
+    fs.writeFileSync(path.join(config.writingDir, 'Writing Context.docx'), buildDocx('Context'));
+    for (const target of ['Writing Context.docx', `${piece}/file.gdoc`, `${piece}/missing.docx`, `${piece}/../../Writing Context.docx`]) {
+      expect(() => readWritingDraft(target)).toThrow(/draft not found/);
+      await expect(saveWritingDraft(target, '<p>Edit</p>', 'missing')).rejects.toThrow(/draft not found/);
     }
   });
 });

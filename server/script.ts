@@ -9,13 +9,15 @@ import zlib from 'node:zlib';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import JSZip from 'jszip';
 import mammoth from 'mammoth';
-import { config, safeResolve } from './config.js';
-import { readable, writeFile } from './safe-files.js';
+import { rootDir, safeResolve } from './config.js';
+import { readable, replaceFile, writable } from './safe-files.js';
 
-export interface ScriptFile {
-  /** Filename inside the piece folder, e.g. "022 - Worth Telling Them - Script.docx". */
+type DocumentRoot = 'projects' | 'writing';
+
+export interface DocumentFile {
+  /** Filename, e.g. "022 - Worth Telling Them - Script.docx". */
   name: string;
-  /** Relative path from Video Projects, with forward slashes. */
+  /** Relative path from Video Projects or Writing, with forward slashes. */
   path: string;
   /** Whether the file already exists on disk. */
   exists: boolean;
@@ -89,10 +91,6 @@ function pieceFolder(piece: string): string {
   const dir = safeResolve('projects', piece);
   if (!fs.existsSync(path.join(dir, 'Packaging'))) throw new Error(`"${piece}" has no Packaging folder.`);
   return dir;
-}
-
-function rel(full: string): string {
-  return path.relative(config.videoProjectsDir, full).split(path.sep).join('/');
 }
 
 function defaultScriptName(pieceDir: string): string {
@@ -557,8 +555,9 @@ function scriptRevision(file: string, bytes: Buffer | null): string {
   return bytes ? createHash('sha256').update(path.basename(file)).update('\0').update(bytes).digest('hex') : 'missing';
 }
 
-async function describeScript(file: string, bytes: Buffer | null): Promise<ScriptFile> {
-  const info = { name: path.basename(file), path: rel(file), exists: bytes !== null, revision: scriptRevision(file, bytes) };
+export async function describeDocument(file: string, bytes: Buffer | null, root: DocumentRoot): Promise<DocumentFile> {
+  const relativePath = path.relative(rootDir(root), file).split(path.sep).join('/');
+  const info = { name: path.basename(file), path: relativePath, exists: bytes !== null, revision: scriptRevision(file, bytes) };
   if (!bytes) return { ...info, html: '', text: '' };
   if (/\.docx$/i.test(file)) {
     const html = await scriptDocxToHtml(bytes);
@@ -568,26 +567,42 @@ async function describeScript(file: string, bytes: Buffer | null): Promise<Scrip
   return { ...info, html: plainTextToHtml(text), text };
 }
 
-export async function readScript(piece: string): Promise<ScriptFile> {
+export async function readScript(piece: string): Promise<DocumentFile> {
   const { file, bytes } = scriptSnapshot(pieceFolder(piece));
-  return describeScript(file, bytes);
+  return describeDocument(file, bytes, 'projects');
 }
 
 export class ScriptConflict extends Error {}
 
-export async function saveScript(piece: string, content: string | { html?: string; text?: string }, expectedRevision: unknown): Promise<ScriptFile> {
+export async function saveScript(piece: string, content: string | { html?: string; text?: string }, expectedRevision: unknown): Promise<DocumentFile> {
   const dir = pieceFolder(piece);
-  if (typeof expectedRevision !== 'string') {
-    throw new ScriptConflict('This script editor is out of date. Copy your unsaved edits before refreshing HeartQuarters.');
-  }
   const input = typeof content === 'string' ? content : String(content?.html ?? content?.text ?? '');
-  const docx = buildDocx(input);
-  const { file, bytes } = scriptSnapshot(dir);
+  const snapshot = scriptSnapshot(dir);
+  const target = /\.docx$/i.test(snapshot.file) ? snapshot.file : path.join(dir, defaultScriptName(dir));
+  return saveDocument(snapshot, target, 'projects', input, expectedRevision);
+}
+
+export async function saveDocument(
+  { file, bytes }: { file: string; bytes: Buffer | null }, target: string, root: DocumentRoot, html: string, expectedRevision: unknown,
+): Promise<DocumentFile> {
+  const name = root === 'writing' ? 'draft' : 'script';
+  if (typeof expectedRevision !== 'string') {
+    throw new ScriptConflict(`This ${name} editor is out of date. Copy your unsaved edits before refreshing HeartQuarters.`);
+  }
   // Keep the revision check and the write synchronous so two app saves cannot both pass using the same revision.
   if (scriptRevision(file, bytes) !== expectedRevision) {
-    throw new ScriptConflict('The script changed since you opened it. Copy your unsaved edits, then refresh HeartQuarters to load the latest version.');
+    throw new ScriptConflict(`The ${name} changed since you opened it. Copy your unsaved edits, then refresh HeartQuarters to load the latest version.`);
   }
-  const target = /\.docx$/i.test(file) ? file : path.join(dir, defaultScriptName(dir));
-  writeFile(target, docx);
-  return describeScript(target, docx);
+  const docx = buildDocx(html);
+  if (root === 'writing') {
+    // Existing drafts may have Word features outside the editor's formatting. Keep their original bytes.
+    const original = writable(`${writable(target, root)}.bak`, root);
+    try {
+      fs.copyFileSync(readable(file, root), original, fs.constants.COPYFILE_EXCL);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || !fs.statSync(readable(original, root)).isFile()) throw e;
+    }
+  }
+  replaceFile(target, docx, root);
+  return describeDocument(target, docx, root);
 }
