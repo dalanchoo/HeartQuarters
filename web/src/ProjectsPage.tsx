@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { SidebarResizer } from './SidebarResizer';
 import {
   copyText,
@@ -16,7 +16,7 @@ import {
 import { ManageButtons } from './ManageFolder';
 import { CleanUp } from './CleanUp';
 import { AboutVideoSection } from './AboutVideoSection';
-import { RelatedProjects } from './RelatedProjects';
+import { RELATED_PROJECTS_CHANGED, RelatedProjects, type RelatedProjectsChange } from './RelatedProjects';
 import { ScriptSection } from './ScriptSection';
 import { ShortsPlanCard } from './ShortsPlan';
 import { VideoSteps } from './VideoSteps';
@@ -403,6 +403,8 @@ function TreeItem({ node, selected, filter, search }: { node: ProjectNode; selec
   );
 }
 
+type ProjectViewData = ProjectDetail & { relatedWritingCount: number };
+
 function ProjectView({
   id,
   reloads,
@@ -414,16 +416,18 @@ function ProjectView({
   onCreated: (result: CreateResult) => void;
   onManaged: (result: ManageResult) => void;
 }) {
-  const [project, setProject] = useState<ProjectDetail | null>(null);
+  const [project, setProject] = useState<ProjectViewData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const activeIdRef = useRef(id);
   activeIdRef.current = id;
+  const longformSection = useRef<HTMLDetailsElement>(null);
+  const relatedWritingSection = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     let stale = false; // set when you pick another project before this one has loaded
     setProject(null);
     setError(null);
-    getJson<ProjectDetail>(`/api/project?id=${encodeURIComponent(id)}`).then(
+    getJson<ProjectViewData>(`/api/project?id=${encodeURIComponent(id)}`).then(
       (p) => !stale && setProject(p),
       (e) => !stale && setError(e.message),
     );
@@ -432,11 +436,20 @@ function ProjectView({
     };
   }, [id, reloads]);
 
+  useEffect(() => {
+    const update = (e: Event) => {
+      const { projectId, count } = (e as CustomEvent<RelatedProjectsChange>).detail;
+      setProject((current) => current?.id === projectId ? { ...current, relatedWritingCount: count } : current);
+    };
+    window.addEventListener(RELATED_PROJECTS_CHANGED, update);
+    return () => window.removeEventListener(RELATED_PROJECTS_CHANGED, update);
+  }, []);
+
   // Picks up what changed in the folders, such as a new packaging version, without emptying the page first.
   const refresh = () => {
     const requested = id;
     window.dispatchEvent(new CustomEvent('hq-video-status-changed'));
-    return getJson<ProjectDetail>(`/api/project?id=${encodeURIComponent(requested)}`).then(
+    return getJson<ProjectViewData>(`/api/project?id=${encodeURIComponent(requested)}`).then(
       (p) => { if (activeIdRef.current === requested) setProject(p); },
       () => {},
     );
@@ -449,10 +462,20 @@ function ProjectView({
   const segments = project.id.split('/');
   const crumbs = segments.slice(0, -1).map((name, i) => ({ name, id: segments.slice(0, i + 1).join('/') }));
   const hasJobs =
-    (project.kind === 'project' || project.kind === 'part') && project.videos.some((v) => v.pieces.some((p) => p.kind === 'longform'));
+    (project.kind === 'project' || project.kind === 'part') && project.hasLongform;
   const kindLabel = { series: 'Series', group: 'Folder', part: 'Part of a series', short: 'Standalone short', project: '' }[
     project.kind
   ];
+  const openRelatedWriting = () => {
+    if (!longformSection.current || !relatedWritingSection.current) return;
+    location.hash = linkTo(project.id);
+    longformSection.current.open = true;
+    relatedWritingSection.current.open = true;
+    requestAnimationFrame(() => relatedWritingSection.current?.querySelector('summary')?.focus());
+  };
+  const inheritedWriting = hasJobs && project.relatedWritingCount > 0
+    ? <button type="button" className="small" onClick={openRelatedWriting}>Related Writing via Longform</button>
+    : undefined;
 
   return (
     <div>
@@ -480,7 +503,7 @@ function ProjectView({
         </div>
       </div>
       {kindLabel && <p className="muted">{kindLabel}</p>}
-      {project.kind !== 'group' && <RelatedProjects key={project.id} from="video" id={project.id} />}
+      {!hasJobs && project.relatedWritingCount > 0 && <RelatedProjects key={project.id} from="video" id={project.id} standalone />}
 
       {/* The longform, then the shorts that exist, then making more. */}
       {project.children.length > 0 ? (
@@ -493,13 +516,14 @@ function ProjectView({
               .filter((p) => p.kind === 'longform' || project.kind === 'short')
               .map((p) =>
                 p.kind === 'longform' ? (
-                  <Section key={p.path} name="longform" title="Longform" detail={<>{pieceSummary(p)} <PieceStatus path={p.path} /></>}>
+                  <Section key={p.path} sectionRef={longformSection} name="longform" title="Longform" detail={<>{pieceSummary(p)} <PieceStatus path={p.path} /></>}>
                     <PieceCard
                       piece={p}
                       plain
                       draft={segments[segments.length - 1]}
                       video={hasJobs ? project.id : undefined}
                       longformProject={project.id}
+                      relatedWriting={<RelatedProjects from="video" id={project.id} sectionRef={relatedWritingSection} />}
                       manage={{ path: project.id, onDone: onManaged }}
                       onChanged={refresh}
                     />
@@ -513,6 +537,7 @@ function ProjectView({
                 title="Shorts"
                 pieces={video.pieces.filter((p) => p.kind === 'short')}
                 video={hasJobs ? project.id : undefined}
+                relatedWriting={inheritedWriting}
                 onChanged={refresh}
                 onManaged={onManaged}
               />
@@ -556,6 +581,7 @@ function PieceGroup({
   title,
   pieces,
   video,
+  relatedWriting,
   onChanged,
   onManaged,
 }: {
@@ -563,6 +589,7 @@ function PieceGroup({
   pieces: Piece[];
   /** Given when the AI can write these shorts' metadata. */
   video?: string;
+  relatedWriting?: ReactNode;
   onChanged?: () => void;
   onManaged: (result: ManageResult) => void;
 }) {
@@ -570,7 +597,7 @@ function PieceGroup({
   return (
     <Section name={title.toLowerCase()} title={title} count={pieces.length}>
       {pieces.map((p) => (
-        <PieceCard key={p.path} piece={p} video={video} onChanged={onChanged} manage={{ path: p.path, onDone: onManaged }} />
+        <PieceCard key={p.path} piece={p} video={video} relatedWriting={relatedWriting} onChanged={onChanged} manage={{ path: p.path, onDone: onManaged }} />
       ))}
     </Section>
   );
@@ -699,12 +726,14 @@ function pieceSummary(piece: Piece): string {
 function Section({
   name,
   title,
+  sectionRef,
   count,
   detail,
   children,
 }: {
   name: string;
   title: string;
+  sectionRef?: Ref<HTMLDetailsElement>;
   count?: number;
   /** A few words beside the title, such as whether it's been exported. */
   detail?: ReactNode;
@@ -742,7 +771,8 @@ function Section({
   }, [name]);
   return (
     <details
-      className="page-section"
+      ref={sectionRef}
+      className="card yt-section page-section"
       open={open}
       onToggle={(e) => {
         const now = e.currentTarget.open;
@@ -769,6 +799,7 @@ function PieceCard({
   draft,
   video,
   longformProject,
+  relatedWriting,
   onChanged,
   manage,
 }: {
@@ -782,6 +813,7 @@ function PieceCard({
   video?: string;
   /** The long-form's project, used to find its saved YouTube link. */
   longformProject?: string;
+  relatedWriting?: ReactNode;
   /** Called when something changed in the folders, such as a new packaging version. */
   onChanged?: () => void;
   /** What Rename and Delete act on: the whole video for its longform or a standalone short, else the piece itself. */
@@ -874,9 +906,6 @@ function PieceCard({
     setVersionName(v.name);
     setUnlocked(path);
   };
-  // Every card has 10 collapsible sections, top to bottom:
-  // 1. YouTube, 2. About This Video, 3. Script, 4. Versions (open by default), 5. Generate Video, 6. Generate Packaging,
-  // 7. View and Compare Packaging, 8. Analysis, 9. Other Platforms, 10. Clean Up.
   const contents = (
     <>
       {piece.kind !== 'reel' && !piece.exports.length && <ExportFirst piece={piece} draft={draft ?? piece.name} />}
@@ -889,6 +918,7 @@ function PieceCard({
       )}
       {piece.kind !== 'reel' && <AboutVideoSection key={`about-${piece.path}`} piece={piece.path} />}
       {piece.kind !== 'reel' && <ScriptSection key={`script-${piece.path}`} piece={piece.path} onSaved={reloadDocs} />}
+      {relatedWriting}
 
       <details className="yt-section" open>
         <summary>Versions</summary>
@@ -992,7 +1022,7 @@ function PieceCard({
     </>
   );
 
-  if (plain) return <div className="card">{contents}</div>;
+  if (plain) return contents;
   return (
     <details
       ref={card}

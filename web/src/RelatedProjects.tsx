@@ -1,11 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Ref } from 'react';
 import { getJson, postJson } from './api';
 import type { RelatedProjects as ProjectLinks } from '../../server/related-projects';
 
-const CHANGED = 'hq-related-projects-changed';
+export const RELATED_PROJECTS_CHANGED = 'hq-related-projects-changed';
+export type RelatedProjectsChange = { projectId: string; count: number };
 const ENDPOINT = '/api/related-projects';
 
-export function RelatedProjects({ from, id }: { from: 'writing' | 'video'; id: string }) {
+export function RelatedProjects({ from, id, sectionRef, standalone }: {
+  from: 'writing' | 'video';
+  id: string;
+  sectionRef?: Ref<HTMLDetailsElement>;
+  standalone?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [links, setLinks] = useState<ProjectLinks | null>(null);
   const [selected, setSelected] = useState('');
@@ -28,8 +34,8 @@ export function RelatedProjects({ from, id }: { from: 'writing' | 'video'; id: s
       );
     };
     refresh();
-    window.addEventListener(CHANGED, refresh);
-    return () => { request++; window.removeEventListener(CHANGED, refresh); };
+    window.addEventListener(RELATED_PROJECTS_CHANGED, refresh);
+    return () => { request++; window.removeEventListener(RELATED_PROJECTS_CHANGED, refresh); };
   }, [from, id, open]);
 
   async function change(otherId: string, linked: boolean) {
@@ -38,9 +44,9 @@ export function RelatedProjects({ from, id }: { from: 'writing' | 'video'; id: s
     setSaveError('');
     try {
       const [projectId, writingId] = from === 'writing' ? [otherId, id] : [id, otherId];
-      await postJson(ENDPOINT, { projectId, writingId, linked });
+      const detail = await postJson<RelatedProjectsChange>(ENDPOINT, { projectId, writingId, linked });
       if (linked) setSelected('');
-      window.dispatchEvent(new Event(CHANGED));
+      window.dispatchEvent(new CustomEvent(RELATED_PROJECTS_CHANGED, { detail }));
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -49,7 +55,7 @@ export function RelatedProjects({ from, id }: { from: 'writing' | 'video'; id: s
   }
 
   return (
-    <details className={from === 'video' ? 'card yt-section related-projects' : 'yt-section related-projects'} onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details ref={sectionRef} className={standalone ? 'card yt-section related-projects' : 'yt-section related-projects'} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{title} {links && <span className="muted section-detail">{links.linked.length}</span>}</summary>
       {open && (
         <>

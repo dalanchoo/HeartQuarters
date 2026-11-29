@@ -14,7 +14,7 @@ import { savePackagingText, saveVersionNotes } from './metadata.js';
 import { copyPackagingVersion, createFirstPackagingVersion, trashPackagingVersion } from './packaging-version.js';
 import { copyVersionThumbnail, decodeThumbnail, savePackagingThumbnail } from './thumbnail-files.js';
 import { createWriting, listWriting, readWriting, readWritingDraft, saveSubstackLink, saveWritingDraft } from './writing.js';
-import { readRelatedProjects, setRelatedProject } from './related-projects.js';
+import { readRelatedProjects, relatedWritingCount, setRelatedProject } from './related-projects.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
 import { expressionCategories, expressionIndex, inboxExpressionPhotos } from './expressions.js';
@@ -272,7 +272,8 @@ app.post('/api/packaging/import-thumbnail', handle((req, res) => { res.json(save
 
 // ?id= is a relative path, e.g. "005 - Ayahuasca/005B - Night One".
 app.get('/api/project', handle((req, res) => {
-  res.json(readProject(String(req.query.id ?? '')));
+  const project = readProject(String(req.query.id ?? ''));
+  res.json({ ...project, relatedWritingCount: relatedWritingCount(project) });
 }));
 
 // ---- New folders (copies a template; see create.ts) -------------------------
@@ -509,8 +510,7 @@ app.get('/api/related-projects', handle((req, res) => {
 }));
 
 app.post('/api/related-projects', handle((req, res) => {
-  setRelatedProject(req.body?.projectId, req.body?.writingId, req.body?.linked);
-  res.json({ ok: true });
+  res.json({ ok: true, ...setRelatedProject(req.body?.projectId, req.body?.writingId, req.body?.linked) });
 }));
 
 app.get('/api/writing', handle((_req, res) => {

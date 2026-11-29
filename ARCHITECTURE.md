@@ -37,7 +37,7 @@ see your projects, edit metadata, watch videos, and run jobs
 | Editing rules (skills) | `D:\Google Drive\HeartMind\HMF_SYS\Skills\HMF_Skills\` (`channel-basics`, `longform-edit`, `shorts-from-longform`, each a `SKILL.md` + `scripts\`); other people's skills in `HMF_SYS\Skills\Downloaded\`. `Video Projects\CLAUDE.md` (and `AGENTS.md`, `GEMINI.md`) only point there. |
 | An episode's own edit settings | `NNN - Title\Longform\AI\project\episode.json` while editing; kept in `Longform\Intermediate\Edit Scripts\` afterwards |
 | Substack writing | `D:\Google Drive\HeartMind\Writing\<My Journey / My Reflections / My Wisdom>\<piece>\` with `Drafts\*.docx` and `Substack Metadata\Preview.png` |
-| Links between video projects and Substack writing | `<video project>\Related Writing.json` stores Writing-relative piece paths and is read by both tabs. |
+| Links between Longforms and Substack writing | `<video project>\Related Writing.json` stores Writing-relative piece paths. Both tabs read it, and the Longform's Shorts share those same links. |
 | Expressions library (thumbnail photos) | `D:\Google Drive\HeartMind\Assets\Expressions\<Category>\<Sub>\` with `<Name>.txt` (definition), `_<Name>.png` (reference), photos + `<photo>.txt` tags |
 | Expression shot list | `D:\Google Drive\HeartMind\Assets\Expressions\Expression Shot List.json`; suggested looks, their video sources, and whether they have been photographed |
 | Expression reference photo lists | `...\Assets\Expressions\Expression Starred Photos.json` (stars) and `Expression Reference Photos.json` (photos that show the AI what John looks like) |

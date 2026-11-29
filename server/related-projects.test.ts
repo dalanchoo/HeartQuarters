@@ -2,11 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
-import { readRelatedProjects, RELATED_WRITING_FILE, setRelatedProject } from './related-projects';
+import { readProject } from './projects';
+import { readRelatedProjects, relatedWritingCount, RELATED_WRITING_FILE, setRelatedProject } from './related-projects';
 import { makeTree, removeTree } from './testing';
 
 const VIDEO = '023 - SDAM & Grief';
 const SECOND_VIDEO = '024 - Another Video';
+const SHORTS_ONLY = '008 - SDAM Memory Assumed';
+const STANDALONE = '999 - Shorts/2026/999-2026-01 - Standalone';
 const WRITING = 'My Wisdom/SDAM & Grief';
 const SECOND_WRITING = 'My Journey/2024-09 – A Follow-up';
 const OVERVIEW = 'My Wisdom/@ My Wisdom Overview';
@@ -16,7 +19,11 @@ let original: { videoProjectsDir: string; writingDir: string };
 beforeEach(() => {
   root = makeTree({
     [`Video Projects/${VIDEO}/Longform/Packaging/`]: '',
+    [`Video Projects/${VIDEO}/Shorts/First Clip/Packaging/`]: '',
+    [`Video Projects/${VIDEO}/Shorts/Second Clip/Packaging/`]: '',
     [`Video Projects/${SECOND_VIDEO}/Longform/`]: '',
+    [`Video Projects/${SHORTS_ONLY}/Shorts/Clip/Packaging/`]: '',
+    [`Video Projects/${STANDALONE}/Packaging/`]: '',
     [`Writing/${WRITING}/Drafts/Draft.docx`]: 'first draft',
     [`Writing/${SECOND_WRITING}/Drafts/Draft.docx`]: 'follow-up draft',
     [`Writing/${OVERVIEW}/`]: '',
@@ -49,10 +56,40 @@ describe('related video and writing projects', () => {
     expect(readRelatedProjects('video', VIDEO).linked.map(({ id }) => id)).toEqual([WRITING, SECOND_WRITING]);
     expect(readRelatedProjects('video', VIDEO).choices).toEqual([]);
 
-    setRelatedProject(VIDEO, WRITING, false);
+    expect(setRelatedProject(VIDEO, WRITING, false)).toEqual({ projectId: VIDEO, count: 1 });
     expect(readRelatedProjects('writing', WRITING).linked.map(({ id }) => id)).toEqual([SECOND_VIDEO]);
     expect(readRelatedProjects('video', VIDEO).linked.map(({ id }) => id)).toEqual([SECOND_WRITING]);
     expect(fs.readFileSync(path.join(config.writingDir, WRITING, 'Drafts', 'Draft.docx'), 'utf8')).toBe('first draft');
+  });
+
+  it('offers only Longforms for new links and keeps any older shorts-only links accessible', () => {
+    expect(readRelatedProjects('writing', WRITING).choices.map(({ id }) => id)).toEqual([VIDEO, SECOND_VIDEO]);
+    expect(readRelatedProjects('video', SHORTS_ONLY)).toEqual({ linked: [], choices: [] });
+    expect(relatedWritingCount(readProject(SHORTS_ONLY))).toBe(0);
+    expect(() => setRelatedProject(SHORTS_ONLY, WRITING, true)).toThrow(/with a Longform/);
+    expect(() => setRelatedProject(STANDALONE, WRITING, true)).toThrow(/with a Longform/);
+
+    const legacyFile = path.join(config.videoProjectsDir, SHORTS_ONLY, RELATED_WRITING_FILE);
+    fs.writeFileSync(legacyFile, JSON.stringify([WRITING]));
+    expect(readRelatedProjects('writing', WRITING).linked.map(({ id }) => id)).toEqual([SHORTS_ONLY]);
+    expect(readRelatedProjects('video', SHORTS_ONLY)).toMatchObject({ linked: [{ id: WRITING }], choices: [] });
+    expect(relatedWritingCount(readProject(SHORTS_ONLY))).toBe(1);
+    expect(setRelatedProject(SHORTS_ONLY, WRITING, false)).toEqual({ projectId: SHORTS_ONLY, count: 0 });
+  });
+
+  it('tracks the Longform links once for all its Shorts', () => {
+    const project = readProject(VIDEO);
+    expect(project.hasLongform).toBe(true);
+    expect(project.shortCount).toBe(2);
+    expect(setRelatedProject(VIDEO, WRITING, true)).toEqual({ projectId: VIDEO, count: 1 });
+    expect(relatedWritingCount(project)).toBe(1);
+    expect(readRelatedProjects('writing', WRITING).linked.map(({ id }) => id)).toEqual([VIDEO]);
+    expect(setRelatedProject(VIDEO, WRITING, false)).toEqual({ projectId: VIDEO, count: 0 });
+    expect(relatedWritingCount(project)).toBe(0);
+    const shorts = path.join(config.videoProjectsDir, VIDEO, 'Shorts');
+    for (const short of fs.readdirSync(shorts)) {
+      expect(fs.existsSync(path.join(shorts, short, RELATED_WRITING_FILE))).toBe(false);
+    }
   });
 
   it('follows video-folder renames and allows unavailable writing to be unlinked', () => {

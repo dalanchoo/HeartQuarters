@@ -188,6 +188,7 @@ export interface ProjectNode {
   kind: NodeKind;
   /** This video itself is exported (the long-form, or the standalone short). */
   exported: boolean;
+  hasLongform: boolean;
   longformExported: boolean;
   shortCount: number;
   children: ProjectNode[];
@@ -388,6 +389,7 @@ function splitName(folder: string): { number: string | null; title: string } {
 function stats(videos: Video[]) {
   const pieces = videos.flatMap((v) => v.pieces);
   return {
+    hasLongform: pieces.some((p) => p.kind === 'longform'),
     longformExported: pieces.some((p) => p.kind === 'longform' && p.exports.length > 0),
     shortCount: pieces.filter((p) => p.kind === 'short').length,
   };
