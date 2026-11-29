@@ -37,8 +37,9 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   traffic, impressions and CTR, and retention curves where available.
   Use existing Topic and Angle values and treat missing counts as unknown.
 - **Channel is the home for analytics.** Overview refreshes the catalog and
-  channel snapshot together. What to Make Next and Video Detail share the
-  existing saved reports. Detailed analysis reuses stats from the last 24
+  channel snapshot together. What to Make Next opens the newest completed report
+  and lets John browse reports across stats snapshots. New Report starts a separate run.
+  Video Detail continues to show the reports for its video. Detailed analysis reuses stats from the last 24
   hours or downloads them as needed. The channel review pulls retention,
   transcripts, and packaging for up to three linked videos it shortlists.
   Video Projects links to Channel from a linked video's YouTube card.

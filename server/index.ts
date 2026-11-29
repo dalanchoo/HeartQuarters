@@ -94,7 +94,7 @@ import { migrateReferenceFiles } from './expression-references.js';
 import { readChannelVideos, refreshChannelVideos } from './channel-videos.js';
 import { readVideoProfile, saveVideoProfile } from './video-profile.js';
 import { saveYoutubeCaptions } from './caption-save.js';
-import { analyticsAnalysis, analyticsSnapshots, parseAnalysisPlan, startAnalyticsAnalysis, startAnalyticsSummary, videoSnapshotNames } from './analytics-analysis.js';
+import { analyticsAnalysis, analyticsSnapshots, channelAnalysisReports, parseAnalysisPlan, startAnalyticsAnalysis, startAnalyticsSummary, videoSnapshotNames } from './analytics-analysis.js';
 import { channelOverview, channelVideoDetail, refreshChannelWorkspace, startChannelVideoAnalysis } from './channel-workspace.js';
 import { readScript, saveScript, ScriptConflict } from './script.js';
 import { checkAiWriting } from './ai-writing.js';
@@ -188,7 +188,8 @@ app.get('/api/youtube/analytics/snapshots', handle((req, res) => {
   const piece = String(req.query.piece ?? '');
   res.json(piece && typeof req.query.videoId === 'string' ? videoSnapshotNames(piece, req.query.videoId) : analyticsSnapshots(piece));
 }));
-app.get('/api/youtube/analytics/analysis', handle((req, res) => { res.json(analyticsAnalysis(String(req.query.piece ?? ''), String(req.query.snapshot ?? ''))); }));
+app.get('/api/channel/reports', handle((_req, res) => { res.json(channelAnalysisReports()); }));
+app.get('/api/youtube/analytics/analysis', handle((req, res) => { res.json(analyticsAnalysis(String(req.query.piece ?? ''), String(req.query.snapshot ?? ''), typeof req.query.id === 'string' ? req.query.id : undefined)); }));
 // { piece, snapshot, reach?, plan?: { reviewers, combiner } }: the chosen AIs review independently, then one combines.
 app.post('/api/youtube/analytics/analyze', handle((req, res) => { res.json(startAnalyticsAnalysis(String(req.body?.piece ?? ''), String(req.body?.snapshot ?? ''), undefined, req.body?.reach, parseAnalysisPlan(req.body?.plan)).job); }));
 app.post('/api/youtube/analytics/summarize', handle((req, res) => { res.json(startAnalyticsSummary(String(req.body?.piece ?? ''), String(req.body?.snapshot ?? ''), String(req.body?.id ?? ''), undefined, parseAi(req.body?.ai ?? 'claude')).step); }));

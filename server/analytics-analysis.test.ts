@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { analyticsAnalysis, analyticsSnapshots, parseAnalysisPlan, prepareVideoSnapshot, startAnalyticsAnalysis, startAnalyticsSummary, videoSnapshotNames } from './analytics-analysis.js';
+import { analyticsAnalysis, analyticsSnapshots, channelAnalysisReports, parseAnalysisPlan, prepareVideoSnapshot, startAnalyticsAnalysis, startAnalyticsSummary, videoSnapshotNames } from './analytics-analysis.js';
 import { config } from './config.js';
 import { makeTree, removeTree } from './testing.js';
 import type { AskAi } from './brief.js';
@@ -22,6 +22,48 @@ beforeEach(() => { root = makeTree({ 'Video/Longform/Analytics/2026-11-18/Stats.
 afterEach(() => { config.videoProjectsDir = previous; removeTree(root); });
 
 describe('analytics analysis', () => {
+  it('finds older channel reports across snapshots and reads only the selected run', () => {
+    const base = path.join(root, '_HeartQuarters/Analytics');
+    const saved = '11111111-1111-1111-1111-111111111111';
+    const partial = '22222222-2222-2222-2222-222222222222';
+    const other = '33333333-3333-3333-3333-333333333333';
+    for (const [relative, content] of [
+      ['2026-11-18/Analysis/' + saved + '/Recommendations.md', 'First saved report'],
+      ['2026-11-18/Analysis/' + partial + '/Failure.txt', 'AI unavailable'],
+      ['2026-11-23/Stats.json', '{}'],
+      ['2026-11-23/Analysis/' + other + '/Summary.md', 'Saved summary'],
+      ['2026-11-26 (4)/Stats.json', '{}'],
+    ]) {
+      const file = path.join(base, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, content);
+    }
+    expect(analyticsSnapshots('')[0]).toBe('2026-11-26 (4)');
+    const reports = channelAnalysisReports();
+    expect(reports).toHaveLength(3);
+    expect(reports).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: saved, snapshot: '2026-11-18', state: 'saved' }),
+      expect.objectContaining({ id: partial, snapshot: '2026-11-18', state: 'incomplete' }),
+      expect.objectContaining({ id: other, snapshot: '2026-11-23', state: 'saved' }),
+    ]));
+    expect(analyticsAnalysis('', '2026-11-18', saved)).toMatchObject([{ id: saved, recommendations: 'First saved report' }]);
+    expect(analyticsAnalysis('', '2026-11-23', saved)).toEqual([]);
+    expect(() => analyticsAnalysis('', '2026-11-18', '../outside')).toThrow('Invalid analysis name.');
+  });
+
+  it('skips a snapshot with a linked analysis folder without hiding other reports', () => {
+    const base = path.join(root, '_HeartQuarters/Analytics');
+    const id = '11111111-1111-1111-1111-111111111111';
+    const normal = path.join(base, '2026-11-18', 'Analysis', id);
+    fs.mkdirSync(normal, { recursive: true });
+    fs.writeFileSync(path.join(normal, 'Recommendations.md'), 'Saved report');
+    const linked = path.join(base, '2026-11-23');
+    fs.mkdirSync(linked);
+    fs.writeFileSync(path.join(linked, 'Stats.json'), '{}');
+    fs.symlinkSync(path.join(base, '2026-11-18', 'Analysis'), path.join(linked, 'Analysis'), 'junction');
+    expect(channelAnalysisReports()).toMatchObject([{ id, snapshot: '2026-11-18' }]);
+  });
+
   it('uses the matching Channel catalog to ask every reviewer for ranked next steps', async () => {
     const stats = path.join(root, '_HeartQuarters/Analytics/2026-11-18/Stats.json');
     fs.writeFileSync(stats, JSON.stringify({ downloadedAt: '2026-11-18', channel: { id: 'own' }, reports: [] }));
