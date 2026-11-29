@@ -13,7 +13,7 @@ import { getJob, listTools, runTool } from './tools.js';
 import { savePackagingText, saveVersionNotes } from './metadata.js';
 import { copyPackagingVersion, createFirstPackagingVersion, trashPackagingVersion } from './packaging-version.js';
 import { copyVersionThumbnail, decodeThumbnail, savePackagingThumbnail } from './thumbnail-files.js';
-import { createWriting, listWriting, readWriting, readWritingDraft, saveSubstackLink, saveWritingDraft } from './writing.js';
+import { createWriting, listWriting, readWriting, readWritingDraft, saveSubmissionStatus, saveSubstackLink, saveWritingDraft } from './writing.js';
 import { readRelatedProjects, relatedWritingCount, setRelatedProject } from './related-projects.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
@@ -527,6 +527,10 @@ app.post('/api/writing/create', handle((req, res) => {
 
 app.post('/api/writing/link', handle((req, res) => {
   res.json(saveSubstackLink(String(req.body?.id ?? ''), String(req.body?.url ?? '')));
+}));
+
+app.post('/api/writing/submission/status', handle((req, res) => {
+  res.json(saveSubmissionStatus(String(req.body?.id ?? ''), String(req.body?.path ?? ''), req.body?.status));
 }));
 
 app.get('/api/writing/draft', handle(async (req, res) => {

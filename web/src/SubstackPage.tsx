@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SidebarResizer } from './SidebarResizer';
 import { DocumentEditor } from './DocumentEditor';
+import type { SubmissionStatus, WritingSubmission } from '../../server/writing';
 import { RelatedProjects } from './RelatedProjects';
 import {
   fileUrl,
@@ -337,8 +338,61 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
             </>
           )}
         </div>
+        {(piece.submissions.length > 0) && (
+          <Submissions id={piece.id} initial={piece.submissions} loadError={piece.submissionStatusError} />
+        )}
       </div>
     </div>
+  );
+}
+
+const SUBMISSION_STATUS_LABELS: Record<SubmissionStatus, string> = {
+  unrecorded: 'Unrecorded',
+  submitted: 'Submitted',
+  accepted: 'Accepted',
+  'not-accepted': 'Not Accepted',
+  published: 'Published',
+};
+
+function Submissions({ id, initial, loadError }: {
+  id: string;
+  initial: WritingSubmission[];
+  loadError?: string;
+}) {
+  const [submissions, setSubmissions] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function save(path: string, status: SubmissionStatus) {
+    setSaving(true);
+    setError('');
+    try {
+      const saved = await postJson<{ status: SubmissionStatus }>('/api/writing/submission/status', { id, path, status });
+      setSubmissions((current) => current.map((file) => file.path === path ? { ...file, status: saved.status } : file));
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <details className="yt-section">
+      <summary>Submissions <span className="muted section-detail">{submissions.length}</span></summary>
+      {(error || loadError) && <p className="error" role="alert">{error || loadError}</p>}
+      <ul className="related-project-list">
+        {submissions.map((file) => (
+          <li key={file.path} className="yt-linkbar-row">
+            <span>{file.name}</span>
+            <select aria-label={`Status for ${file.name}`} value={file.status} disabled={saving || !!loadError}
+              onChange={(e) => void save(file.path, e.target.value as SubmissionStatus)}>
+              {Object.entries(SUBMISSION_STATUS_LABELS).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
+            </select>
+            <button type="button" className="small" onClick={() => openInExplorer('writing', file.path)}>Select in Explorer</button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

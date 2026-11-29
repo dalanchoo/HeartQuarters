@@ -18,6 +18,9 @@ import { makeFolder, moveFile, readText, readable, writable, writeFile } from '.
 import { buildDocx, describeDocument, saveDocument } from './script.js';
 
 export const SUBSTACK_LINK_FILE = 'Substack Link.txt';
+export const SUBMISSION_STATUSES = ['unrecorded', 'submitted', 'accepted', 'not-accepted', 'published'] as const;
+export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
+const SUBMISSION_STATUS_FILE = 'Submission Statuses.json';
 
 const SECTIONS = ['My Journey', 'My Reflections', 'My Wisdom'];
 const STAGING_PREFIX = '.hq-writing-';
@@ -41,6 +44,12 @@ export interface WritingDetail extends WritingSummary {
   previews: FileRef[];
   images: FileRef[];
   videos: FileRef[];
+  submissions: WritingSubmission[];
+  submissionStatusError?: string;
+}
+
+export interface WritingSubmission extends FileRef {
+  status: SubmissionStatus;
 }
 
 function rel(full: string): string {
@@ -50,7 +59,7 @@ function rel(full: string): string {
 function allFiles(dir: string): string[] {
   let entries: fs.Dirent[];
   try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
+    entries = fs.readdirSync(readable(dir, 'writing'), { withFileTypes: true });
   } catch {
     return [];
   }
@@ -65,15 +74,20 @@ function toRef(full: string, base: string): FileRef {
   return {
     name: path.relative(base, full).split(path.sep).join('/'),
     path: rel(full),
-    size: fs.statSync(full).size,
+    size: fs.statSync(readable(full, 'writing')).size,
   };
+}
+
+function inSubmissions(dir: string, file: string) {
+  return path.relative(dir, file).split(path.sep)[0].toLowerCase() === 'submissions';
 }
 
 function describe(section: string, folder: string, existingFiles?: string[]): WritingSummary {
   const m = DATED_RE.exec(folder);
-  const files = existingFiles ?? allFiles(path.join(config.writingDir, section, folder));
+  const dir = path.join(config.writingDir, section, folder);
+  const files = existingFiles ?? allFiles(dir);
   const drafts = files.filter((f) =>
-    ['.docx', '.gdoc'].includes(path.extname(f).toLowerCase()),
+    !inSubmissions(dir, f) && ['.docx', '.gdoc'].includes(path.extname(f).toLowerCase()),
   );
   return {
     id: `${section}/${folder}`,
@@ -142,7 +156,7 @@ export function createWriting(section: unknown, rawTitle: unknown, eventDate: un
     fs.rmSync(writable(staging, 'writing'), { recursive: true, force: true });
     throw error;
   }
-  return describe(section, name, ['Drafts/Draft.docx']);
+  return describe(section, name, [path.join(folder, 'Drafts', 'Draft.docx')]);
 }
 
 export function writingFolderDir(id: string): { section: string; folder: string; dir: string } {
@@ -189,10 +203,43 @@ export function saveSubstackLink(id: string, rawUrl: string): { substackUrl: str
   return { substackUrl: url };
 }
 
+function isSubmissionStatus(value: unknown): value is SubmissionStatus {
+  return SUBMISSION_STATUSES.some((status) => status === value);
+}
+
+function readSubmissionStatuses(file: string): Record<string, SubmissionStatus> {
+  let text: string;
+  try {
+    text = readText(file, 'writing');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw error;
+  }
+  let saved: unknown;
+  try { saved = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { /* Handled below. */ }
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved) || !Object.values(saved).every(isSubmissionStatus)) {
+    throw new Error('Submission Statuses.json could not be read.');
+  }
+  return saved as Record<string, SubmissionStatus>;
+}
+
+export function saveSubmissionStatus(id: string, filePath: string, status: unknown): { status: SubmissionStatus } {
+  if (!isSubmissionStatus(status)) throw new Error('Choose a valid submission status.');
+  const { dir } = writingFolderDir(id);
+  if (!filePath.startsWith(`${id}/`)) throw new Error('Choose a submission from this piece.');
+  const submission = writable(writingDocxPath(filePath, true), 'writing');
+  const file = writable(path.join(dir, SUBMISSION_STATUS_FILE), 'writing');
+  const statuses = readSubmissionStatuses(file);
+  const key = path.relative(dir, submission).split(path.sep).join('/');
+  writeFile(file, JSON.stringify({ ...statuses, [key]: status }, null, 2) + '\n', undefined, 'writing');
+  return { status };
+}
+
 export function readWriting(id: string): WritingDetail {
   const { section, folder, dir } = writingFolderDir(id);
 
-  const files = allFiles(dir);
+  const all = allFiles(dir);
+  const files = all.filter((f) => !inSubmissions(dir, f));
   const ext = (f: string) => path.extname(f).toLowerCase();
   const inMetadata = (f: string) => path.relative(dir, f).split(path.sep)[0].toLowerCase() === 'substack metadata';
   const byName = (a: FileRef, b: FileRef) => a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -201,7 +248,7 @@ export function readWriting(id: string): WritingDetail {
     .filter((f) => ext(f) === '.gdoc')
     .flatMap((f) => {
       try {
-        const { doc_id } = JSON.parse(fs.readFileSync(f, 'utf8'));
+        const { doc_id } = JSON.parse(readText(f, 'writing'));
         if (typeof doc_id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(doc_id)) return [];
         return [{
           name: path.basename(f, '.gdoc'),
@@ -212,6 +259,17 @@ export function readWriting(id: string): WritingDetail {
       }
     });
 
+  const submittedFiles = all.filter((f) => inSubmissions(dir, f) && ext(f) === '.docx');
+  let statuses: Record<string, SubmissionStatus> = {};
+  let submissionStatusError: string | undefined;
+  if (submittedFiles.length > 0) {
+    try {
+      statuses = readSubmissionStatuses(path.join(dir, SUBMISSION_STATUS_FILE));
+    } catch (error) {
+      submissionStatusError = error instanceof Error ? error.message : String(error);
+    }
+  }
+
   return {
     ...describe(section, folder, files),
     substackUrl: readSubstackLink(dir),
@@ -220,39 +278,47 @@ export function readWriting(id: string): WritingDetail {
     previews: files.filter((f) => IMAGE_EXTS.has(ext(f)) && inMetadata(f)).map((f) => toRef(f, dir)).sort(byName),
     images: files.filter((f) => IMAGE_EXTS.has(ext(f)) && !inMetadata(f)).map((f) => toRef(f, dir)).sort(byName),
     videos: files.filter((f) => VIDEO_EXTS.has(ext(f))).map((f) => toRef(f, dir)).sort(byName),
+    submissions: submittedFiles.map((f) => toRef(f, dir)).sort(byName).map((file) => ({
+      ...file,
+      name: file.name.split('/').slice(1).join('/'),
+      status: statuses[file.name] ?? 'unrecorded',
+    })),
+    submissionStatusError,
   };
 }
 
 export function readWritingDraft(relPath: string) {
-  const file = writingDraftPath(relPath);
+  const file = writingDocxPath(relPath);
   return describeDocument(file, fs.readFileSync(readable(file, 'writing')), 'writing');
 }
 
 export async function saveWritingDraft(relPath: string, html: unknown, revision: unknown) {
   if (typeof html !== 'string') throw new Error('No draft text was supplied.');
-  const file = writable(writingDraftPath(relPath), 'writing');
+  const file = writable(writingDocxPath(relPath), 'writing');
   const bytes = fs.readFileSync(readable(file, 'writing'));
   return saveDocument({ file, bytes }, file, 'writing', html, revision);
 }
 
 /** Extracts plain text from a Word draft for AI context. */
 export async function draftText(relPath: string): Promise<string> {
-  const full = writingDraftPath(relPath);
+  const full = writingDocxPath(relPath);
   const result = await mammoth.extractRawText({ path: full });
   return result.value.trim();
 }
 
-function writingDraftPath(relPath: string): string {
+function writingDocxPath(relPath: string, submission = false): string {
   const [section, piece, ...draft] = relPath.split('/');
+  const error = new Error(submission ? 'Word submission not found.' : 'Word draft not found.');
   if (!piece || draft.length === 0 || relPath.includes('\\') ||
-      [piece, ...draft].some((part) => !part || part === '.' || part === '..') ||
+      [piece, ...draft].some((part) => !part || /[. ]$|:/.test(part)) ||
       !SECTIONS.includes(section) || piece.startsWith(STAGING_PREFIX) ||
-      draft.at(-1)?.startsWith('~$')) {
-    throw new Error('Word draft not found.');
+      draft.at(-1)?.startsWith('~$') ||
+      (draft.length > 1 && draft[0].toLowerCase() === 'submissions') !== submission) {
+    throw error;
   }
   const full = readable(safeResolve('writing', relPath), 'writing');
   if (path.extname(full).toLowerCase() !== '.docx' || !fs.statSync(full, { throwIfNoEntry: false })?.isFile()) {
-    throw new Error('Word draft not found.');
+    throw error;
   }
   return full;
 }

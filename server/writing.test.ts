@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
-import { createWriting, draftText, listWriting, readWriting, readWritingDraft, saveSubstackLink, saveWritingDraft, SUBSTACK_LINK_FILE } from './writing';
+import { createWriting, draftText, listWriting, readWriting, readWritingDraft, saveSubmissionStatus, saveSubstackLink, saveWritingDraft, SUBSTACK_LINK_FILE } from './writing';
 import { buildDocx, ScriptConflict } from './script';
 import { makeTree, removeTree } from './testing';
 
@@ -71,6 +71,63 @@ describe('new Substack writing', () => {
       config.writingDir = current;
       removeTree(isolated);
     }
+  });
+});
+
+describe('writing submissions', () => {
+  const id = 'My Reflections/Other';
+  const first = `${id}/Submissions/Submission A.docx`;
+  const second = `${id}/Submissions/Outlet B/Submission B.docx`;
+
+  function putSubmission() {
+    const file = path.join(config.writingDir, first);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'exact submitted file');
+    return file;
+  }
+
+  it('finds flat and nested submissions and keeps their statuses after app data is deleted', async () => {
+    const submission = putSubmission();
+    fs.mkdirSync(path.dirname(path.join(config.writingDir, second)), { recursive: true });
+    fs.writeFileSync(path.join(config.writingDir, second), 'second submitted file');
+    const data = path.join(tmp, 'data');
+    fs.mkdirSync(data);
+    expect(readWriting(id).submissions).toMatchObject([
+      { name: 'Outlet B/Submission B.docx', status: 'unrecorded' },
+      { name: 'Submission A.docx', status: 'unrecorded' },
+    ]);
+    expect(listWriting()[1].pieces[0].draftCount).toBe(1);
+    expect(readWriting(id).drafts).toHaveLength(1);
+    expect(saveSubmissionStatus(id, first, 'not-accepted')).toEqual({ status: 'not-accepted' });
+    saveSubmissionStatus(id, second, 'submitted');
+    removeTree(data);
+    expect(readWriting(id).submissions.map((item) => item.status)).toEqual(['submitted', 'not-accepted']);
+    expect(fs.readFileSync(submission, 'utf8')).toBe('exact submitted file');
+    await expect(saveWritingDraft(first, '<p>Edit</p>', 'missing')).rejects.toThrow(/Word draft not found/);
+  });
+
+  it('rejects drafts, invalid statuses, traversals, and an outside junction', () => {
+    putSubmission();
+    expect(() => saveSubmissionStatus(id, first, 'made-up')).toThrow(/valid submission status/);
+    expect(() => saveSubmissionStatus(id, `${id}/Drafts/a.docx`, 'submitted')).toThrow(/submission not found/);
+    expect(() => saveSubmissionStatus(id, `${id}/Submissions/../Drafts/a.docx`, 'submitted')).toThrow(/submission not found/);
+    const outside = path.join(tmp, 'Elsewhere');
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, 'hidden.docx'), 'outside');
+    fs.symlinkSync(outside, path.join(config.writingDir, id, 'Submissions', 'Outside'), 'junction');
+    expect(() => saveSubmissionStatus(id, `${id}/Submissions/Outside/hidden.docx`, 'submitted')).toThrow(/outside the allowed folder/);
+    expect(readWriting(id).submissions.map((file) => file.path)).toEqual([first]);
+  });
+
+  it('keeps existing drafts available and preserves malformed status data', () => {
+    putSubmission();
+    const statuses = path.join(config.writingDir, id, 'Submission Statuses.json');
+    fs.writeFileSync(statuses, '{"partial":');
+    const detail = readWriting(id);
+    expect(detail.drafts).toHaveLength(1);
+    expect(detail.submissionStatusError).toMatch(/could not be read/);
+    expect(() => saveSubmissionStatus(id, first, 'submitted')).toThrow(/could not be read/);
+    expect(fs.readFileSync(statuses, 'utf8')).toBe('{"partial":');
   });
 });
 
