@@ -14,8 +14,10 @@
     "merge-expression": "tsx scripts/merge-expression.ts"
   },
   "dependencies": {
+    "@xmldom/xmldom": "^0.8.15",
     "dompurify": "^3.4.17",
     "express": "^5.3.0",
+    "jszip": "^3.10.2",
     "mammoth": "^1.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

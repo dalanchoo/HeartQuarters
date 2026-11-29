@@ -1,11 +1,13 @@
 // Reading and editing a video's or standalone Short's script (.docx, or an existing .md/.txt script) directly inside
 // HeartQuarters. Saving writes a real Word (.docx) document with headings, bold/italic/underline/strikethrough,
-// bulleted and numbered lists (including nested indent levels), and blockquotes so it opens cleanly in Google Docs,
+// text color, bulleted and numbered lists (including nested indent levels), and blockquotes so it opens cleanly in Google Docs,
 // Microsoft Word, and HeartQuarters.
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import JSZip from 'jszip';
 import mammoth from 'mammoth';
 import { config, safeResolve } from './config.js';
 import { readable, writeFile } from './safe-files.js';
@@ -33,6 +35,36 @@ const MAMMOTH_STYLE_MAP = [
   "p[style-name='Heading 2'] => h2:fresh",
   "p[style-name='Heading 3'] => h3:fresh",
 ];
+const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+async function scriptDocxToHtml(bytes: Buffer): Promise<string> {
+  const file = 'word/document.xml';
+  const zip = await JSZip.loadAsync(bytes);
+  const xml = await zip.file(file)?.async('string');
+  const styleMap = [...MAMMOTH_STYLE_MAP];
+  if (xml) {
+    const doc = new DOMParser().parseFromString(xml, 'text/xml');
+    const colors = new Set<string>();
+    // Mammoth reads run styles but skips direct font colors. Map colors to styles in a temporary copy.
+    for (const color of Array.from(doc.getElementsByTagNameNS(WORD_NS, 'color'))) {
+      const properties = color.parentNode as Element | null;
+      const value = color.getAttributeNS(WORD_NS, 'val')?.toUpperCase();
+      if (!value || !/^[0-9A-F]{6}$/.test(value) || properties?.localName !== 'rPr' || (properties.parentNode as Element | null)?.localName !== 'r') continue;
+      const existing = Array.from(properties.getElementsByTagNameNS(WORD_NS, 'rStyle'))
+        .find((style) => style.parentNode === properties);
+      const style = existing ?? doc.createElementNS(WORD_NS, 'w:rStyle');
+      style.setAttributeNS(WORD_NS, 'w:val', `HQScriptColor${value}`);
+      if (!existing) properties.insertBefore(style, properties.firstChild);
+      colors.add(value);
+    }
+    if (colors.size) {
+      zip.file(file, new XMLSerializer().serializeToString(doc));
+      bytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+      for (const color of colors) styleMap.push(`r.HQScriptColor${color} => span[style='color: #${color}']`);
+    }
+  }
+  return (await mammoth.convertToHtml({ buffer: bytes }, { styleMap })).value;
+}
 
 function pieceFolder(piece: string): string {
   if (!piece) throw new Error('No video given.');
@@ -135,13 +167,29 @@ interface InlineState {
   italic: boolean;
   underline: boolean;
   strike: boolean;
+  color?: string;
+}
+
+function inlineColor(attributes: string, tag: string): string | undefined {
+  const attrs = Object.fromEntries(Array.from(attributes.matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g),
+    ([, key, doubleQuoted, singleQuoted, bare]) => [key.toLowerCase(), doubleQuoted ?? singleQuoted ?? bare]));
+  const cssColor = attrs.style?.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i)?.[1];
+  const value = (cssColor ?? (tag === 'font' ? attrs.color : undefined))?.trim();
+  if (!value) return;
+  if (/^#?[0-9a-f]{6}$/i.test(value)) return value.replace(/^#/, '').toUpperCase();
+  if (/^#[0-9a-f]{3}$/i.test(value)) return Array.from(value.slice(1), (digit) => digit.repeat(2)).join('').toUpperCase();
+  const rgb = /^rgb\(\s*(\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3})\s*\)$/i.exec(value);
+  if (rgb) {
+    const channels = rgb.slice(1).map(Number);
+    if (channels.every((channel) => channel <= 255)) return channels.map((channel) => channel.toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
 }
 
 /** Converts inline HTML inside a paragraph or list item into Word <w:r> runs. */
 function inlineHtmlToWordRuns(html: string): string {
   const stack: InlineState[] = [{ bold: false, italic: false, underline: false, strike: false }];
   const runs: string[] = [];
-  const tokenRe = /<(\/?)([a-zA-Z0-9]+)(?:\s[^>]*)?>|([^<]+)/g;
+  const tokenRe = /<(\/?)([a-zA-Z0-9]+)(\s[^>]*|\/)?>|([^<]+)/g;
   let m: RegExpExecArray | null;
 
   const pushText = (raw: string) => {
@@ -153,13 +201,14 @@ function inlineHtmlToWordRuns(html: string): string {
     if (cur.italic) rPrParts.push('<w:i/>');
     if (cur.underline) rPrParts.push('<w:u w:val="single"/>');
     if (cur.strike) rPrParts.push('<w:strike/>');
+    if (cur.color) rPrParts.push(`<w:color w:val="${cur.color}"/>`);
     const rPr = rPrParts.length ? `<w:rPr>${rPrParts.join('')}</w:rPr>` : '';
     runs.push(`<w:r>${rPr}<w:t xml:space="preserve">${encodeXml(text)}</w:t></w:r>`);
   };
 
   while ((m = tokenRe.exec(html)) !== null) {
-    if (m[3] !== undefined) {
-      pushText(m[3]);
+    if (m[4] !== undefined) {
+      pushText(m[4]);
       continue;
     }
     const closing = m[1] === '/';
@@ -176,7 +225,7 @@ function inlineHtmlToWordRuns(html: string): string {
       tag === 'u' ||
       tag === 's' ||
       tag === 'strike' ||
-      tag === 'del';
+      tag === 'del' || tag === 'span' || tag === 'font' || tag === 'a';
     if (!isStyleTag) continue;
     if (closing) {
       if (stack.length > 1) stack.pop();
@@ -187,6 +236,7 @@ function inlineHtmlToWordRuns(html: string): string {
         italic: prev.italic || tag === 'i' || tag === 'em',
         underline: prev.underline || tag === 'u',
         strike: prev.strike || tag === 's' || tag === 'strike' || tag === 'del',
+        color: inlineColor(m[3] ?? '', tag) ?? prev.color,
       });
     }
   }
@@ -316,7 +366,7 @@ export function htmlToPlainText(html: string): string {
 
 /** Builds a valid .docx buffer from rich HTML (or plain text if no HTML tags are present). */
 export function buildDocx(input: string): Buffer {
-  const isHtml = /<(?:p|div|h[1-3]|ul|ol|li|blockquote|b|strong|i|em|u|s|strike|del|br)\b/i.test(input);
+  const isHtml = /<(?:p|div|h[1-3]|ul|ol|li|blockquote|b|strong|i|em|u|s|strike|del|br|span|font)\b/i.test(input);
   const html = isHtml ? input : plainTextToHtml(input);
   const specs = htmlToParagraphSpecs(html);
 
@@ -488,7 +538,7 @@ async function describeScript(file: string, bytes: Buffer | null): Promise<Scrip
   const info = { name: path.basename(file), path: rel(file), exists: bytes !== null, revision: scriptRevision(file, bytes) };
   if (!bytes) return { ...info, html: '', text: '' };
   if (/\.docx$/i.test(file)) {
-    const html = (await mammoth.convertToHtml({ buffer: bytes }, { styleMap: MAMMOTH_STYLE_MAP })).value;
+    const html = await scriptDocxToHtml(bytes);
     return { ...info, html, text: htmlToPlainText(html) };
   }
   const text = bytes.toString('utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');

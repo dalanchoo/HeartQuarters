@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import JSZip from 'jszip';
 import mammoth from 'mammoth';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config.js';
@@ -70,6 +71,19 @@ describe('video script reader and .docx writer', () => {
     expect(saved.name).toBe('999-2026-01 - Quick Tip - Script.docx');
     expect(saved.html).toContain('<ul><li>Bullet one</li><li>Bullet two</li></ul>');
     expect(saved.text).toBe('- Bullet one\n- Bullet two');
+  });
+
+  it('keeps text colors and nested formatting when saving and reopening a Word script', async () => {
+    const piece = '022 - Worth Telling Them/Longform';
+    const saved = await saveScript(piece, { html: '<p><strong><font color="#1d4ed8">Blue <span style="color: rgb(185, 28, 28)">red</span> blue</font></strong> plain <span style="color: invalid">still plain</span></p>' }, 'missing');
+    const zip = await JSZip.loadAsync(fs.readFileSync(path.join(config.videoProjectsDir, saved.path)));
+    const document = await zip.file('word/document.xml')?.async('string');
+    expect(document).toContain('<w:color w:val="1D4ED8"/>');
+    expect(document).toContain('<w:color w:val="B91C1C"/>');
+    expect(document?.match(/<w:color\b/g)).toHaveLength(3);
+    const reopened = await readScript(piece);
+    expect(reopened.html).toBe('<p><span style="color: #1D4ED8"><strong>Blue </strong></span><span style="color: #B91C1C"><strong>red</strong></span><span style="color: #1D4ED8"><strong> blue</strong></span> plain still plain</p>');
+    expect(reopened.text).toBe('Blue red blue plain still plain');
   });
 
   it('rejects paths outside Video Projects or folders without Packaging', async () => {

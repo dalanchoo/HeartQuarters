@@ -22,6 +22,7 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
+- **The Script toolbar has a Text Color menu (2026-11-28).** Choose a color for selected text or use Default Color to restore the editor's normal text color. Colors save in the script's Word document.
 - **Chat uses Enter to send and Shift+Enter for a new line (2026-11-28).** The most recent AI in the conversation is the default send button. Sending with a different button switches the default. The outline marks the default in that AI's own color.
 - **Expressions are being simplified by merging (2026-11-28).** Acceptance is merged into Calm and
   Welcoming into Warmth. `npm run merge-expression -- <from> <to>` previews; add `--apply` to do it. It

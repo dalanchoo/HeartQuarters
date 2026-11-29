@@ -10,6 +10,11 @@ import { openScriptWindow } from './scriptWindow';
 import { PopInIcon, PopOutIcon } from './PopoutIcons';
 import { defaultScriptFormatting, readScriptFormatting } from './scriptFormatting';
 
+const SCRIPT_TEXT_COLORS = [
+  ['Red', '#b91c1c'], ['Orange', '#a34308'], ['Green', '#166534'],
+  ['Blue', '#1d4ed8'], ['Purple', '#7e22ce'], ['Gray', '#4b5563'],
+];
+
 export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () => void }) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<ScriptFile | null>(null);
@@ -235,6 +240,23 @@ export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () 
                 <button type="button" className="script-tool" aria-pressed={active.includes('strikeThrough')} aria-label="Strikethrough" onMouseDown={keepFocus} onClick={() => runCmd('strikeThrough')} title="Strikethrough">
                   <s>S</s>
                 </button>
+                <select
+                  className="script-heading-select"
+                  aria-label="Text Color"
+                  value=""
+                  onChange={(e) => {
+                    const editor = editorRef.current;
+                    if (!editor) return;
+                    const color = e.target.value === 'default'
+                      ? editor.ownerDocument.defaultView?.getComputedStyle(editor).color
+                      : e.target.value;
+                    if (color) runCmd('foreColor', color);
+                  }}
+                >
+                  <option value="" disabled>Text Color</option>
+                  <option value="default">Default Color</option>
+                  {SCRIPT_TEXT_COLORS.map(([name, color]) => <option key={color} value={color}>{name}</option>)}
+                </select>
                 <span className="script-divider" aria-hidden="true" />
                 <button type="button" className="script-tool" aria-pressed={active.includes('insertOrderedList')} aria-label="Numbered List" onMouseDown={keepFocus} onClick={() => runCmd('insertOrderedList')} title="Numbered List">
                   1.☰
