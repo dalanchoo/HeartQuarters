@@ -702,6 +702,9 @@ body.expression-viewer-open .split > .content, body.expression-viewer-open .spli
                   align-items: flex-start; justify-content: center; padding-top: 12vh; z-index: 50; }
 .modal { width: min(560px, 92vw); padding: 1rem 1.2rem; }
 .modal h3 { margin: 0 0 0.6rem; }
+.modal[open] { margin: 12vh auto auto; }
+.modal::backdrop { background: rgba(0, 0, 0, 0.35); }
+.modal-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 .modal p { margin: 0.4rem 0; }
 .text-input { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; padding: 0.4rem 0.55rem;
               border: 1px solid var(--line); border-radius: 6px; margin-top: 0.2rem; }

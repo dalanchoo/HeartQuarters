@@ -1,14 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
-import { listWriting, readWriting, saveSubstackLink, SUBSTACK_LINK_FILE } from './writing';
+import { createWriting, draftHtml, draftText, listWriting, openDraftInWord, readWriting, saveSubstackLink, SUBSTACK_LINK_FILE } from './writing';
 import { makeTree, removeTree } from './testing';
 
 let tmp: string;
 let oldDir: string;
 
-beforeAll(() => {
+beforeEach(() => {
   tmp = makeTree({
     'Writing/My Journey/2026-02 – Story/Drafts/v1.docx': 'doc',
     'Writing/My Journey/2026-02 – Story/Drafts/~$v1.docx': 'lock',
@@ -23,7 +23,56 @@ beforeAll(() => {
   config.writingDir = path.join(tmp, 'Writing');
 });
 
-afterAll(() => {
+describe('new Substack writing', () => {
+  it('creates a blank Word draft and can still read it after deleting app data', async () => {
+    const data = path.join(tmp, 'data');
+    fs.mkdirSync(data);
+    const piece = createWriting('My Journey', '  First Sentence  ', '2028-02-29');
+    expect(piece).toMatchObject({
+      id: 'My Journey/2028-02-29 - First Sentence', title: 'First Sentence', date: '2028-02-29', draftCount: 1,
+    });
+    expect(listWriting()[0].pieces).toContainEqual(piece);
+    removeTree(data);
+    const [draft] = readWriting(piece.id).drafts;
+    expect(draft.name).toBe('Drafts/Draft.docx');
+    expect(await draftText(draft.path)).toBe('');
+    expect(await draftHtml(draft.path)).toBe('');
+  });
+
+  it('supports title-only and month-only pieces', () => {
+    expect(createWriting('My Wisdom', 'Working Title').id).toBe('My Wisdom/Working Title');
+    expect(createWriting('My Journey', 'Some Month', '2025-02').id).toBe('My Journey/2025-02 - Some Month');
+  });
+
+  it('refuses duplicate folders, invalid names, sections, and dates', () => {
+    const existing = path.join(config.writingDir, 'My Reflections', 'Other', 'Drafts', 'a.docx');
+    expect(() => createWriting('My Reflections', 'Other')).toThrow(/already exists/);
+    expect(fs.readFileSync(existing, 'utf8')).toBe('doc');
+    expect(() => createWriting('Other', 'Valid Title')).toThrow(/section/);
+    expect(() => createWriting('My Journey', '../Outside')).toThrow(/folder name/);
+    expect(() => createWriting('My Journey', '@ Overview')).toThrow(/reserved/);
+    expect(() => createWriting('My Journey', 'Impossible Date', '2025-02-29')).toThrow(/event date/);
+  });
+
+  it('refuses to create pieces or open drafts through a junction outside Writing', async () => {
+    const isolated = makeTree({ 'Writing/': '', 'Elsewhere/Draft.docx': 'untouched' });
+    const current = config.writingDir;
+    try {
+      config.writingDir = path.join(isolated, 'Writing');
+      const elsewhere = path.join(isolated, 'Elsewhere');
+      fs.symlinkSync(elsewhere, path.join(config.writingDir, 'My Wisdom'), 'junction');
+      expect(() => createWriting('My Wisdom', 'Outside')).toThrow(/outside the allowed folder/);
+      await expect(openDraftInWord('My Wisdom/Draft.docx')).rejects.toThrow(/outside the allowed folder/);
+      await expect(openDraftInWord('missing.docx')).rejects.toThrow(/draft not found/);
+      expect(fs.readdirSync(elsewhere)).toEqual(['Draft.docx']);
+    } finally {
+      config.writingDir = current;
+      removeTree(isolated);
+    }
+  });
+});
+
+afterEach(() => {
   config.writingDir = oldDir;
   removeTree(tmp);
 });

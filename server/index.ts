@@ -13,7 +13,7 @@ import { getJob, listTools, runTool } from './tools.js';
 import { savePackagingText, saveVersionNotes } from './metadata.js';
 import { copyPackagingVersion, createFirstPackagingVersion, trashPackagingVersion } from './packaging-version.js';
 import { copyVersionThumbnail, decodeThumbnail, savePackagingThumbnail } from './thumbnail-files.js';
-import { draftHtml, listWriting, readWriting, saveSubstackLink } from './writing.js';
+import { createWriting, draftHtml, listWriting, openDraftInWord, readWriting, saveSubstackLink } from './writing.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
 import { expressionCategories, expressionIndex, inboxExpressionPhotos } from './expressions.js';
@@ -509,6 +509,15 @@ app.get('/api/writing', handle((_req, res) => {
 
 app.get('/api/writing/piece', handle((req, res) => {
   res.json(readWriting(String(req.query.id ?? '')));
+}));
+
+app.post('/api/writing/create', handle((req, res) => {
+  res.status(201).json(createWriting(req.body?.section, req.body?.title, req.body?.eventDate));
+}));
+
+app.post('/api/writing/draft/open', handle(async (req, res) => {
+  await openDraftInWord(String(req.body?.path ?? ''));
+  res.json({ ok: true });
 }));
 
 app.post('/api/writing/link', handle((req, res) => {

@@ -10,14 +10,19 @@
 //   Writing\My Wisdom\<piece>\...
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import mammoth from 'mammoth';
 import { config, safeResolve } from './config.js';
+import { checkFolderName } from './create.js';
 import { requireFolder, type FileRef } from './projects.js';
-import { readText, readable, writeFile } from './safe-files.js';
+import { makeFolder, moveFile, readText, readable, writable, writeFile } from './safe-files.js';
+import { buildDocx } from './script.js';
 
 export const SUBSTACK_LINK_FILE = 'Substack Link.txt';
 
 const SECTIONS = ['My Journey', 'My Reflections', 'My Wisdom'];
+const STAGING_PREFIX = '.hq-writing-';
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const VIDEO_EXTS = new Set(['.mp4', '.mov', '.webm']);
 const DATED_RE = /^(\d{4}-\d{2}(?:-\d{2})?)\s*[-–]\s*(.+)$/; // "2022-02 – Kinbaku"
@@ -88,7 +93,7 @@ export function listWriting(): { section: string; pieces: WritingSummary[] }[] {
     try {
       folders = fs
         .readdirSync(path.join(config.writingDir, section), { withFileTypes: true })
-        .filter((d) => d.isDirectory())
+        .filter((d) => d.isDirectory() && !d.name.startsWith(STAGING_PREFIX))
         .map((d) => d.name);
     } catch {
       /* section folder missing */
@@ -103,6 +108,43 @@ export function listWriting(): { section: string; pieces: WritingSummary[] }[] {
     });
     return { section, pieces };
   });
+}
+
+/** Prepares the whole piece before making it visible in the Writing list. */
+export function createWriting(section: unknown, rawTitle: unknown, eventDate: unknown = ''): WritingSummary {
+  if (typeof section !== 'string' || !SECTIONS.includes(section)) throw new Error('Choose a writing section.');
+  if (typeof rawTitle !== 'string') throw new Error('Enter a working title.');
+  const title = checkFolderName(rawTitle);
+  if (title.startsWith('@') || title.toLowerCase().startsWith(STAGING_PREFIX)) {
+    throw new Error('Choose a title that does not use a reserved folder prefix.');
+  }
+  const date = typeof eventDate === 'string' ? eventDate.trim() : '?';
+  if (date) {
+    const iso = date.length === 7 ? `${date}-01` : date;
+    if (!/^\d{4}-\d{2}(?:-\d{2})?$/.test(date) || new Date(iso).toJSON()?.slice(0, 10) !== iso) {
+      throw new Error('Enter an event date as YYYY-MM or YYYY-MM-DD.');
+    }
+  }
+
+  const name = checkFolderName(date ? `${date} - ${title}` : title);
+  const id = `${section}/${name}`;
+  const folder = writable(safeResolve('writing', id), 'writing');
+  if (fs.existsSync(folder)) throw new Error(`"${name}" already exists.`);
+  const draft = buildDocx('');
+  requireFolder(config.writingDir, 'Writing');
+  const parent = makeFolder(path.dirname(folder), 'writing');
+  const staging = fs.mkdtempSync(writable(path.join(parent, STAGING_PREFIX), 'writing'));
+  try {
+    const drafts = makeFolder(path.join(staging, 'Drafts'), 'writing');
+    writeFile(path.join(drafts, 'Draft.docx'), draft, { flag: 'wx' }, 'writing');
+    // A second create in this engine cannot interleave with these synchronous steps.
+    if (fs.existsSync(folder)) throw new Error(`"${name}" already exists.`);
+    moveFile(staging, folder, 'writing');
+  } catch (error) {
+    fs.rmSync(writable(staging, 'writing'), { recursive: true, force: true });
+    throw error;
+  }
+  return describe(section, name, ['Drafts/Draft.docx']);
 }
 
 function writingFolderDir(id: string): { section: string; folder: string; dir: string } {
@@ -185,18 +227,38 @@ export function readWriting(id: string): WritingDetail {
 
 /** Converts a Word draft to HTML for reading in the app. */
 export async function draftHtml(relPath: string): Promise<string> {
-  const full = readable(safeResolve('writing', relPath), 'writing');
-  if (path.extname(full).toLowerCase() !== '.docx') throw new Error('Not a Word document.');
+  const full = writingDraftPath(relPath);
   const result = await mammoth.convertToHtml({ path: full });
   return result.value;
 }
 
 /** Extracts plain text from a Word draft for AI context. */
 export async function draftText(relPath: string): Promise<string> {
-  const full = readable(safeResolve('writing', relPath), 'writing');
-  if (path.extname(full).toLowerCase() !== '.docx') throw new Error('Not a Word document.');
+  const full = writingDraftPath(relPath);
   const result = await mammoth.extractRawText({ path: full });
   return result.value.trim();
+}
+
+function writingDraftPath(relPath: string): string {
+  const full = readable(safeResolve('writing', relPath), 'writing');
+  if (path.extname(full).toLowerCase() !== '.docx' || !fs.statSync(full, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error('Word draft not found.');
+  }
+  return full;
+}
+
+const exec = promisify(execFile);
+
+export async function openDraftInWord(relPath: string): Promise<void> {
+  const full = writingDraftPath(relPath);
+  try {
+    // Pass the checked path as data so PowerShell never interprets the title as code.
+    await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      `$ErrorActionPreference = 'Stop'; Start-Process -FilePath WINWORD.EXE -ArgumentList ([char]34 + $env:HQ_WORD_DRAFT + [char]34)`,
+    ], { env: { ...process.env, HQ_WORD_DRAFT: full }, windowsHide: true });
+  } catch {
+    throw new Error('Could not open Microsoft Word. You can select the draft in File Explorer.');
+  }
 }
 
 const normalizeDraftName = (s: string) => s.toLowerCase().replace(/[-–\s]+/g, ' ').trim();

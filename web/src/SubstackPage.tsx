@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SidebarResizer } from './SidebarResizer';
 import DOMPurify from 'dompurify';
 import {
@@ -28,6 +28,7 @@ export function SubstackPage() {
   const [sections, setSections] = useState<Section[] | null>(null);
   const [selected, setSelected] = useState<string | null>(pieceFromHash);
   const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     getJson<Section[]>('/api/writing').then(setSections, (e) => setError(e.message));
@@ -40,6 +41,9 @@ export function SubstackPage() {
   return (
     <div className="split">
       <aside className="sidebar">
+        <div className="sidebar-actions">
+          <button className="small" disabled={!sections} onClick={() => setCreating(true)}>+ New Writing</button>
+        </div>
         {error && <p className="error">{error}</p>}
         {!sections && !error && <p className="muted">Loading…</p>}
         {sections?.map((s) => (
@@ -65,7 +69,82 @@ export function SubstackPage() {
       <section className="content">
         {selected ? <PieceView id={selected} /> : <p className="muted">Pick a piece on the left.</p>}
       </section>
+      {creating && sections && (
+        <NewWritingDialog
+          sections={sections.map((s) => s.section)}
+          onClose={() => setCreating(false)}
+          onCreated={async (piece) => {
+            try {
+              setSections(await getJson<Section[]>('/api/writing'));
+              setError(null);
+            } catch (e) {
+              setSections((current) => current?.map((s) =>
+                s.section === piece.section ? { ...s, pieces: [piece, ...s.pieces] } : s,
+              ) ?? null);
+              setError(e instanceof Error ? e.message : String(e));
+            }
+            location.hash = `#Substack/${encodeURIComponent(piece.id)}`;
+            setCreating(false);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function NewWritingDialog({ sections, onClose, onCreated }: {
+  sections: string[];
+  onClose: () => void;
+  onCreated: (piece: WritingSummary) => Promise<void>;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [title, setTitle] = useState('');
+  const [section, setSection] = useState('');
+  const [eventDate, setEventDate] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => { dialog.current?.showModal(); }, []);
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onCreated(await postJson<WritingSummary>('/api/writing/create', { title, section, eventDate }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <dialog ref={dialog} className="modal card" aria-labelledby="new-writing-heading" onCancel={(e) => {
+      e.preventDefault();
+      if (!busy) onClose();
+    }}>
+      <h3 id="new-writing-heading">New Writing</h3>
+      <form onSubmit={(e) => { e.preventDefault(); if (!busy) void create(); }}>
+        <fieldset disabled={busy} className="modal-fields">
+          <label className="small-text muted" htmlFor="writing-title">Working Title</label>
+          <input id="writing-title" className="text-input" value={title} onChange={(e) => setTitle(e.target.value)}
+            maxLength={150} autoFocus required />
+          <label className="small-text muted" htmlFor="writing-section">Section</label>
+          <select id="writing-section" className="text-input" value={section} onChange={(e) => setSection(e.target.value)} required>
+            <option value="">Choose a Section</option>
+            {sections.map((s) => <option key={s}>{s}</option>)}
+          </select>
+          <label className="small-text muted" htmlFor="writing-date">Event Date (Optional)</label>
+          <input id="writing-date" className="text-input" value={eventDate} onChange={(e) => setEventDate(e.target.value)}
+            maxLength={10} placeholder="YYYY-MM or YYYY-MM-DD" />
+        </fieldset>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="modal-actions">
+          <button type="button" className="small" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="submit" disabled={busy || !title.trim() || !section}>{busy ? 'Creating…' : 'Create'}</button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 
@@ -213,7 +292,7 @@ function PieceView({ id }: { id: string }) {
               ))}
             </div>
           )}
-          {draft && <DraftView path={draft} />}
+          {draft && <DraftView key={draft} path={draft} />}
         </div>
       </div>
     </div>
@@ -223,6 +302,8 @@ function PieceView({ id }: { id: string }) {
 function DraftView({ path }: { path: string }) {
   const [html, setHtml] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState<string | null>(null);
 
   useEffect(() => {
     let stale = false; // set when you pick another draft before this one has loaded
@@ -242,6 +323,19 @@ function DraftView({ path }: { path: string }) {
   return (
     <div className="draft">
       <div className="draft-actions">
+        <button className="small" disabled={opening} onClick={async () => {
+          setOpening(true);
+          setOpenError(null);
+          try {
+            await postJson('/api/writing/draft/open', { path });
+          } catch (e) {
+            setOpenError(e instanceof Error ? e.message : String(e));
+          } finally {
+            setOpening(false);
+          }
+        }}>
+          {opening ? 'Opening…' : 'Open Draft in Word'}
+        </button>
         <button className="small" onClick={() => openInExplorer('writing', path)}>
           Select in Explorer
         </button>
@@ -249,6 +343,7 @@ function DraftView({ path }: { path: string }) {
           Download .docx
         </a>
       </div>
+      {openError && <p className="error" role="alert">{openError}</p>}
       {error && <p className="error">{error}</p>}
       {html === null && !error && <p className="muted">Loading…</p>}
       {html === '' && <p className="muted">This draft is empty.</p>}
