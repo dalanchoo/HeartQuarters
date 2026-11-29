@@ -8,7 +8,7 @@ import { readChannelVideos, type ChannelVideo } from './channel-videos.js';
 import { STANDALONE_GROUP } from './create.js';
 import { listProjectVideos } from './projects.js';
 import { makeFolder, readable, readText, writable, writeFile } from './safe-files.js';
-import { readVideoProfile } from './video-profile.js';
+import { readVideoProfile, TOPICS } from './video-profile.js';
 
 export const IDEAS_FILE = '_HeartQuarters/Ideas/Video Ideas.json';
 export const IDEA_RESOURCES_DIR = '_HeartQuarters/Ideas/Resources';
@@ -175,7 +175,7 @@ function referenceAt(idea: VideoIdea, referenceId: unknown): number {
   return at;
 }
 
-/** Web addresses or internal HeartQuarters #Videos/ or #Substack/ links, so a reference can't hold a file path or script. */
+/** Web addresses and supported internal HeartQuarters links. */
 export function checkUrl(value: unknown): string {
   const url = text(value, URL_MAX, 'link').trim();
   if (url.startsWith('#Videos/') || url.startsWith('#Substack/')) {
@@ -186,9 +186,16 @@ export function checkUrl(value: unknown): string {
     }
     return url;
   }
+  if (url.startsWith('#Channel/')) {
+    const recommendation = /^#Channel\/Recommendations\/[\da-fA-F-]{36}$/.test(url);
+    const research = /^#Channel\/Research\/([^/]+)\/[a-zA-Z\d_-]{1,100}$/.exec(url);
+    if (recommendation || (research && TOPICS.some(topic => topic !== 'unassigned' && topic === research[1]))) return url;
+    throw new Error('Choose a valid saved Channel report.');
+  }
+  const linkError = 'The link must be a web address starting with https:// or http://, or a supported HeartQuarters link.';
   let parsed: URL;
-  try { parsed = new URL(url); } catch { throw new Error('The link must start with https://, http://, #Videos/, or #Substack/.'); }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('The link must start with https://, http://, #Videos/, or #Substack/.');
+  try { parsed = new URL(url); } catch { throw new Error(linkError); }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error(linkError);
   return url;
 }
 

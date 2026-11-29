@@ -17,6 +17,17 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); config.videoProjectsDir = saved; config.trashDir = savedTrash; removeTree(root); });
 
 describe('video ideas', () => {
+  it('saves exact Channel research report links and rejects malformed Channel paths', () => {
+    const [idea] = addIdea('Research link');
+    const recommendation = '#Channel/Recommendations/11111111-1111-1111-1111-111111111111';
+    const research = '#Channel/Research/sdam/older-report';
+    addReference(idea.id, { url: recommendation });
+    addReference(idea.id, { url: research });
+    for (const url of ['#Channel/Research/unknown/report', '#Channel/Research/sdam/../secret', '#Channel/Research/sdam/%2e%2e', '#Channel/Recommendations/', '#Channel/Video/abcdefghijk']) {
+      expect(() => addReference(idea.id, { url })).toThrow('valid saved Channel report');
+    }
+    expect(readIdeas()[0].references.map(ref => ref.url)).toEqual([recommendation, research]);
+  });
   it('starts empty and creates the file on the first idea, newest at the top', () => {
     expect(readIdeas()).toEqual([]);
     expect(fs.existsSync(file())).toBe(false);

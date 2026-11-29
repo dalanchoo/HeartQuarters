@@ -290,7 +290,7 @@ export function ChannelPage() {
 
   const rows = data ? channelRows(data.videos, { ...filters, text, keep: touched }, key, descending) : [];
   const count = (k: 'longform' | 'short') => data?.videos.filter((v) => v.kind === k).length ?? 0;
-  const [, section, id] = address.split('/');
+  const [, section, id, researchReportId] = address.split('/');
   const view = section === 'Recommendations' || section === 'Video' || section === 'Comments' || section === 'Research' ? section : 'Overview';
   const reach = (data && overview?.channelId === data.channel.id) ? overview : null;
 
@@ -303,18 +303,18 @@ export function ChannelPage() {
       <nav className="channel-nav" aria-label="Channel Views">
         <a href="#Channel" aria-current={view === 'Overview' ? 'page' : undefined}>Overview</a>
         <a href={id && view === 'Video' ? videoHash(id) : '#Channel/Video'} aria-current={view === 'Video' ? 'page' : undefined}>Video Detail</a>
-        <a href="#Channel/Recommendations" aria-current={view === 'Recommendations' ? 'page' : undefined}>What to Make Next</a>
-        <a href={id && view === 'Research' ? `#Channel/Research/${encodeURIComponent(id)}` : '#Channel/Research'} aria-current={view === 'Research' ? 'page' : undefined}>Research</a>
+        <a href={id && view === "Recommendations" ? address : "#Channel/Recommendations"} aria-current={view === 'Recommendations' ? 'page' : undefined}>What to Make Next</a>
+        <a href={id && view === 'Research' ? address : '#Channel/Research'} aria-current={view === 'Research' ? 'page' : undefined}>Research</a>
         <a href="#Channel/Comments" aria-current={view === 'Comments' ? 'page' : undefined}>Comments</a>
       </nav>
       {error && <p className="error" role="alert">{error}</p>}
-      {view === 'Recommendations' && <AnalyticsAnalysis piece="" refresh={refreshCount} evidenceName={(id) => {
+      {view === 'Recommendations' && <AnalyticsAnalysis key={id} piece="" linkedReportId={id} refresh={refreshCount} evidenceName={(id) => {
         const video = data?.videos.find(video => video.id === id);
         return video && rowName(video);
       }} />}
       {view === 'Video' && <ChannelVideoBrowser videos={data?.videos} id={id} />}
       {view === 'Comments' && <ChannelComments videos={data?.videos} videoId={id} />}
-      {view === 'Research' && <ChannelResearch topic={id} />}
+      {view === 'Research' && <ChannelResearch topic={id} linkedReportId={researchReportId} />}
       {view === 'Overview' && <>
       {overview && (!data || reach) && <ChannelPerformance overview={overview} />}
       <ReachSetup />

@@ -21,6 +21,10 @@ describe('unsaved edits (unsavedEdits.ts)', () => {
 });
 
 describe('idea link labels', () => {
+  it('gives pasted research report links recognizable labels', () => {
+    expect(linkLabel({ url: '#Channel/Recommendations/11111111-1111-1111-1111-111111111111', note: '' })).toBe('What to Make Next Report');
+    expect(linkLabel({ url: '#Channel/Research/sdam/older-report', note: '' })).toBe('SDAM Research Report');
+  });
   it('shows the note, or else a readable address', () => {
     expect(linkLabel({ url: 'https://example.com/a', note: ' Chapter 2 ' })).toBe('Chapter 2');
     expect(linkLabel({ url: 'https://example.com/a', note: '' })).toBe('https://example.com/a');

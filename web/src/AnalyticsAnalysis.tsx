@@ -37,17 +37,17 @@ export function selectedChannelReport(reports: ChannelAnalysisReport[], id: stri
   return reports.find(report => report.id === id) ?? reports.find(report => report.state === 'saved') ?? reports[0];
 }
 
-function reportLabel(report: ChannelAnalysisReport) {
+export function reportLabel(report: ChannelAnalysisReport) {
   const date = new Date(report.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
   return `${date} · Snapshot ${report.snapshot}`;
 }
 
-export function AnalyticsAnalysis({ piece, videoId, refresh = 0, evidenceName }: { piece: string; videoId?: string; refresh?: number; evidenceName?: (id: string) => string | undefined }) {
+export function AnalyticsAnalysis({ piece, videoId, linkedReportId, refresh = 0, evidenceName }: { piece: string; videoId?: string; linkedReportId?: string; refresh?: number; evidenceName?: (id: string) => string | undefined }) {
   const channel = !piece;
   const [snapshots, setSnapshots] = useState<string[]>([]);
   const [selected, setSelected] = useState('');
   const [reports, setReports] = useState<ChannelAnalysisReport[] | null>(null);
-  const [reportId, setReportId] = useState('');
+  const [reportId, setReportId] = useState(linkedReportId ?? '');
   const [loaded, setLoaded] = useState<{ snapshot: string; id?: string; runs: Run[] } | null>(null);
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
@@ -55,7 +55,8 @@ export function AnalyticsAnalysis({ piece, videoId, refresh = 0, evidenceName }:
   const [notice, setNotice] = useState('');
   const [tick, setTick] = useState(0);
   const [plan, setPlan] = useRemembered<AnalysisPlan>('hq-analysis-plan', DEFAULT_PLAN, isPlan);
-  const report = channel && reports ? selectedChannelReport(reports, reportId) : undefined;
+  const missingLink = !!(linkedReportId && reportId === linkedReportId && reports && !reports.some(item => item.id === reportId));
+  const report = channel && reports && !missingLink ? selectedChannelReport(reports, reportId) : undefined;
   const reportSnapshot = channel ? report?.snapshot ?? '' : selected;
   const runId = report?.id;
   const current = loaded?.snapshot === reportSnapshot && loaded.id === runId ? loaded : null;
@@ -131,10 +132,12 @@ export function AnalyticsAnalysis({ piece, videoId, refresh = 0, evidenceName }:
     {channel && <>
       {reports?.length ? <div className="yt-linkbar-row">
         <label>Saved Report <select value={runId ?? ''} disabled={trashing} onChange={e => { setError(''); setNotice(''); setReportId(e.target.value); }}>
+          {missingLink && <option value="" disabled>Linked Report Unavailable</option>}
           {reports.map(item => <option key={item.id} value={item.id}>{reportLabel(item)}{item.state === 'saved' ? '' : item.state === 'running' ? ' · Running' : ' · Incomplete'}</option>)}
         </select></label>
       </div> : reports && <p className="muted">No saved reports yet.</p>}
       {notice && <p className="muted small-text" role="status">{notice}</p>}
+      {missingLink && <p className="muted">This linked report is no longer available.</p>}
       {report && !current && !error && <p role="status">Loading report…</p>}
       {report && current && !runs.length && <p className="muted">This report is no longer available.</p>}
     </>}

@@ -14,12 +14,12 @@ const aiName = (id: AiId) => AIS.find((a) => a.id === id)?.name ?? id;
 const researchHash = (topic: string) => `#Channel/Research/${encodeURIComponent(topic)}`;
 const reportUrl = (topic: ResearchTopic, reportId: string) => `/api/channel/research/report?${new URLSearchParams({ topic, reportId })}`;
 
-function formatWhen(iso: string): string {
+export function formatWhen(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-export function ChannelResearch({ topic: rawTopic }: { topic?: string }) {
+export function ChannelResearch({ topic: rawTopic, linkedReportId }: { topic?: string; linkedReportId?: string }) {
   const [counts, setCounts] = useState<TopicCount[] | null>(null);
   const [error, setError] = useState('');
   const topic = counts?.some((c) => c.topic === rawTopic) ? rawTopic as ResearchTopic : undefined;
@@ -51,7 +51,7 @@ export function ChannelResearch({ topic: rawTopic }: { topic?: string }) {
 
       {topic && (
         <>
-          <ChannelEvidence key={topic} topic={topic} />
+          <ChannelEvidence key={`${topic}/${linkedReportId ?? ''}`} topic={topic} linkedReportId={linkedReportId} />
           <details className="yt-section">
             <summary>Outside Demand</summary>
             <OutsideDemand key={topic} topic={topic} />
@@ -62,10 +62,10 @@ export function ChannelResearch({ topic: rawTopic }: { topic?: string }) {
   );
 }
 
-function ChannelEvidence({ topic }: { topic: ResearchTopic }) {
+function ChannelEvidence({ topic, linkedReportId }: { topic: ResearchTopic; linkedReportId?: string }) {
   const [evidence, setEvidence] = useState<TopicEvidence | null>(null);
   const [reports, setReports] = useState<ResearchReportSummary[] | null>(null);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(linkedReportId ?? '');
   const [saved, setSaved] = useState<ResearchReport | null>(null);
   const [focus, setFocus] = useState('');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -76,6 +76,8 @@ function ChannelEvidence({ topic }: { topic: ResearchTopic }) {
   const [evidenceError, setEvidenceError] = useState('');
   const busy = !!asking || chatting;
   const reportId = selected || reports?.[0]?.id;
+  const missingLink = !!(linkedReportId && reportId === linkedReportId && reports && !reports.some(item => item.id === reportId));
+  const available = !!reports && !missingLink;
   const report = saved?.id === reportId ? saved : null;
 
   useEffect(() => {
@@ -93,14 +95,14 @@ function ChannelEvidence({ topic }: { topic: ResearchTopic }) {
   }, [topic]);
 
   useEffect(() => {
-    if (!reportId) return;
+    if (!reportId || !available) return;
     let active = true;
     getJson<ResearchReport>(reportUrl(topic, reportId)).then(
       (item) => { if (active) setSaved(item); },
       (e: Error) => { if (active) setReportError(e.message); },
     );
     return () => { active = false; };
-  }, [topic, reportId]);
+  }, [topic, reportId, available]);
 
   const run = async (ai: AiId) => {
     if (!reports || busy) return;
@@ -125,6 +127,7 @@ function ChannelEvidence({ topic }: { topic: ResearchTopic }) {
       <summary>Your Channel Evidence</summary>
       {reports?.length ? <div className="research-actions">
         <label>Saved Report <select value={reportId} disabled={busy} onChange={(e) => { setReportError(''); setSaved(null); setSelected(e.target.value); }}>
+          {missingLink && <option value={linkedReportId} disabled>Linked Report Unavailable</option>}
           {reports.map(item => <option key={item.id} value={item.id}>{aiName(item.ai)} · {formatWhen(item.at)}</option>)}
         </select></label>
       </div> : reports && <p className="muted small-text">No saved reports for this topic yet.</p>}
@@ -172,7 +175,8 @@ function ChannelEvidence({ topic }: { topic: ResearchTopic }) {
         )}
       </details>
       {reportError && <p className="error" role="alert">{reportError}</p>}
-      {reportId && !report && !reportError && <p className="muted small-text" role="status">Loading Report…</p>}
+      {missingLink && <p className="muted">This linked report is no longer available.</p>}
+      {reportId && available && !report && !reportError && <p className="muted small-text" role="status">Loading Report…</p>}
       {report && <details className="yt-section" key={report.id} open>
         <summary>
           {aiName(report.ai)} Report, {formatWhen(report.at)}{' '}

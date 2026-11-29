@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { filesFromClipboard, formatSize, getJson, postFile, postJson } from './api';
+import { aiName } from './AiChoice';
+import { reportLabel } from './AnalyticsAnalysis';
+import { formatWhen } from './ChannelResearch';
+import { TOPIC_LABELS } from './videoProfile';
 import { useAutosavedText } from './unsavedEdits';
 import { channelRows, rowName, videoProjectsHash } from './channelRows';
 import { ALL_VIDEO_FILTERS, VideoFilterBar, type VideoSearchFilters } from './VideoFinder';
 import type { ChannelVideo } from '../../server/channel-videos';
+import type { ChannelAnalysisReport } from '../../server/analytics-analysis';
+import type { ResearchReportSummary, ResearchTopic } from '../../server/channel-research';
 import type { WritingSummary } from '../../server/writing';
 import type { IdeaAttachment, IdeaCategory, IdeaFormat, IdeaReference, IdeaSection, IdeaStatus, VideoIdea } from '../../server/video-ideas';
 import type { ChatIndex, ChatThread } from '../../server/chat';
@@ -277,6 +283,7 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
             <IdeaLinkList idea={idea} videos={videos} busy={busy} send={send} />
             <AddLink ideaId={idea.id} busy={busy} send={send} />
             <AddSubstackLink ideaId={idea.id} writing={writing} busy={busy} send={send} />
+            <AddResearchLink ideaId={idea.id} busy={busy} send={send} />
           </div>
           <AttachmentsSection idea={idea} busy={busy} send={send} uploadAttachment={uploadAttachment} />
         </div>
@@ -309,6 +316,11 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
 /** How a link reads in the list: its note, or else the address (a HeartQuarters video or Substack link without its prefix). */
 export function linkLabel(reference: Pick<IdeaReference, 'url' | 'note'>): string {
   if (reference.note.trim()) return reference.note.trim();
+  if (reference.url.startsWith('#Channel/Recommendations/')) return 'What to Make Next Report';
+  if (reference.url.startsWith('#Channel/Research/')) {
+    const topic = TOPIC_LABELS[reference.url.split('/')[2] as ResearchTopic];
+    return topic ? `${topic} Research Report` : 'Topic Research Report';
+  }
   if (reference.url.startsWith('#Videos/')) {
     try { return decodeURIComponent(reference.url.slice('#Videos/'.length).split('/').pop() ?? reference.url); } catch { return reference.url; }
   }
@@ -359,7 +371,7 @@ function IdeaLinkList({ idea, videos, busy, send }: {
   return (
     <ul className="idea-link-list">
       {idea.references.map((ref) => {
-        const internal = ref.url.startsWith('#Videos/') || ref.url.startsWith('#Substack/');
+        const internal = ref.url.startsWith('#');
         const site = ref.note.trim() ? linkSite(ref.url) : '';
         return (
           <li key={ref.id}>
@@ -445,6 +457,59 @@ function AddSubstackLink({ ideaId, writing, busy, send }: {
       <button type="submit" className="small" disabled={busy || !picked}>Add Substack</button>
     </form>
   );
+}
+
+function AddResearchLink({ ideaId, busy, send }: {
+  ideaId: string; busy: boolean; send: (url: string, data: unknown) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [source, setSource] = useState<'recommendations' | ResearchTopic>('recommendations');
+  const [reports, setReports] = useState<{ url: string; label: string }[] | null>(null);
+  const [selected, setSelected] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    const load = async () => {
+      if (source === 'recommendations') {
+        const items = await getJson<ChannelAnalysisReport[]>('/api/channel/reports');
+        return items.filter(item => item.state === 'saved').map(item => ({
+          url: `#Channel/Recommendations/${item.id}`,
+          label: `What to Make Next · ${reportLabel(item)}`,
+        }));
+      }
+      const items = await getJson<ResearchReportSummary[]>(`/api/channel/research/reports?topic=${encodeURIComponent(source)}`);
+      return items.map(item => ({
+        url: `#Channel/Research/${source}/${item.id}`,
+        label: `${TOPIC_LABELS[source]} · ${aiName(item.ai)} · ${formatWhen(item.at)}`,
+      }));
+    };
+    void load().then(items => { if (active) setReports(items); }, (e: Error) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [open, source]);
+  const picked = reports?.find(item => item.url === selected);
+  const add = async () => {
+    if (picked && await send('/api/ideas/reference/add', { id: ideaId, url: picked.url, note: picked.label })) setSelected('');
+  };
+  return <details className="yt-section" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>Link a Research Report</summary>
+    {open && <form className="idea-add-link research-actions" onSubmit={e => { e.preventDefault(); void add(); }}>
+      <select aria-label="Report Source" disabled={busy} value={source} onChange={e => {
+        setSelected(''); setReports(null); setError(''); setSource(e.target.value as typeof source);
+      }}>
+        <option value="recommendations">What to Make Next</option>
+        <optgroup label="Topic Research">
+          {Object.entries(TOPIC_LABELS).filter(([id]) => id !== 'unassigned').map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </optgroup>
+      </select>
+      <select aria-label="Saved Research Report" value={selected} disabled={busy || !reports?.length} onChange={e => setSelected(e.target.value)}>
+        <option value="">{error ? 'Reports Unavailable' : reports === null ? 'Loading Reports…' : reports.length ? 'Choose a Saved Report…' : 'No Saved Reports'}</option>
+        {reports?.map(item => <option key={item.url} value={item.url}>{item.label}</option>)}
+      </select>
+      <button type="submit" className="small" disabled={busy || !picked}>Add Report Link</button>
+    </form>}
+    {open && error && <p className="error" role="alert">{error}</p>}
+  </details>;
 }
 
 /** A collapsible Video Finder matching Channel → Video Detail: click a video to choose it, then Add Video. */
