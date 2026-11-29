@@ -6,6 +6,7 @@ import { getJson, postJson } from './api';
 import { AiWritingChecker } from './AiWritingChecker';
 import { CopyButton } from './PackagingDoc';
 import type { DocumentFile } from '../../server/script';
+import { documentLinkUrl } from '../../server/document-link';
 import { openScriptWindow } from './scriptWindow';
 import { PopInIcon, PopOutIcon } from './PopoutIcons';
 import { defaultScriptFormatting, readScriptFormatting } from './scriptFormatting';
@@ -39,6 +40,9 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
   const [error, setError] = useState('');
   const [lockedByOther, setLockedByOther] = useState(false);
   const [openAttempt, setOpenAttempt] = useState(0);
+  const [linkEdit, setLinkEdit] = useState<{ range: Range; original: string | null; url: string; text: string } | null>(null);
+  const [linkError, setLinkError] = useState('');
+  const linkFieldId = useId();
   const editorRef = useRef<HTMLDivElement>(null);
   const colorsId = useId();
   const colorsRef = useRef<HTMLDivElement>(null);
@@ -182,7 +186,59 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
     }
   };
 
+  const editLink = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const page = editor.ownerDocument;
+    const selection = page.getSelection();
+    const range = selection?.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer)
+      ? selection.getRangeAt(0).cloneRange()
+      : page.createRange();
+    if (!editor.contains(range.commonAncestorContainer)) {
+      range.selectNodeContents(editor);
+      range.collapse(false);
+    }
+    const start = range.startContainer;
+    const anchor = (start.nodeType === Node.ELEMENT_NODE ? start as Element : start.parentElement)?.closest('a[href]');
+    const original = anchor && editor.contains(anchor) && anchor.contains(range.endContainer) ? anchor.getAttribute('href') : null;
+    if (original && anchor) range.selectNodeContents(anchor);
+    setLinkError('');
+    setLinkEdit({ range, original, url: original ?? '', text: '' });
+  };
+
+  const applyLink = (action: 'save' | 'remove' | 'cancel') => {
+    const editor = editorRef.current;
+    if (!editor || !linkEdit) return;
+    const { range, text } = linkEdit;
+    const url = action === 'save' ? documentLinkUrl(linkEdit.url) : null;
+    if (action === 'save' && !url) {
+      setLinkError('Enter a full web address (https:// or http://) or a mailto: link.');
+      return;
+    }
+    const page = editor.ownerDocument;
+    editor.focus();
+    const selection = page.getSelection();
+    if (editor.contains(range.commonAncestorContainer) && selection) {
+      selection.removeAllRanges();
+      selection.addRange(range);
+      if (action === 'remove') runCmd('unlink');
+      if (url && !range.collapsed) runCmd('createLink', url);
+      else if (url) {
+        const anchor = page.createElement('a');
+        anchor.href = url;
+        anchor.textContent = text.trim() || url;
+        runCmd('insertHTML', anchor.outerHTML);
+      }
+    }
+    setLinkEdit(null);
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      editLink();
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
       if (dirty) void save();
@@ -286,6 +342,7 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
                 <button type="button" className="script-tool" aria-pressed={active.includes('strikeThrough')} aria-label="Strikethrough" onMouseDown={keepFocus} onClick={() => runCmd('strikeThrough')} title="Strikethrough">
                   <s>S</s>
                 </button>
+                <button type="button" className="script-tool" aria-expanded={!!linkEdit} onMouseDown={keepFocus} onClick={editLink} title="Link (Ctrl+K)">Link</button>
                 <button type="button" className="script-tool" popoverTarget={colorsId} onMouseDown={keepFocus}>Colors</button>
                 <div id={colorsId} ref={colorsRef} className="script-colors" popover="auto">
                   {([
@@ -349,6 +406,26 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
             </div>
           </div>
           {popupBlocked && <p className="error" role="alert">Allow pop-ups for HeartQuarters and try again.</p>}
+          {linkEdit && (
+            <form className="script-link-form" onSubmit={(e) => { e.preventDefault(); applyLink('save'); }} onKeyDown={(e) => {
+              if (e.key === 'Escape') { e.preventDefault(); applyLink('cancel'); }
+            }}>
+              {linkEdit.range.collapsed && <label>Link Text (Optional)
+                <input value={linkEdit.text} onChange={(e) => setLinkEdit({ ...linkEdit, text: e.target.value })} />
+              </label>}
+              <label htmlFor={linkFieldId}>Link Address
+                <input id={linkFieldId} value={linkEdit.url} autoFocus onChange={(e) => setLinkEdit({ ...linkEdit, url: e.target.value })}
+                  placeholder="https://example.com" />
+              </label>
+              <button type="submit" className="small">{linkEdit.original ? 'Update Link' : 'Insert Link'}</button>
+              {linkEdit.original && <button type="button" className="small" onClick={() => applyLink('remove')}>Remove Link</button>}
+              {linkEdit.original && documentLinkUrl(linkEdit.original) && (
+                <a href={documentLinkUrl(linkEdit.original)!} target="_blank" rel="noreferrer">Open Link</a>
+              )}
+              <button type="button" className="small" onClick={() => applyLink('cancel')}>Cancel</button>
+              {linkError && <p className="error" role="alert">{linkError}</p>}
+            </form>
+          )}
 
           {/* Cleaned with DOMPurify before display. */}
           <ScriptSuggestions editorRef={editorRef} suggestionKey={suggestionKey} version={popup ? `${html}\u0000window` : html} onChanged={syncFromDom}>

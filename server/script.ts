@@ -9,6 +9,7 @@ import zlib from 'node:zlib';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import JSZip from 'jszip';
 import mammoth from 'mammoth';
+import { documentLinkUrl } from './document-link.js';
 import { rootDir, safeResolve } from './config.js';
 import { readable, replaceFile, writable } from './safe-files.js';
 
@@ -185,6 +186,7 @@ interface InlineState {
   strike: boolean;
   color?: string;
   background?: string;
+  link?: string;
 }
 
 function htmlHex(raw: string | undefined): string | undefined {
@@ -201,17 +203,29 @@ function htmlHex(raw: string | undefined): string | undefined {
 }
 
 /** Converts inline HTML inside a paragraph or list item into Word <w:r> runs. */
-function inlineHtmlToWordRuns(html: string): string {
+function inlineHtmlToWordRuns(html: string, linkId: (url: string) => string): string {
   const stack: InlineState[] = [{ bold: false, italic: false, underline: false, strike: false }];
   const runs: string[] = [];
   const tokenRe = /<(\/?)([a-zA-Z0-9]+)(\s[^>]*|\/)?>|([^<]+)/g;
   let m: RegExpExecArray | null;
+  let openLink: string | undefined;
+
+  const pushRun = (run: string) => {
+    const link = stack.at(-1)?.link;
+    if (link !== openLink) {
+      if (openLink) runs.push('</w:hyperlink>');
+      if (link) runs.push(`<w:hyperlink r:id="${link}">`);
+      openLink = link;
+    }
+    runs.push(run);
+  };
 
   const pushText = (raw: string) => {
     const text = decodeHtmlEntities(raw);
     if (!text) return;
     const cur = stack[stack.length - 1];
     const rPrParts: string[] = [];
+    if (cur.link) rPrParts.push('<w:rStyle w:val="Hyperlink"/>');
     if (cur.bold) rPrParts.push('<w:b/>');
     if (cur.italic) rPrParts.push('<w:i/>');
     if (cur.strike) rPrParts.push('<w:strike/>');
@@ -219,7 +233,7 @@ function inlineHtmlToWordRuns(html: string): string {
     if (cur.underline) rPrParts.push('<w:u w:val="single"/>');
     if (cur.background) rPrParts.push(`<w:shd w:val="clear" w:fill="${cur.background}"/>`);
     const rPr = rPrParts.length ? `<w:rPr>${rPrParts.join('')}</w:rPr>` : '';
-    runs.push(`<w:r>${rPr}<w:t xml:space="preserve">${encodeXml(text)}</w:t></w:r>`);
+    pushRun(`<w:r>${rPr}<w:t xml:space="preserve">${encodeXml(text)}</w:t></w:r>`);
   };
 
   while ((m = tokenRe.exec(html)) !== null) {
@@ -230,7 +244,7 @@ function inlineHtmlToWordRuns(html: string): string {
     const closing = m[1] === '/';
     const tag = m[2].toLowerCase();
     if (tag === 'br' && !closing) {
-      runs.push('<w:r><w:br/></w:r>');
+      pushRun('<w:r><w:br/></w:r>');
       continue;
     }
     const isStyleTag =
@@ -251,6 +265,7 @@ function inlineHtmlToWordRuns(html: string): string {
         ([, key, doubleQuoted, singleQuoted, bare]) => [key.toLowerCase(), doubleQuoted ?? singleQuoted ?? bare]));
       const color = attrs.style?.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i)?.[1];
       const background = attrs.style?.match(/(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/i)?.[1].trim();
+      const href = tag === 'a' && attrs.href ? documentLinkUrl(decodeHtmlEntities(attrs.href)) : null;
       stack.push({
         bold: prev.bold || tag === 'b' || tag === 'strong',
         italic: prev.italic || tag === 'i' || tag === 'em',
@@ -258,9 +273,11 @@ function inlineHtmlToWordRuns(html: string): string {
         strike: prev.strike || tag === 's' || tag === 'strike' || tag === 'del',
         color: htmlHex(color ?? (tag === 'font' ? attrs.color : undefined)) ?? prev.color,
         background: background === 'transparent' ? undefined : htmlHex(background) ?? (tag === 'mark' ? 'FFFF00' : prev.background),
+        link: tag === 'a' ? (href ? linkId(href) : undefined) : prev.link,
       });
     }
   }
+  if (openLink) runs.push('</w:hyperlink>');
   return runs.join('');
 }
 
@@ -387,9 +404,15 @@ export function htmlToPlainText(html: string): string {
 
 /** Builds a valid .docx buffer from rich HTML (or plain text if no HTML tags are present). */
 export function buildDocx(input: string): Buffer {
-  const isHtml = /<(?:p|div|h[1-3]|ul|ol|li|blockquote|b|strong|i|em|u|s|strike|del|br|span|font|mark)\b/i.test(input);
+  const isHtml = /<(?:p|div|h[1-3]|ul|ol|li|blockquote|b|strong|i|em|u|s|strike|del|br|span|font|mark|a)\b/i.test(input);
   const html = isHtml ? input : plainTextToHtml(input);
   const specs = htmlToParagraphSpecs(html);
+  const links = new Map<string, string>();
+  const linkId = (url: string) => {
+    const id = links.get(url) ?? `rId${links.size + 3}`;
+    links.set(url, id);
+    return id;
+  };
 
   const body = specs
     .map((p) => {
@@ -399,7 +422,7 @@ export function buildDocx(input: string): Buffer {
         pPrParts.push(`<w:numPr><w:ilvl w:val="${p.list.ilvl}"/><w:numId w:val="${p.list.numId}"/></w:numPr>`);
       }
       const pPr = pPrParts.length ? `<w:pPr>${pPrParts.join('')}</w:pPr>` : '';
-      const runs = inlineHtmlToWordRuns(p.inlineHtml);
+      const runs = inlineHtmlToWordRuns(p.inlineHtml, linkId);
       return `<w:p>${pPr}${runs}</w:p>`;
     })
     .join('');
@@ -445,6 +468,7 @@ export function buildDocx(input: string): Buffer {
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>' +
         '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+        [...links].map(([url, id]) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${encodeXml(url)}" TargetMode="External"/>`).join('') +
         '</Relationships>',
     },
     {
@@ -456,6 +480,7 @@ export function buildDocx(input: string): Buffer {
         '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="Heading 2"/><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style>' +
         '<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="Heading 3"/><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>' +
         '<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:ind w:left="720"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>' +
+        '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>' +
         '</w:styles>',
     },
     {
@@ -473,7 +498,7 @@ export function buildDocx(input: string): Buffer {
       name: 'word/document.xml',
       content:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
         `<w:body>${body}<w:sectPr/></w:body>` +
         '</w:document>',
     },

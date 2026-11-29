@@ -25,6 +25,24 @@ afterEach(() => {
 });
 
 describe('video script reader and .docx writer', () => {
+  it('saves formatted hyperlinks as Word relationships and keeps unsafe links as plain text', async () => {
+    const piece = '022 - Worth Telling Them/Longform';
+    const html = '<p>See <a href="https://example.com/read?a=1&amp;b=2#part"><strong>the guide</strong> online</a>.' +
+      ' <a href="mailto:hello@example.com">Email</a> <a href="javascript:alert(1)">Unsafe</a>' +
+      ' <a href="file:///C:/example.docx">Local file</a></p>';
+    const saved = await saveScript(piece, { html }, 'missing');
+    const zip = await JSZip.loadAsync(fs.readFileSync(path.join(config.videoProjectsDir, saved.path)));
+    const relationships = await zip.file('word/_rels/document.xml.rels')?.async('string');
+    expect(relationships).toContain('Target="https://example.com/read?a=1&amp;b=2#part" TargetMode="External"');
+    expect(relationships).toContain('Target="mailto:hello@example.com" TargetMode="External"');
+    expect(relationships).not.toMatch(/javascript:|file:\/\//);
+    const reopened = await readScript(piece);
+    expect(reopened.html).toContain('<a href="https://example.com/read?a=1&amp;b=2#part"><strong>the guide</strong> online</a>');
+    expect(reopened.html).toContain('<a href="mailto:hello@example.com">Email</a> Unsafe Local file');
+    const removed = await saveScript(piece, { html: '<p>See the guide online.</p>' }, reopened.revision);
+    expect(removed.html).toBe('<p>See the guide online.</p>');
+  });
+
   it('suggests the video folder name when no script file exists yet, and round-trips rich HTML through .docx', async () => {
     const empty = await readScript('022 - Worth Telling Them/Longform');
     expect(empty).toEqual({
