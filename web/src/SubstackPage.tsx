@@ -329,7 +329,6 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
               />
               <div className="draft-actions">
                 <button className="small" onClick={() => openInExplorer('writing', draft)}>Select in Explorer</button>
-                <a className="small button-link" href={fileUrl('writing', draft)} download>Download .docx</a>
               </div>
               <p className="muted small-text">Save keeps the editor’s formatting. The first save also keeps the original Word file as a .docx.bak copy.</p>
             </>
