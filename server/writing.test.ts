@@ -73,6 +73,7 @@ describe('Substack writing reader', () => {
     fs.mkdirSync(elsewhere, { recursive: true });
     const linked = path.join(config.writingDir, 'My Reflections', 'Other', SUBSTACK_LINK_FILE);
     fs.symlinkSync(elsewhere, linked, 'junction');
-    expect(() => saveSubstackLink('My Reflections/Other', 'https://heartmindfusion.substack.com/p/test')).toThrow(/shortcut or junction/);
+    expect(() => saveSubstackLink('My Reflections/Other', 'https://heartmindfusion.substack.com/p/test')).toThrow(/outside the allowed folder|shortcut or junction/);
+    expect(fs.readdirSync(elsewhere)).toEqual([]);
   });
 });
