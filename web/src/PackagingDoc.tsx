@@ -337,7 +337,7 @@ export function PackagingOtherPlatforms({ docs }: { docs: LoadedDoc[] }) {
   );
 }
 
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+export function CopyButton({ text, html, label = 'Copy' }: { text: string; html?: string; label?: string }) {
   const [result, setResult] = useState<'copied' | 'failed' | null>(null);
   return (
     <button
@@ -346,7 +346,7 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
         // Don't let the click also open/close the section the button sits in.
         e.preventDefault();
         e.stopPropagation();
-        setResult((await copyText(text, e.currentTarget.ownerDocument)) ? 'copied' : 'failed');
+        setResult((await copyText(text, e.currentTarget.ownerDocument, html)) ? 'copied' : 'failed');
         setTimeout(() => setResult(null), 1500);
       }}
     >

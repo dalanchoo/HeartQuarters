@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useUnsavedWarning } from './unsavedEdits';
 import DOMPurify from 'dompurify';
@@ -194,6 +194,19 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
     }
   };
 
+  const paste = (event: ClipboardEvent<HTMLDivElement>) => {
+    const formatted = event.clipboardData.getData('text/html');
+    if (!formatted) return;
+    event.preventDefault();
+    const clean = DOMPurify.sanitize(formatted, { FORBID_TAGS: ['style'] });
+    const page = event.currentTarget.ownerDocument;
+    // Insert through the editor so the browser keeps the paste in its undo history.
+    if (!clean || !page.execCommand('insertHTML', false, clean)) {
+      page.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
+    }
+    syncFromDom();
+  };
+
   const keepFocus = (e: React.MouseEvent) => e.preventDefault();
   const applyColor = (command: 'foreColor' | 'hiliteColor', color?: string) => {
     const editor = editorRef.current;
@@ -327,7 +340,7 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
                   Discard Changes
                 </button>
               )}
-              {plain.trim() && <CopyButton text={plain} label={`Copy ${label}`} />}
+              {plain.trim() && <CopyButton text={plain} html={html} label={`Copy ${label}`} />}
               {popup ? (
                 <button type="button" className="script-icon-button" aria-label={`Pop In ${label}`} title={`Pop In ${label}`} onClick={popup.close}>
                   <PopInIcon />
@@ -349,6 +362,7 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
             aria-label={`${label} Editor`}
             data-placeholder={`Write your ${label.toLowerCase()} here…`}
             onInput={syncFromDom}
+            onPaste={paste}
             onKeyUp={updateFormatting}
             onKeyDown={onKeyDown}
           />

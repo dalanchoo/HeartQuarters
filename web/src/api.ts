@@ -109,10 +109,19 @@ export function openInExplorer(root: RootId, path: string) {
   return postJson('/api/open', { root, path });
 }
 
-/** Copies text, falling back to the older method if the browser refuses. */
-export async function copyText(text: string, page = document): Promise<boolean> {
+/** Copies text and optional formatted HTML using the editor's window. */
+export async function copyText(text: string, page = document, html?: string): Promise<boolean> {
   try {
-    await page.defaultView!.navigator.clipboard.writeText(text);
+    const window = page.defaultView!;
+    const clipboard = window.navigator.clipboard;
+    if (html) {
+      await clipboard.write([new window.ClipboardItem({
+        'text/plain': new Blob([text], { type: 'text/plain' }),
+        'text/html': new Blob([html], { type: 'text/html' }),
+      })]);
+    } else {
+      await clipboard.writeText(text);
+    }
     return true;
   } catch {
     const area = page.createElement('textarea');
@@ -121,9 +130,20 @@ export async function copyText(text: string, page = document): Promise<boolean> 
     area.style.opacity = '0';
     page.body.appendChild(area);
     area.select();
-    const ok = page.execCommand('copy');
-    area.remove();
-    return ok;
+    const putHtml = (event: ClipboardEvent) => {
+      if (!html || !event.clipboardData) return;
+      event.clipboardData.setData('text/plain', text);
+      event.clipboardData.setData('text/html', html);
+      event.preventDefault();
+    };
+    if (html) area.addEventListener('copy', putHtml, { once: true });
+    try {
+      return page.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      area.remove();
+    }
   }
 }
 
