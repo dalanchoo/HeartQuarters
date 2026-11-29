@@ -133,9 +133,6 @@ export function AnalyticsAnalysis({ piece, videoId, refresh = 0, evidenceName }:
         <label>Saved Report <select value={runId ?? ''} disabled={trashing} onChange={e => { setError(''); setNotice(''); setReportId(e.target.value); }}>
           {reports.map(item => <option key={item.id} value={item.id}>{reportLabel(item)}{item.state === 'saved' ? '' : item.state === 'running' ? ' · Running' : ' · Incomplete'}</option>)}
         </select></label>
-        <button type="button" className="small danger-outline" disabled={!report || report.state === 'running' || starting || trashing} onClick={() => void trashReport()}>
-          {trashing ? 'Moving Report…' : 'Move Report to Trash'}
-        </button>
       </div> : reports && <p className="muted">No saved reports yet.</p>}
       {notice && <p className="muted small-text" role="status">{notice}</p>}
       {report && !current && !error && <p role="status">Loading report…</p>}
@@ -145,7 +142,16 @@ export function AnalyticsAnalysis({ piece, videoId, refresh = 0, evidenceName }:
     {videoId && !selected && <p className="muted small-text">Analyze Video fetches detailed stats when needed.</p>}
     {piece && selected && <VideoStats key={selected} piece={piece} snapshot={selected} />}
     {error && <p className="error" role="alert">{error}</p>}
-    {runs.map((run, index) => <details className="yt-section" key={run.id} open={index === 0 ? true : undefined}><summary style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}><span>{channel ? 'Report' : `Analysis ${runs.length - index}`} · Snapshot {reportSnapshot} {run.job?.state === 'working' ? '· Running' : run.recommendations ? '· Complete' : '· Incomplete'}</span><button type="button" style={{ marginLeft: 'auto' }} onClick={event => { event.stopPropagation(); void openInExplorer('projects', `${piece ? `${piece}/` : '_HeartQuarters/'}Analytics/${reportSnapshot}/Analysis/${run.id}`); }}>Open Analysis Folder</button></summary>
+    {runs.map((run, index) => <details className="yt-section" key={run.id} open={index === 0 ? true : undefined}>
+      <summary style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <span>{channel ? 'Report' : `Analysis ${runs.length - index}`} · Snapshot {reportSnapshot} {run.job?.state === 'working' ? '· Running' : run.recommendations ? '· Complete' : '· Incomplete'}</span>
+        <span className="yt-linkbar-row" style={{ marginLeft: 'auto' }}>
+          {channel && <button type="button" className="danger-outline" disabled={!report || report.state === 'running' || starting || trashing} onClick={event => { event.stopPropagation(); void trashReport(); }}>
+            {trashing ? 'Moving Report…' : 'Move Report to Trash'}
+          </button>}
+          <button type="button" onClick={event => { event.stopPropagation(); void openInExplorer('projects', `${piece ? `${piece}/` : '_HeartQuarters/'}Analytics/${reportSnapshot}/Analysis/${run.id}`); }}>Open Analysis Folder</button>
+        </span>
+      </summary>
       {run.job && <p className="small-text">{AI_OPTIONS.filter((a) => run.job!.models[a.id].state !== 'skipped').map((a) => `${a.name}: ${run.job!.models[a.id].state}; `).join('')}Recommendations{run.job.combiner ? ` (${aiName(run.job.combiner)})` : ''}: {run.job.synthesis.state}.</p>}
       {run.job && [run.job.models.claude.error, run.job.models.codex.error, run.job.models.gemini.error, run.job.synthesis.error].filter(Boolean).map((message, i) => <p key={i} className="error">{message}</p>)}
       {!run.recommendations && run.job?.state !== 'working' && <p className="small-text">
