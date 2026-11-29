@@ -220,6 +220,10 @@ export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () 
           <div className="script-toolbar-row">
             <div className="script-formatting">
               <div className="script-toolbar" role="toolbar" aria-label="Script Formatting">
+                <button type="button" className="script-tool" disabled={!dirty || busy} onMouseDown={keepFocus} onClick={() => void save()} aria-label="Save Script" title="Save Script (Ctrl+S)">
+                  Save
+                </button>
+                <span className="script-divider" aria-hidden="true" />
                 <button type="button" className="script-tool" onMouseDown={keepFocus} onClick={() => runCmd('undo')} title="Undo (Ctrl+Z)">
                   ↶
                 </button>
@@ -297,10 +301,6 @@ export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () 
                 <span className="script-divider" aria-hidden="true" />
                 <button type="button" className="script-tool" onMouseDown={keepFocus} onClick={() => runCmd('removeFormat')} title="Clear Formatting">
                   Tₓ
-                </button>
-                <span className="script-divider" aria-hidden="true" />
-                <button type="button" className="script-tool" disabled={!dirty || busy} onMouseDown={keepFocus} onClick={() => void save()} aria-label="Save Script" title="Save Script (Ctrl+S)">
-                  Save
                 </button>
               </div>
             </div>
