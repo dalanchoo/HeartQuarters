@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -22,6 +22,16 @@ const SIDEBAR_KEY = 'hq-chat-sidebar-open';
 type PendingItem =
   | { id: string; kind: 'local'; name: string; size: number; file: File; previewUrl: string | null }
   | { id: string; kind: 'uploaded'; name: string; size: number; previewUrl: null };
+
+export function chatDefaultAi(messages: readonly Pick<ChatMessage, 'from'>[], lastSend: AiId | undefined, firstAvailable: AiId | undefined) {
+  if (lastSend) return lastSend;
+  const lastSpeaker = messages.findLast((message) => message.from !== 'john')?.from;
+  return lastSpeaker && lastSpeaker !== 'john' ? lastSpeaker : firstAvailable;
+}
+
+export function isChatSendShortcut(e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>, isComposing: boolean) {
+  return e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !isComposing;
+}
 
 function chatFileUrl(name: string): string {
   return `/api/chat/file?name=${encodeURIComponent(name)}`;
@@ -80,14 +90,22 @@ export function ChatPage() {
   composeHeightRef.current = composeHeight;
   const [pending, setPending] = useState<PendingItem[]>([]);
   const [asking, setAsking] = useState<AiId | null>(null);
+  const [lastSend, setLastSend] = useState<{ chatId: string | undefined; ai: AiId } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [linkedIdea, setLinkedIdea] = useState<VideoIdea | null>(null);
   const [videoParts, setVideoParts] = useState<Record<string, VideoPart[] | 'loading'>>({});
   const { overview } = useAi();
+  const aiAvailable = (id: AiId) => overview?.options.find((o) => o.id === id)?.available ?? true;
+  const defaultAi = chatDefaultAi(
+    thread?.messages ?? [],
+    lastSend && lastSend.chatId === thread?.id ? lastSend.ai : undefined,
+    AI_OPTIONS.find(({ id }) => aiAvailable(id))?.id,
+  );
   const listRef = useRef<HTMLDivElement>(null);
   const draftRef = useRef<HTMLTextAreaElement>(null);
+  const defaultSendRef = useRef<HTMLButtonElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
   const pendingRef = useRef<PendingItem[]>([]);
   pendingRef.current = pending;
@@ -456,6 +474,7 @@ export function ChatPage() {
     if (asking) return;
     const text = draft.trim();
     if (!text && !pending.length) return;
+    setLastSend({ chatId: thread?.id, ai });
     setAsking(ai);
     setError(null);
     try {
@@ -476,6 +495,7 @@ export function ChatPage() {
       });
       loadEpoch.current++;
       setThread(updated);
+      setLastSend(null);
       setIndex(await getJson<ChatIndex>('/api/chat/list'));
       if (updated.id && location.hash.startsWith('#Chat')) replaceHash(`#Chat/${encodeURIComponent(updated.id)}`);
       setDraft('');
@@ -500,6 +520,7 @@ export function ChatPage() {
     try {
       const cleared = await postJson<ChatThread>('/api/chat/clear', { id: thread.id });
       setThread(cleared);
+      setLastSend(null);
       setIndex(await getJson<ChatIndex>('/api/chat/list'));
       for (const item of pending) {
         if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
@@ -920,19 +941,26 @@ export function ChatPage() {
               disabled={!!asking}
               placeholder="Paste or type anything (no length limit), or drop/paste any file (Word, PDF, image, etc.)…"
               onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (!isChatSendShortcut(e, e.nativeEvent.isComposing)) return;
+                e.preventDefault();
+                if (!e.repeat) defaultSendRef.current?.click();
+              }}
             />
             <div className="chat-compose-actions">
               <div className="brainstorm-send-buttons">
                 {AI_OPTIONS.map(({ id, name }) => {
-                  const opt = overview?.options.find((o) => o.id === id);
-                  const available = opt ? opt.available : true;
+                  const available = aiAvailable(id);
+                  const isDefault = id === defaultAi;
                   return (
                     <button
                       key={id}
                       type="button"
-                      className={`ai-send-btn ai-send-btn--${id}`}
+                      ref={isDefault ? defaultSendRef : undefined}
+                      className={`ai-send-btn ai-send-btn--${id}${isDefault ? ' chat-default-send' : ''}`}
                       disabled={!!asking || (!draft.trim() && !pending.length) || !available}
-                      title={!available ? `${name} is not installed` : undefined}
+                      aria-keyshortcuts={isDefault ? 'Enter' : undefined}
+                      title={!available ? `${name} is not installed` : isDefault ? 'Press Enter to Send' : undefined}
                       onClick={() => void sendTo(id)}
                     >
                       Send to {name}

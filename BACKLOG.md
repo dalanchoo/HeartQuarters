@@ -22,6 +22,7 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
+- **Chat uses Enter to send and Shift+Enter for a new line (2026-11-28).** The most recent AI in the conversation is the default send button. Sending with a different button switches the default.
 - **Expressions are being simplified by merging (2026-11-28).** Acceptance is merged into Calm and
   Welcoming into Warmth. `npm run merge-expression -- <from> <to>` previews; add `--apply` to do it. It
   moves photos and sidecars, rewrites tag guesses and the Shot List, joins the definitions, and trashes the
