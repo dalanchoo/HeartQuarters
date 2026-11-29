@@ -252,7 +252,7 @@ export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () 
                 <button type="button" className="script-tool" aria-pressed={active.includes('strikeThrough')} aria-label="Strikethrough" onMouseDown={keepFocus} onClick={() => runCmd('strikeThrough')} title="Strikethrough">
                   <s>S</s>
                 </button>
-                <button type="button" className="small" popoverTarget={colorsId} onMouseDown={keepFocus}>Colors</button>
+                <button type="button" className="script-tool" popoverTarget={colorsId} onMouseDown={keepFocus}>Colors</button>
                 <div id={colorsId} ref={colorsRef} className="script-colors" popover="auto">
                   {([
                     { label: 'Text Color', command: 'foreColor', reset: 'Default Color' },
@@ -298,11 +298,11 @@ export function ScriptSection({ piece, onSaved }: { piece: string; onSaved?: () 
                 <button type="button" className="script-tool" onMouseDown={keepFocus} onClick={() => runCmd('removeFormat')} title="Clear Formatting">
                   Tₓ
                 </button>
+                <span className="script-divider" aria-hidden="true" />
+                <button type="button" className="script-tool" disabled={!dirty || busy} onMouseDown={keepFocus} onClick={() => void save()} aria-label="Save Script" title="Save Script (Ctrl+S)">
+                  Save
+                </button>
               </div>
-
-              <button type="button" className="script-icon-button" disabled={!dirty || busy} onClick={() => void save()} aria-label="Save Script" title="Save Script (Ctrl+S)">
-                <span aria-hidden="true">💾</span>
-              </button>
             </div>
             <div className="script-actions">
               {dirty && (
