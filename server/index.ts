@@ -22,7 +22,6 @@ import { deleteShot, readShotList, setShotDone } from './expression-shot-list.js
 import { addShotsMerging, mergeDuplicateShots, mergeWorkFolder } from './expression-shot-merge.js';
 import { fillInShotTags } from './expression-shot-tags.js';
 import { addAttachment, addIdea, addReference, attachmentFile, deleteAttachment, deleteIdea, deleteReference, fetchPageTitle, ideaVideos, moveIdea, moveReference, readIdeas, updateAttachment, updateIdea, updateReference } from './video-ideas.js';
-import { clearBrainstorm, readBrainstorm, sendBrainstormMessage } from './idea-brainstorm.js';
 import {
   attachLinkToChat,
   attachVideoPartToChat,
@@ -408,14 +407,6 @@ app.post('/api/ideas/attachment/upload', express.raw({ type: 'application/octet-
 }));
 app.post('/api/ideas/attachment/update', handle((req, res) => { res.json(updateAttachment(req.body?.id, req.body?.attachmentId, req.body ?? {})); }));
 app.post('/api/ideas/attachment/delete', handle((req, res) => { res.json(deleteAttachment(req.body?.id, req.body?.attachmentId)); }));
-app.get('/api/ideas/brainstorm', handle((req, res) => { res.json(readBrainstorm(req.query.id)); }));
-app.post('/api/ideas/brainstorm/send', (req, res) => {
-  sendBrainstormMessage(req.body?.id, req.body?.ai, req.body?.message).then(
-    (result) => res.json(result),
-    (e: unknown) => res.status(400).json({ error: e instanceof Error ? e.message : String(e) }),
-  );
-});
-app.post('/api/ideas/brainstorm/clear', handle((req, res) => { res.json(clearBrainstorm(req.body?.id)); }));
 app.get('/api/chat/list', handle((_req, res) => { res.json(listChats()); }));
 app.get('/api/chat', handle((req, res) => { res.json(readChat(req.query.id)); }));
 app.post('/api/chat/new', handle((req, res) => { res.json(createChat(req.body?.folderId, req.body?.title, req.body?.folderName, req.body?.ideaId)); }));

@@ -17,7 +17,7 @@ import {
   type AiId,
 } from './ai.js';
 import { config, isInside, safeResolve } from './config.js';
-import { linkedPieces, linkedSubstackText, linkedTranscript } from './idea-brainstorm.js';
+import { linkedPieces, linkedSubstackText, linkedTranscript } from './chat-linked-content.js';
 import { makeFolder, readable, readText, writable, writeFile } from './safe-files.js';
 import { sessionFrom } from './thumbnails.js';
 

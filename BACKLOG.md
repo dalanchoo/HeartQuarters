@@ -23,6 +23,7 @@ what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
 - **Ideas has a Done section (2026-11-28).** Made and Dropped ideas go there. Mark as Done sets Made, and Reopen sets Processed and returns the idea to its previous Active or Backlog list.
+- **Ideas uses Brainstorm in Chat (2026-11-28).** The old sidebar and its API were retired. Its saved conversation files remain in `_HeartQuarters\Brainstorms`.
 - **The Script toolbar has color swatches (2026-11-28).** The Colors button offers Text Color and Background Color for selected text, with Default Color and No Background to reset them independently. Both colors save in the script's Word document. Save is the leftmost toolbar control.
 - **Chat uses Enter to send and Shift+Enter for a new line (2026-11-28).** The most recent AI in the conversation is the default send button. Sending with a different button switches the default. The outline marks the default in that AI's own color.
 - **Expressions are being simplified by merging (2026-11-28).** Acceptance is merged into Calm and

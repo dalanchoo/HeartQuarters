@@ -45,6 +45,19 @@ describe('HTTP API routes and guard', () => {
     expect(await res.json()).toEqual({ error: 'Unknown API route.' });
   });
 
+  it('retires the Ideas brainstorm endpoints while still allowing idea-linked Chat', async () => {
+    const headers = { 'X-HeartQuarters': '1', 'Content-Type': 'application/json' };
+    expect((await fetch(`${baseUrl}/api/ideas/brainstorm`)).status).toBe(404);
+    for (const action of ['send', 'clear']) {
+      expect((await fetch(`${baseUrl}/api/ideas/brainstorm/${action}`, { method: 'POST', headers })).status).toBe(404);
+    }
+    const chat = await fetch(`${baseUrl}/api/chat/new`, {
+      method: 'POST', headers, body: JSON.stringify({ folderName: 'Brainstorming', ideaId: 'test-idea' }),
+    });
+    expect(chat.status).toBe(200);
+    expect(await chat.json()).toMatchObject({ chat: { ideaId: 'test-idea' } });
+  });
+
   it('blocks POST without X-HeartQuarters or from a foreign origin', async () => {
     const missingHeader = await fetch(`${baseUrl}/api/chat/new`, { method: 'POST' });
     expect(missingHeader.status).toBe(403);

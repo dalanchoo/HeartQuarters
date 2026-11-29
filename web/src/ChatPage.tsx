@@ -792,7 +792,7 @@ export function ChatPage() {
                   {m.from !== 'john' && (
                     <button
                       type="button"
-                      className="small brainstorm-add-note"
+                      className="small chat-copy-message"
                       onClick={(e) => {
                         void copyText(m.text, e.currentTarget.ownerDocument).then((ok) => {
                           if (ok) {
@@ -948,7 +948,7 @@ export function ChatPage() {
               }}
             />
             <div className="chat-compose-actions">
-              <div className="brainstorm-send-buttons">
+              <div className="chat-send-buttons">
                 {AI_OPTIONS.map(({ id, name }) => {
                   const available = aiAvailable(id);
                   const isDefault = id === defaultAi;

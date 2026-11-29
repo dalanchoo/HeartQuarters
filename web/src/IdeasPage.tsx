@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { filesFromClipboard, formatSize, getJson, insertTextAtCursor, postFile, postJson, type AiId } from './api';
-import { AI_OPTIONS, aiName } from './AiChoice';
+import { filesFromClipboard, formatSize, getJson, postFile, postJson } from './api';
 import { useAutosavedText } from './unsavedEdits';
-import { useAi } from './AiPicker';
 import { channelRows, rowName, videoProjectsHash } from './channelRows';
 import { ALL_VIDEO_FILTERS, VideoFilterBar, type VideoSearchFilters } from './VideoFinder';
 import type { ChannelVideo } from '../../server/channel-videos';
-import type { BrainstormMessage, IdeaBrainstorm } from '../../server/idea-brainstorm';
 import type { WritingSummary } from '../../server/writing';
 import type { IdeaAttachment, IdeaCategory, IdeaFormat, IdeaReference, IdeaStatus, VideoIdea } from '../../server/video-ideas';
 import type { ChatIndex, ChatThread } from '../../server/chat';
@@ -73,16 +70,7 @@ export function IdeasPage() {
   const [format, setFormat] = useState<Filter<IdeaFormat>>('all');
   const [status, setStatus] = useState<Filter<IdeaStatus>>('all');
   const [text, setText] = useState('');
-  const [brainstormId, setBrainstormId] = useState<string | null>(null);
   const [targetIdeaId, setTargetIdeaId] = useState<string>(ideaIdFromHash);
-  const [panelWidth, setPanelWidth] = useState<number>(() => {
-    try {
-      const saved = Number(localStorage.getItem('hq-brainstorm-width'));
-      return Number.isFinite(saved) && saved >= 300 ? saved : 440;
-    } catch {
-      return 440;
-    }
-  });
 
   const load = () => getJson<VideoIdea[]>('/api/ideas').then(setIdeas, (e: Error) => setError(e.message));
   useEffect(() => {
@@ -152,7 +140,6 @@ export function IdeasPage() {
   };
 
   const all = ideas ?? [];
-  const activeIdea = brainstormId ? all.find((i) => i.id === brainstormId) ?? null : null;
   const matches = (idea: VideoIdea) =>
     (category === 'all' || idea.category === category)
     && (format === 'all' || idea.format === format)
@@ -174,13 +161,11 @@ export function IdeasPage() {
       uploadAttachment={uploadAttachment}
       prevId={items[index - 1]?.id}
       nextId={items[index + 1]?.id}
-      brainstorming={activeIdea?.id === idea.id}
-      onBrainstorm={() => setBrainstormId((cur) => (cur === idea.id ? null : idea.id))}
     />
   ));
 
-  const mainContent = (
-    <div className={activeIdea ? 'ideas-main' : 'content wide'}>
+  return (
+    <div className="content wide card">
       <div className="page-head">
         <h1>Video Ideas</h1>
         <button type="button" className="small" disabled={busy} onClick={() => void load()}>Reload</button>
@@ -243,36 +228,12 @@ export function IdeasPage() {
       )}
     </div>
   );
-
-  if (!activeIdea) return mainContent;
-
-  return (
-    <div className="ideas-split">
-      {mainContent}
-      <BrainstormResizer width={panelWidth} onWidth={(w, save) => {
-        setPanelWidth(w);
-        if (save) { try { localStorage.setItem('hq-brainstorm-width', String(w)); } catch { /* convenience */ } }
-      }} />
-      <BrainstormPanel
-        key={activeIdea.id}
-        idea={activeIdea}
-        width={panelWidth}
-        busyIdeas={busy}
-        onAddToNotes={async (textToAdd) => {
-          const next = activeIdea.notes.trim() ? `${activeIdea.notes.trim()}\n\n${textToAdd}` : textToAdd;
-          return send('/api/ideas/update', { id: activeIdea.id, notes: next });
-        }}
-        onClose={() => setBrainstormId(null)}
-      />
-    </div>
-  );
 }
 
-function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId, nextId, brainstorming, onBrainstorm }: {
-  idea: VideoIdea; videos: ChannelVideo[]; writing: WritingSection[]; busy: boolean; prevId?: string; nextId?: string; brainstorming: boolean;
+function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId, nextId }: {
+  idea: VideoIdea; videos: ChannelVideo[]; writing: WritingSection[]; busy: boolean; prevId?: string; nextId?: string;
   send: (url: string, data: unknown) => Promise<boolean>;
   uploadAttachment: (ideaId: string, file: File, note: string) => Promise<boolean>;
-  onBrainstorm: () => void;
 }) {
   const done = ideaSection(idea) === 'done';
   // Title and notes save themselves a moment after typing stops, like the dropdowns.
@@ -340,9 +301,6 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
           <AttachmentsSection idea={idea} busy={busy} send={send} uploadAttachment={uploadAttachment} />
         </div>
         <div className="idea-actions">
-          <button type="button" className={`small${brainstorming ? ' active-brainstorm' : ''}`} onClick={onBrainstorm}>
-            {brainstorming ? 'Close Brainstorm' : 'Brainstorm'}
-          </button>
           <button
             type="button"
             className="small"
@@ -654,269 +612,5 @@ function AttachmentsSection({ idea, busy, send, uploadAttachment }: {
         </div>
       </div>
     </div>
-  );
-}
-
-const speakerName = (from: BrainstormMessage['from']) => (from === 'john' ? 'John' : aiName(from));
-
-function clampBrainstormWidth(width: number): number {
-  const max = Math.min(820, Math.max(300, window.innerWidth - 360));
-  return Math.round(Math.min(max, Math.max(300, width)));
-}
-
-function BrainstormResizer({ width, onWidth }: { width: number; onWidth: (width: number, save: boolean) => void }) {
-  const drag = useRef<{ x: number; width: number; pointerId: number } | null>(null);
-  const latest = useRef(width);
-  latest.current = width;
-  const onWidthRef = useRef(onWidth);
-  onWidthRef.current = onWidth;
-
-  useEffect(() => {
-    const move = (e: PointerEvent) => {
-      const active = drag.current;
-      if (active?.pointerId === e.pointerId) {
-        onWidthRef.current(clampBrainstormWidth(active.width + (active.x - e.clientX)), false);
-      }
-    };
-    const stop = (e: PointerEvent) => {
-      if (drag.current?.pointerId !== e.pointerId) return;
-      drag.current = null;
-      document.body.classList.remove('is-resizing-sidebar');
-      if (e.type === 'pointerup') onWidthRef.current(latest.current, true);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', stop);
-    window.addEventListener('pointercancel', stop);
-    return () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', stop);
-      window.removeEventListener('pointercancel', stop);
-      if (drag.current) document.body.classList.remove('is-resizing-sidebar');
-    };
-  }, []);
-
-  return (
-    <div
-      className="sidebar-resizer brainstorm-resizer"
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize Brainstorm Panel"
-      aria-valuenow={width}
-      tabIndex={0}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        drag.current = { x: e.clientX, width: latest.current, pointerId: e.pointerId };
-        document.body.classList.add('is-resizing-sidebar');
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowLeft') { e.preventDefault(); onWidth(clampBrainstormWidth(latest.current + 24), true); }
-        if (e.key === 'ArrowRight') { e.preventDefault(); onWidth(clampBrainstormWidth(latest.current - 24), true); }
-      }}
-      onDoubleClick={() => onWidth(440, true)}
-    />
-  );
-}
-
-function BrainstormPanel({ idea, width, busyIdeas, onAddToNotes, onClose }: {
-  idea: VideoIdea;
-  width: number;
-  busyIdeas: boolean;
-  onAddToNotes: (text: string) => Promise<boolean>;
-  onClose: () => void;
-}) {
-  const [thread, setThread] = useState<IdeaBrainstorm | null>(null);
-  const mountedRef = useRef(true);
-  useEffect(() => () => { mountedRef.current = false; }, []);
-  const [draft, setDraft] = useState('');
-  const [asking, setAsking] = useState<AiId | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [addedId, setAddedId] = useState<string | null>(null);
-  const { overview } = useAi();
-  const listRef = useRef<HTMLDivElement>(null);
-  const draftRef = useRef<HTMLTextAreaElement>(null);
-
-  const insertAtCursor = (snippet: string) => insertTextAtCursor(draftRef.current, draft, snippet, setDraft);
-
-  useEffect(() => {
-    let active = true;
-    setError(null);
-    setThread(null);
-    getJson<IdeaBrainstorm>(`/api/ideas/brainstorm?id=${encodeURIComponent(idea.id)}`).then(
-      (data) => { if (active) setThread(data); },
-      (e: Error) => { if (active) setError(e.message); },
-    );
-    return () => { active = false; };
-  }, [idea.id]);
-
-  useEffect(() => {
-    const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [thread?.messages.length]);
-
-  const sendTo = async (ai: AiId) => {
-    const msg = draft.trim();
-    if (!msg || asking) return;
-    setAsking(ai);
-    setError(null);
-    try {
-      const updated = await postJson<IdeaBrainstorm>('/api/ideas/brainstorm/send', { id: idea.id, ai, message: msg });
-      if (!mountedRef.current) return;
-      setThread(updated);
-      setDraft('');
-    } catch (e) {
-      if (!mountedRef.current) return;
-      setError((e as Error).message);
-      // Reload in case John's message was saved before the AI call failed.
-      void getJson<IdeaBrainstorm>(`/api/ideas/brainstorm?id=${encodeURIComponent(idea.id)}`).then((data) => {
-        if (mountedRef.current) setThread(data);
-      }, () => {});
-    } finally {
-      if (mountedRef.current) setAsking(null);
-    }
-  };
-
-  const clear = async () => {
-    if (!thread?.messages.length) return;
-    if (!window.confirm(`Clear the brainstorm conversation for “${idea.title}”?`)) return;
-    setError(null);
-    try {
-      const cleared = await postJson<IdeaBrainstorm>('/api/ideas/brainstorm/clear', { id: idea.id });
-      if (mountedRef.current) setThread(cleared);
-    } catch (e) {
-      if (mountedRef.current) setError((e as Error).message);
-    }
-  };
-
-  const messages = thread?.messages ?? [];
-
-  return (
-    <aside className="ideas-brainstorm" style={{ width: `${width}px` }}>
-      <div className="brainstorm-head">
-        <div>
-          <h2>Brainstorm</h2>
-          <div className="muted small-text brainstorm-idea-title">{idea.title}</div>
-        </div>
-        <div className="brainstorm-head-actions">
-          <button type="button" className="small" disabled={!!asking || !messages.length} onClick={() => void clear()}>Clear</button>
-          <button type="button" className="small" onClick={onClose}>Close</button>
-        </div>
-      </div>
-
-      <p className="muted small-text brainstorm-context-note">
-        Saved in Drive. Each AI sees the idea title, notes, references, and full thread.
-      </p>
-
-      {error && <p className="error">{error}</p>}
-
-      <div className="brainstorm-messages" ref={listRef}>
-        {thread === null && !error && <p className="muted small-text">Loading conversation…</p>}
-        {thread !== null && messages.length === 0 && (
-          <p className="muted small-text">
-            No messages yet. Type a thought below and send it to Claude, ChatGPT, or Gemini.
-          </p>
-        )}
-        {messages.map((m) => (
-          <div key={m.id} className={`brainstorm-msg brainstorm-msg--${m.from}`}>
-            <div className="brainstorm-msg-head">
-              <strong>{speakerName(m.from)}</strong>
-              <span className="muted small-text">{new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              {m.from !== 'john' && (
-                <button
-                  type="button"
-                  className="small brainstorm-add-note"
-                  disabled={busyIdeas}
-                  onClick={() => {
-                    void onAddToNotes(m.text).then((ok) => {
-                      if (ok) {
-                        setAddedId(m.id);
-                        setTimeout(() => setAddedId((cur) => (cur === m.id ? null : cur)), 1500);
-                      }
-                    });
-                  }}
-                >
-                  {addedId === m.id ? 'Added' : 'Add to Notes'}
-                </button>
-              )}
-            </div>
-            <div className="brainstorm-msg-text">{m.text}</div>
-          </div>
-        ))}
-      </div>
-
-      {asking && <p className="muted small-text">Asking {aiName(asking)}…</p>}
-
-      <div className="brainstorm-compose">
-        {(idea.attachments.length > 0 || idea.references.length > 0) && (
-          <div className="brainstorm-inserts">
-            {idea.attachments.length > 0 && (
-              <select
-                aria-label="Insert Attached File"
-                value=""
-                disabled={!!asking}
-                onChange={(e) => {
-                  const att = idea.attachments.find((a) => a.id === e.target.value);
-                  if (!att) return;
-                  insertAtCursor(`[Attached File: ${att.name}]`);
-                }}
-              >
-                <option value="">Insert File…</option>
-                {idea.attachments.map((att) => (
-                  <option key={att.id} value={att.id}>
-                    {att.name}{att.note ? ` — ${att.note}` : ''}
-                  </option>
-                ))}
-              </select>
-            )}
-            {idea.references.length > 0 && (
-              <select
-                aria-label="Insert Reference Link"
-                value=""
-                disabled={!!asking}
-                onChange={(e) => {
-                  const ref = idea.references.find((r) => r.id === e.target.value);
-                  if (!ref) return;
-                  insertAtCursor(ref.note ? `${ref.url} (${ref.note})` : ref.url);
-                }}
-              >
-                <option value="">Insert Link…</option>
-                {idea.references.map((ref) => (
-                  <option key={ref.id} value={ref.id}>
-                    {ref.note || ref.url}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        )}
-        <textarea
-          ref={draftRef}
-          rows={3}
-          value={draft}
-          disabled={!!asking}
-          maxLength={20000}
-          placeholder="Ask for angles, hooks, structure, or a devil's advocate…"
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        <div className="brainstorm-send-buttons">
-          {AI_OPTIONS.map(({ id, name }) => {
-            const opt = overview?.options.find((o) => o.id === id);
-            const available = opt ? opt.available : true;
-            return (
-              <button
-                key={id}
-                type="button"
-                className={`small ai-send-btn ai-send-btn--${id}`}
-                disabled={!!asking || !draft.trim() || !available}
-                title={!available ? `${name} is not installed` : undefined}
-                onClick={() => void sendTo(id)}
-              >
-                Send to {name}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </aside>
   );
 }
