@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { replaceHash } from './api';
+import { copyText, replaceHash } from './api';
 
 describe('replaceHash', () => {
   afterEach(() => {
@@ -32,5 +32,32 @@ describe('replaceHash', () => {
 
     expect(replaceState).not.toHaveBeenCalled();
     expect(dispatchEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe('copyText', () => {
+  it('uses the supplied page clipboard and fallback instead of the main document', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const page = { defaultView: { navigator: { clipboard: { writeText } } } } as unknown as Document;
+
+    expect(await copyText('hello', page)).toBe(true);
+    expect(writeText).toHaveBeenCalledWith('hello');
+
+    const area = { value: '', style: { position: '', opacity: '' }, select: vi.fn(), remove: vi.fn() };
+    const appendChild = vi.fn();
+    const execCommand = vi.fn().mockReturnValue(true);
+    const fallbackPage = {
+      defaultView: { navigator: { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('not focused')) } } },
+      createElement: vi.fn(() => area),
+      body: { appendChild },
+      execCommand,
+    } as unknown as Document;
+
+    expect(await copyText('fallback', fallbackPage)).toBe(true);
+    expect(area.value).toBe('fallback');
+    expect(appendChild).toHaveBeenCalledWith(area);
+    expect(area.select).toHaveBeenCalled();
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(area.remove).toHaveBeenCalled();
   });
 });

@@ -793,8 +793,8 @@ export function ChatPage() {
                     <button
                       type="button"
                       className="small brainstorm-add-note"
-                      onClick={() => {
-                        void copyText(m.text).then((ok) => {
+                      onClick={(e) => {
+                        void copyText(m.text, e.currentTarget.ownerDocument).then((ok) => {
                           if (ok) {
                             setCopiedId(m.id);
                             setTimeout(() => setCopiedId((cur) => (cur === m.id ? null : cur)), 1500);
