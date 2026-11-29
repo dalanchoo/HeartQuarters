@@ -242,9 +242,6 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
           <select aria-label="Status" value={idea.status} disabled={busy} onChange={(e) => void send('/api/ideas/update', { id: idea.id, status: e.target.value })}>
             {Object.entries(STATUS_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
-          <select aria-label="Section" title="Section" value={idea.section} disabled={busy} onChange={(e) => void send('/api/ideas/update', { id: idea.id, section: e.target.value })}>
-            {Object.entries(SECTION_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
           <select aria-label="Category" value={idea.category} disabled={busy} onChange={(e) => void send('/api/ideas/update', { id: idea.id, category: e.target.value })}>
             {Object.entries(CATEGORY_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
@@ -252,6 +249,9 @@ function IdeaCard({ idea, videos, writing, busy, send, uploadAttachment, prevId,
             {Object.entries(FORMAT_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
           <span className="spacer" />
+          <select aria-label="Section" title="Section" value={idea.section} disabled={busy} onChange={(e) => void send('/api/ideas/update', { id: idea.id, section: e.target.value })}>
+            {Object.entries(SECTION_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
           <button type="button" className="small danger-outline" disabled={busy} onClick={remove}>Delete</button>
           <button type="button" className="small idea-move-btn" aria-label="Move up" title="Move up" disabled={busy || !prevId} onClick={() => void send('/api/ideas/move', { id: idea.id, step: -1, targetId: prevId })}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

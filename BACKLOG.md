@@ -22,7 +22,7 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
-- **Ideas has separate Section and Status dropdowns (2026-11-28).** Section moves an idea between Active, Backlog and Done. Status is Raw or Processed and stays the same when moving sections. Older Made and Dropped ideas appear under Done. Older Brainstorming, Researching, Packaged, Filming, Made and Dropped statuses appear as Processed.
+- **Ideas has separate Section and Status dropdowns (2026-11-28).** Section sits next to Delete and moves an idea between Active, Backlog and Done. Status is Raw or Processed and stays the same when moving sections. Older Made and Dropped ideas appear under Done. Older Brainstorming, Researching, Packaged, Filming, Made and Dropped statuses appear as Processed.
 - **Ideas uses Brainstorm in Chat (2026-11-28).** The old sidebar and its API were retired. Its saved conversation files remain in `_HeartQuarters\Brainstorms`.
 - **The Script toolbar has color swatches (2026-11-28).** The Colors button offers Text Color and Background Color for selected text, with Default Color and No Background to reset them independently. Both colors save in the script's Word document. Save is the leftmost toolbar control.
 - **Chat uses Enter to send and Shift+Enter for a new line (2026-11-28).** The most recent AI in the conversation is the default send button. Sending with a different button switches the default. The outline marks the default in that AI's own color.
