@@ -5,13 +5,14 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { getJson, postJson } from './api';
 import type { AiId } from '../../server/ai';
-import type { ResearchReport, ResearchTopic, TopicCount, TopicEvidence, TopicResearch } from '../../server/channel-research';
+import type { ResearchReport, ResearchReportSummary, ResearchTopic, TopicCount, TopicEvidence } from '../../server/channel-research';
 import { OutsideDemand } from './OutsideDemand';
 import { TOPIC_LABELS } from './videoProfile';
 
 const AIS: { id: AiId; name: string }[] = [{ id: 'claude', name: 'Claude' }, { id: 'codex', name: 'ChatGPT' }, { id: 'gemini', name: 'Gemini' }];
 const aiName = (id: AiId) => AIS.find((a) => a.id === id)?.name ?? id;
 const researchHash = (topic: string) => `#Channel/Research/${encodeURIComponent(topic)}`;
+const reportUrl = (topic: ResearchTopic, reportId: string) => `/api/channel/research/report?${new URLSearchParams({ topic, reportId })}`;
 
 function formatWhen(iso: string): string {
   const d = new Date(iso);
@@ -20,44 +21,12 @@ function formatWhen(iso: string): string {
 
 export function ChannelResearch({ topic: rawTopic }: { topic?: string }) {
   const [counts, setCounts] = useState<TopicCount[] | null>(null);
-  const [evidence, setEvidence] = useState<TopicEvidence | null>(null);
-  const [research, setResearch] = useState<TopicResearch | null>(null);
-  const [focus, setFocus] = useState('');
-  const [asking, setAsking] = useState<AiId | null>(null);
-  const [chatting, setChatting] = useState(false);
-  const busy = !!asking || chatting;
   const [error, setError] = useState('');
   const topic = counts?.some((c) => c.topic === rawTopic) ? rawTopic as ResearchTopic : undefined;
 
   useEffect(() => {
     getJson<TopicCount[]>('/api/channel/research/topics').then(setCounts, (e: Error) => setError(e.message));
   }, []);
-
-  useEffect(() => {
-    if (!topic) return;
-    let active = true;
-    setEvidence(null);
-    setResearch(null);
-    setError('');
-    getJson<{ evidence: TopicEvidence; research: TopicResearch }>(`/api/channel/research?topic=${encodeURIComponent(topic)}`).then(
-      (data) => { if (active) { setEvidence(data.evidence); setResearch(data.research); } },
-      (e: Error) => { if (active) setError(e.message); },
-    );
-    return () => { active = false; };
-  }, [topic]);
-
-  const run = async (ai: AiId) => {
-    if (!topic || busy) return;
-    setAsking(ai);
-    setError('');
-    try {
-      setResearch(await postJson<TopicResearch>('/api/channel/research/run', { topic, ai, focus }));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setAsking(null);
-    }
-  };
 
   return (
     <section className="channel-research card">
@@ -82,59 +51,7 @@ export function ChannelResearch({ topic: rawTopic }: { topic?: string }) {
 
       {topic && (
         <>
-          <details className="yt-section" open>
-            <summary>Your Channel Evidence</summary>
-            <p className="muted small-text">
-              What Heart Mind Fusion's own viewers said (downloaded comments) and what you said (transcripts), across every video tagged {TOPIC_LABELS[topic]}.
-              Sync comments in Channel → Comments first for the freshest evidence.
-            </p>
-            {evidence === null && !error && <p className="muted small-text">Gathering Evidence…</p>}
-            {evidence && (
-              <>
-                <details className="yt-section research-sub">
-                  <summary>
-                    Videos Used <span className="muted">{evidence.videos.length} videos · {evidence.commentCount} viewer comments · {evidence.transcriptCount} transcripts</span>
-                  </summary>
-                  <ul className="research-videos">
-                    {evidence.videos.map((v) => (
-                      <li key={v.id}>
-                        {v.title} <span className="muted">({v.kind === 'short' ? 'Short' : 'Longform'}, {v.comments} comments{v.transcript ? '' : ', no transcript'})</span>{' '}
-                        <a href={`#Channel/Comments/${encodeURIComponent(v.id)}`}>Comments</a>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-                <textarea
-                  rows={2}
-                  className="research-focus"
-                  placeholder="Optional question for this run, for example: What do viewers ask about dreams?"
-                  value={focus}
-                  maxLength={2000}
-                  onChange={(e) => setFocus(e.target.value)}
-                />
-                <div className="research-actions">
-                  {AIS.map((ai) => (
-                    <button key={ai.id} type="button" className="small" disabled={busy || !evidence.videos.length} onClick={() => void run(ai.id)}>
-                      {asking === ai.id ? `${ai.name} Is Researching…` : `Research With ${ai.name}`}
-                    </button>
-                  ))}
-                </div>
-                {asking && <p className="muted small-text" role="status">This reads every comment and transcript and can take several minutes.</p>}
-              </>
-            )}
-            {research?.reports.map((r, i) => (
-              <details className="yt-section" key={r.id} open={i === 0}>
-                <summary>
-                  {aiName(r.ai)} Report, {formatWhen(r.at)}{' '}
-                  <span className="muted small-text">({r.videos.length} Videos, {r.commentCount} Comments)</span>
-                </summary>
-                {r.focus && <p className="muted small-text">Question: {r.focus}</p>}
-                <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{r.text}</ReactMarkdown></div>
-                <ReportConversation topic={topic} report={r} busy={busy} setBusy={setChatting} onSaved={setResearch} />
-              </details>
-            ))}
-          </details>
-
+          <ChannelEvidence key={topic} topic={topic} />
           <details className="yt-section">
             <summary>Outside Demand</summary>
             <OutsideDemand key={topic} topic={topic} />
@@ -145,11 +62,136 @@ export function ChannelResearch({ topic: rawTopic }: { topic?: string }) {
   );
 }
 
+function ChannelEvidence({ topic }: { topic: ResearchTopic }) {
+  const [evidence, setEvidence] = useState<TopicEvidence | null>(null);
+  const [reports, setReports] = useState<ResearchReportSummary[] | null>(null);
+  const [selected, setSelected] = useState('');
+  const [saved, setSaved] = useState<ResearchReport | null>(null);
+  const [focus, setFocus] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [asking, setAsking] = useState<AiId | null>(null);
+  const [chatting, setChatting] = useState(false);
+  const [error, setError] = useState('');
+  const [reportError, setReportError] = useState('');
+  const [evidenceError, setEvidenceError] = useState('');
+  const busy = !!asking || chatting;
+  const reportId = selected || reports?.[0]?.id;
+  const report = saved?.id === reportId ? saved : null;
+
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({ topic });
+    getJson<ResearchReportSummary[]>(`/api/channel/research/reports?${params}`).then(
+      (items) => { if (active) setReports(items); },
+      (e: Error) => { if (active) setError(e.message); },
+    );
+    getJson<TopicEvidence>(`/api/channel/research?${params}`).then(
+      (data) => { if (active) setEvidence(data); },
+      (e: Error) => { if (active) setEvidenceError(e.message); },
+    );
+    return () => { active = false; };
+  }, [topic]);
+
+  useEffect(() => {
+    if (!reportId) return;
+    let active = true;
+    getJson<ResearchReport>(reportUrl(topic, reportId)).then(
+      (item) => { if (active) setSaved(item); },
+      (e: Error) => { if (active) setReportError(e.message); },
+    );
+    return () => { active = false; };
+  }, [topic, reportId]);
+
+  const run = async (ai: AiId) => {
+    if (!reports || busy) return;
+    setAsking(ai);
+    setError('');
+    try {
+      const result = await postJson<ResearchReport>('/api/channel/research/run', { topic, ai, focus });
+      const { id, ai: reviewer, at } = result;
+      setReports(items => [{ id, ai: reviewer, at }, ...(items ?? [])]);
+      setReportError('');
+      setSelected(id);
+      setSaved(result);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setAsking(null);
+    }
+  };
+
+  return (
+    <details className="yt-section" open>
+      <summary>Your Channel Evidence</summary>
+      {reports?.length ? <div className="research-actions">
+        <label>Saved Report <select value={reportId} disabled={busy} onChange={(e) => { setReportError(''); setSaved(null); setSelected(e.target.value); }}>
+          {reports.map(item => <option key={item.id} value={item.id}>{aiName(item.ai)} · {formatWhen(item.at)}</option>)}
+        </select></label>
+      </div> : reports && <p className="muted small-text">No saved reports for this topic yet.</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      <details className="yt-section research-sub" open={reports?.length === 0 || asking ? true : undefined}>
+        <summary>New Research Report</summary>
+        <p className="muted small-text">
+          What Heart Mind Fusion's own viewers said (downloaded comments) and what you said (transcripts), across every video tagged {TOPIC_LABELS[topic]}.
+          Sync comments in Channel → Comments first for the freshest evidence.
+        </p>
+        {evidenceError && <p className="error" role="alert">{evidenceError}</p>}
+        {evidence === null && !evidenceError && <p className="muted small-text">Gathering Evidence…</p>}
+        {evidence && (
+          <>
+            <details className="yt-section research-sub">
+              <summary>
+                Videos Used <span className="muted">{evidence.videos.length} videos · {evidence.commentCount} viewer comments · {evidence.transcriptCount} transcripts</span>
+              </summary>
+              <ul className="research-videos">
+                {evidence.videos.map((v) => (
+                  <li key={v.id}>
+                    {v.title} <span className="muted">({v.kind === 'short' ? 'Short' : 'Longform'}, {v.comments} comments{v.transcript ? '' : ', no transcript'})</span>{' '}
+                    <a href={`#Channel/Comments/${encodeURIComponent(v.id)}`}>Comments</a>
+                  </li>
+                ))}
+              </ul>
+            </details>
+            <textarea
+              rows={2}
+              className="research-focus"
+              placeholder="Optional question for this run, for example: What do viewers ask about dreams?"
+              value={focus}
+              maxLength={2000}
+              onChange={(e) => setFocus(e.target.value)}
+            />
+            <div className="research-actions">
+              {AIS.map((ai) => (
+                <button key={ai.id} type="button" className="small" disabled={!reports || busy || !evidence.videos.length} onClick={() => void run(ai.id)}>
+                  {asking === ai.id ? `${ai.name} Is Researching…` : `Research With ${ai.name}`}
+                </button>
+              ))}
+            </div>
+            {asking && <p className="muted small-text" role="status">This reads every comment and transcript and can take several minutes.</p>}
+          </>
+        )}
+      </details>
+      {reportError && <p className="error" role="alert">{reportError}</p>}
+      {reportId && !report && !reportError && <p className="muted small-text" role="status">Loading Report…</p>}
+      {report && <details className="yt-section" key={report.id} open>
+        <summary>
+          {aiName(report.ai)} Report, {formatWhen(report.at)}{' '}
+          <span className="muted small-text">({report.videos.length} Videos, {report.commentCount} Comments)</span>
+        </summary>
+        {report.focus && <p className="muted small-text">Question: {report.focus}</p>}
+        <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{report.text}</ReactMarkdown></div>
+        <ReportConversation topic={topic} report={report} busy={busy} setBusy={setChatting} onSaved={setSaved}
+          draft={drafts[report.id] ?? ''} setDraft={(value) => setDrafts(items => ({ ...items, [report.id]: value }))} />
+      </details>}
+    </details>
+  );
+}
+
 /** The follow-up conversation under a report: John writes, then picks which AI answers this turn. */
-function ReportConversation({ topic, report, busy, setBusy, onSaved }: {
-  topic: ResearchTopic; report: ResearchReport; busy: boolean; setBusy: (busy: boolean) => void; onSaved: (research: TopicResearch) => void;
+function ReportConversation({ topic, report, busy, setBusy, onSaved, draft, setDraft }: {
+  topic: ResearchTopic; report: ResearchReport; busy: boolean; setBusy: (busy: boolean) => void; onSaved: (report: ResearchReport) => void;
+  draft: string; setDraft: (draft: string) => void;
 }) {
-  const [draft, setDraft] = useState('');
   const [asking, setAsking] = useState<AiId | null>(null);
   const [error, setError] = useState('');
 
@@ -160,12 +202,12 @@ function ReportConversation({ topic, report, busy, setBusy, onSaved }: {
     setBusy(true);
     setError('');
     try {
-      onSaved(await postJson<TopicResearch>('/api/channel/research/message', { topic, reportId: report.id, ai, message }));
+      onSaved(await postJson<ResearchReport>('/api/channel/research/message', { topic, reportId: report.id, ai, message }));
       setDraft('');
     } catch (e) {
       setError((e as Error).message);
       // John's message may have been saved before the AI failed, so show what Drive has now.
-      void getJson<{ research: TopicResearch }>(`/api/channel/research?topic=${encodeURIComponent(topic)}`).then((data) => onSaved(data.research), () => {});
+      await getJson<ResearchReport>(reportUrl(topic, report.id)).then(onSaved, () => {});
     } finally {
       setAsking(null);
       setBusy(false);

@@ -1,4 +1,4 @@
-// Topic research (Channel → Research), saved in Drive under Video Projects\_HeartQuarters\Research\<topic>.json.
+// Topic research (Channel → Research), saved in Drive under Video Projects\_HeartQuarters\Research\<topic>\Reports.
 // "Your Channel Evidence" gathers the downloaded comments and transcripts of every video John tagged with a topic,
 // so an AI can point out unanswered questions, themes that resonate and gaps. Outside demand (Reddit, news, vidIQ)
 // is kept separate and is not part of this evidence.
@@ -22,7 +22,8 @@ export const RESEARCH_TOPICS = TOPICS.filter((t): t is ResearchTopic => t !== 'u
 
 const FOCUS_MAX = 2_000;
 const MESSAGE_MAX = 20_000;
-const REPORTS_KEPT = 20;
+const REPORT_ID = /^[a-z\d_-]{1,100}$/i;
+const REPORT_FILE = /^(\d{1,13})-(claude|codex|gemini)-([a-z\d_-]{1,100})\.json$/i;
 const COMMENT_TEXT_MAX = 2_000;
 const THREADS_PER_VIDEO_MAX = 300;
 const TRANSCRIPT_MAX = 40_000;
@@ -72,11 +73,7 @@ export interface ResearchReport {
   messages: ResearchMessage[];
 }
 
-export interface TopicResearch {
-  version: 1;
-  topic: ResearchTopic;
-  reports: ResearchReport[];
-}
+export type ResearchReportSummary = Pick<ResearchReport, 'id' | 'ai' | 'at'>;
 
 const activeResearch = new Set<string>();
 
@@ -188,16 +185,6 @@ export async function gatherTopicEvidence(
   };
 }
 
-function researchFile(topic: ResearchTopic, forWrite: boolean): string {
-  const dir = safeResolve('projects', RESEARCH_DIR);
-  if (forWrite) {
-    makeFolder(dir);
-    writable(dir);
-    return writable(path.join(dir, `${topic}.json`));
-  }
-  return path.join(dir, `${topic}.json`);
-}
-
 function validReport(r: unknown): r is ResearchReport {
   const item = r as ResearchReport;
   return !!item && typeof item.id === 'string' && isAiId(item.ai) && typeof item.at === 'string'
@@ -210,15 +197,18 @@ function validMessage(m: unknown): m is ResearchMessage {
     && typeof item.text === 'string' && typeof item.at === 'string';
 }
 
-function saveTopicResearch(data: TopicResearch) {
-  writeFile(researchFile(data.topic, true), JSON.stringify(data, null, 2) + '\n');
+function normalizeReport(report: ResearchReport): ResearchReport {
+  return {
+    ...report,
+    focus: typeof report.focus === 'string' ? report.focus : '',
+    messages: Array.isArray(report.messages) ? report.messages.filter(validMessage) : [],
+  };
 }
 
-/** Reads the saved reports for a topic, newest first; empty when none were made yet. */
-export function readTopicResearch(rawTopic: unknown): TopicResearch {
-  const topic = checkTopic(rawTopic);
-  const file = researchFile(topic, false);
-  if (!fs.existsSync(file)) return { version: 1, topic, reports: [] };
+/** The old per-topic file is kept as-is. A newer standalone copy takes precedence. */
+function legacyReports(topic: ResearchTopic): ResearchReport[] {
+  const file = safeResolve('projects', `${RESEARCH_DIR}/${topic}.json`);
+  if (!fs.existsSync(file)) return [];
   let parsed: { version?: unknown; reports?: unknown };
   try {
     parsed = JSON.parse(readText(readable(file)).replace(/^﻿/, ''));
@@ -228,15 +218,52 @@ export function readTopicResearch(rawTopic: unknown): TopicResearch {
   if (parsed?.version !== 1 || !Array.isArray(parsed.reports) || !parsed.reports.every(validReport)) {
     throw new Error('The research file has an unexpected format. Nothing was changed.');
   }
-  return {
-    version: 1,
-    topic,
-    reports: parsed.reports.map((r) => ({
-      ...r,
-      focus: typeof r.focus === 'string' ? r.focus : '',
-      messages: Array.isArray(r.messages) ? r.messages.filter(validMessage) : [],
-    })),
-  };
+  return parsed.reports;
+}
+
+function reportsDir(topic: ResearchTopic) {
+  return safeResolve('projects', `${RESEARCH_DIR}/${topic}/Reports`);
+}
+
+function reportFiles(topic: ResearchTopic) {
+  const dir = reportsDir(topic);
+  if (!fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return [];
+  return fs.readdirSync(readable(dir), { withFileTypes: true }).flatMap(entry => {
+    const match = entry.isFile() ? REPORT_FILE.exec(entry.name) : null;
+    if (!match || !isAiId(match[2])) return [];
+    return [{ file: path.join(dir, entry.name), summary: { id: match[3], ai: match[2], at: new Date(Number(match[1])).toISOString() } }];
+  });
+}
+
+export function listTopicReports(rawTopic: unknown): ResearchReportSummary[] {
+  const topic = checkTopic(rawTopic);
+  const reports = new Map(legacyReports(topic).map(({ id, ai, at }) => [id, { id, ai, at }]));
+  for (const { summary } of reportFiles(topic)) reports.set(summary.id, summary);
+  return [...reports.values()].sort((a, b) => b.at.localeCompare(a.at));
+}
+
+export function readTopicReport(rawTopic: unknown, id: unknown): ResearchReport {
+  const topic = checkTopic(rawTopic);
+  if (typeof id !== 'string' || !REPORT_ID.test(id)) throw new Error('Choose a valid research report.');
+  const stored = reportFiles(topic).find(({ summary }) => summary.id === id);
+  if (stored) return readReportFile(stored.file, id);
+  const legacy = legacyReports(topic).find(report => report.id === id);
+  if (!legacy) throw new Error('That report is no longer saved. Reload and try again.');
+  return normalizeReport(legacy);
+}
+
+function readReportFile(file: string, id: string): ResearchReport {
+  const parsed: unknown = JSON.parse(readText(file));
+  if (!validReport(parsed) || parsed.id !== id) throw new Error('The saved report has an unexpected format.');
+  return normalizeReport(parsed);
+}
+
+function saveReport(topic: ResearchTopic, report: ResearchReport) {
+  const dir = makeFolder(reportsDir(topic));
+  const time = Math.max(0, Date.parse(report.at) || 0);
+  const file = path.join(dir, `${time}-${report.ai}-${report.id}.json`);
+  writeFile(file, JSON.stringify(report, null, 2) + '\n');
+  return file;
 }
 
 export function buildResearchPrompt(label: string, evidence: TopicEvidence, focus: string, ai: AiId): string {
@@ -266,7 +293,7 @@ export async function runTopicResearch(
   rawFocus: unknown,
   ask: AskAi = askReadOnlyImage,
   videos?: ChannelVideo[],
-): Promise<TopicResearch> {
+): Promise<ResearchReport> {
   const topic = checkTopic(rawTopic);
   const label = topicLabel(topic);
   if (!isAiId(rawAi)) throw new Error('Choose Claude, ChatGPT, or Gemini.');
@@ -274,21 +301,20 @@ export async function runTopicResearch(
   const focus = (rawFocus ?? '').trim();
   if (focus.length > FOCUS_MAX) throw new Error('That question is too long.');
   if (activeResearch.has(topic)) throw new Error('Research on this topic is already running. Wait for it to finish.');
-  activeResearch.add(topic);
+  legacyReports(topic);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'hq-research-'));
+  activeResearch.add(topic);
   try {
     const evidence = await gatherTopicEvidence(topic, work, videos);
     if (!evidence.videos.length) throw new Error(`No videos are tagged ${label} yet. Set the Topic in About This Video first.`);
     const answer = (await ask(rawAi, buildResearchPrompt(label, evidence, focus, rawAi), work)).trim();
     if (!answer) throw new Error(`${AI_NAMES[rawAi]} returned an empty report.`);
-    const current = readTopicResearch(topic);
     const report: ResearchReport = {
       id: randomUUID(), ai: rawAi, at: new Date().toISOString(), focus,
       videos: evidence.videos, commentCount: evidence.commentCount, transcriptCount: evidence.transcriptCount, text: answer, messages: [],
     };
-    const saved: TopicResearch = { version: 1, topic, reports: [report, ...current.reports].slice(0, REPORTS_KEPT) };
-    saveTopicResearch(saved);
-    return saved;
+    saveReport(topic, report);
+    return report;
   } finally {
     activeResearch.delete(topic);
     fs.rmSync(work, { recursive: true, force: true });
@@ -320,34 +346,28 @@ export async function sendResearchMessage(
   rawMessage: unknown,
   ask: AskAi = askReadOnlyImage,
   videos?: ChannelVideo[],
-): Promise<TopicResearch> {
+): Promise<ResearchReport> {
   const topic = checkTopic(rawTopic);
   if (!isAiId(rawAi)) throw new Error('Choose Claude, ChatGPT, or Gemini.');
   if (typeof rawMessage !== 'string' || !rawMessage.trim()) throw new Error('Type a message first.');
   const message = rawMessage.trim();
   if (message.length > MESSAGE_MAX) throw new Error('That message is too long.');
-  const find = (data: TopicResearch) => data.reports.find((r) => r.id === rawReportId);
-  if (!find(readTopicResearch(topic))) throw new Error('That report is no longer saved. Reload and try again.');
   if (activeResearch.has(topic)) throw new Error('An AI is already working on this topic. Wait for it to finish.');
-  activeResearch.add(topic);
+  const report = readTopicReport(topic, rawReportId);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'hq-research-'));
+  activeResearch.add(topic);
   try {
     // John's message is saved first, so it is kept even if the AI call fails.
-    const before = readTopicResearch(topic);
-    const report = find(before)!;
     const history = [...report.messages];
     report.messages.push({ id: randomUUID(), from: 'john', text: message, at: new Date().toISOString() });
-    saveTopicResearch(before);
-
+    const file = saveReport(topic, report);
     await gatherTopicEvidence(topic, work, videos);
     const answer = (await ask(rawAi, buildFollowUpPrompt(topicLabel(topic), report, history, message, rawAi), work)).trim();
     if (!answer) throw new Error(`${AI_NAMES[rawAi]} returned an empty reply.`);
 
-    const latest = readTopicResearch(topic);
-    const target = find(latest);
-    if (!target) throw new Error('That report was removed while the AI was replying.');
-    target.messages.push({ id: randomUUID(), from: rawAi, text: answer, at: new Date().toISOString() });
-    saveTopicResearch(latest);
+    const latest = readReportFile(file, report.id);
+    latest.messages.push({ id: randomUUID(), from: rawAi, text: answer, at: new Date().toISOString() });
+    saveReport(topic, latest);
     return latest;
   } finally {
     activeResearch.delete(topic);

@@ -52,9 +52,10 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   Topic values). **Your Channel Evidence** is built: it gathers downloaded
   viewer comments and transcripts for every video tagged with the topic, and
   Claude, ChatGPT or Gemini writes a report (Unanswered Questions, What
-  Resonates, Gaps, Video Ideas, Evidence Limits), saved in
-  `_HeartQuarters\Research\<topic>.json`. Each report has a follow-up conversation
-  with any AI. **Outside Demand** stays a separate section: keep outside
+  Resonates, Gaps, Video Ideas, Evidence Limits). New reports and follow-up updates
+  are saved individually in `_HeartQuarters\Research\<topic>\Reports`, with no count limit.
+  The Saved Report picker opens one report and its conversation at a time. Older
+  reports remain readable from the original `<topic>.json`. **Outside Demand** stays a separate section: keep outside
   demand distinct from what Heart Mind Fusion's own viewers watch. Reddit was
   dropped (API needs approval; public feeds refuse automated requests).
   Outside Demand is YouTube + vidIQ, built in steps: (1) done: search words,

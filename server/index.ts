@@ -102,7 +102,7 @@ import { draftCommentReply } from './comment-reply-ai.js';
 import { ensureExportsFolder } from './exports-folder.js';
 import { checkOwnComments } from './youtube-comment.js';
 import { listStoredComments, moderateComment, replyToComment, syncAllChannelComments, syncVideoComments } from './channel-comments.js';
-import { gatherTopicEvidence, readTopicResearch, runTopicResearch, sendResearchMessage, topicCounts } from './channel-research.js';
+import { gatherTopicEvidence, listTopicReports, readTopicReport, runTopicResearch, sendResearchMessage, topicCounts } from './channel-research.js';
 import { outsideOverview, runYoutubeScan, saveScanSettings } from './outside-youtube.js';
 
 export const app = express();
@@ -157,10 +157,9 @@ app.post('/api/channel/comments/moderate', (req, res) => {
     .then((file) => res.json({ file, stored: listStoredComments() }), (error: unknown) => res.status(400).json({ error: error instanceof Error ? error.message : String(error) }));
 });
 app.get('/api/channel/research/topics', handle((_req, res) => { res.json(topicCounts()); }));
-app.get('/api/channel/research', (req, res) => {
-  gatherTopicEvidence(req.query.topic)
-    .then((evidence) => res.json({ evidence, research: readTopicResearch(evidence.topic) }), (error: unknown) => res.status(400).json({ error: error instanceof Error ? error.message : String(error) }));
-});
+app.get('/api/channel/research', handle(async (req, res) => { res.json(await gatherTopicEvidence(req.query.topic)); }));
+app.get('/api/channel/research/reports', handle((req, res) => { res.json(listTopicReports(req.query.topic)); }));
+app.get('/api/channel/research/report', handle((req, res) => { res.json(readTopicReport(req.query.topic, req.query.reportId)); }));
 app.get('/api/channel/research/outside', handle((req, res) => { res.json(outsideOverview(req.query.topic)); }));
 app.post('/api/channel/research/outside/settings', handle((req, res) => { saveScanSettings(req.body?.topic, req.body?.settings); res.json(outsideOverview(req.body?.topic)); }));
 app.post('/api/channel/research/outside/scan', (req, res) => {

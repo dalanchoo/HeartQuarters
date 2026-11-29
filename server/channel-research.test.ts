@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COMMENTS_DIR, type StoredCommentThread, type VideoCommentsFile } from './channel-comments';
-import { RESEARCH_DIR, gatherTopicEvidence, readTopicResearch, runTopicResearch, sendResearchMessage, topicCounts, topicLabel, topicVideos } from './channel-research';
+import { RESEARCH_DIR, gatherTopicEvidence, listTopicReports, readTopicReport, runTopicResearch, sendResearchMessage, topicCounts, topicLabel, topicVideos } from './channel-research';
 import type { ChannelVideo } from './channel-videos';
 import { config } from './config';
 import { makeTree, removeTree } from './testing';
@@ -70,7 +70,7 @@ describe('channel research', () => {
   it('rejects unknown topics', async () => {
     await expect(gatherTopicEvidence('unassigned', undefined, videos())).rejects.toThrow('Choose a topic');
     await expect(gatherTopicEvidence('../etc', undefined, videos())).rejects.toThrow('Choose a topic');
-    expect(() => readTopicResearch('nope')).toThrow('Choose a topic');
+    expect(() => listTopicReports('nope')).toThrow('Choose a topic');
   });
 
   it('gives the AI one file per video with comments and transcript, and saves the report to Drive', async () => {
@@ -95,16 +95,16 @@ describe('channel research', () => {
     expect(longform).toContain('I cannot relive my memories.');
     expect(seenFiles['01 - Video bbbbbbbbbbb.md']).toContain('Not linked to a project');
 
-    expect(result.reports).toHaveLength(1);
-    expect(result.reports[0]).toMatchObject({ ai: 'claude', focus: 'What about dreams?', commentCount: 1, transcriptCount: 1, text: '## Unanswered Questions\nNone yet.' });
-    expect(fs.existsSync(path.join(config.videoProjectsDir, RESEARCH_DIR, 'sdam.json'))).toBe(true);
-    expect(readTopicResearch('sdam').reports[0].id).toBe(result.reports[0].id);
+    expect(result).toMatchObject({ ai: 'claude', focus: 'What about dreams?', commentCount: 1, transcriptCount: 1, text: '## Unanswered Questions\nNone yet.' });
+    expect(fs.readdirSync(path.join(config.videoProjectsDir, RESEARCH_DIR, 'sdam', 'Reports'))).toHaveLength(1);
+    expect(listTopicReports('sdam')).toEqual([{ id: result.id, ai: result.ai, at: result.at }]);
+    expect(readTopicReport('sdam', result.id)).toEqual(result);
   });
 
   it('continues the conversation about a report with any AI, saving each turn', async () => {
     const first = await runTopicResearch('sdam', 'claude', '', async () => 'Report by Claude', videos());
-    const reportId = first.reports[0].id;
-    expect(first.reports[0].messages).toEqual([]);
+    const reportId = first.id;
+    expect(first.messages).toEqual([]);
 
     const prompts: { ai: string; prompt: string; files: string[] }[] = [];
     const fakeAsk = async (ai: 'claude' | 'codex' | 'gemini', prompt: string, cwd: string) => {
@@ -114,22 +114,65 @@ describe('channel research', () => {
     await sendResearchMessage('sdam', reportId, 'gemini', 'Which idea first?', fakeAsk, videos());
     const after = await sendResearchMessage('sdam', reportId, 'codex', 'And a title?', fakeAsk, videos());
 
-    expect(after.reports[0].messages.map((m) => [m.from, m.text])).toEqual([
+    expect(after.messages.map((m) => [m.from, m.text])).toEqual([
       ['john', 'Which idea first?'], ['gemini', 'Reply from gemini'], ['john', 'And a title?'], ['codex', 'Reply from codex'],
     ]);
     expect(prompts[1].prompt).toContain('Report by Claude');
     expect(prompts[1].prompt).toContain('[Gemini]\nReply from gemini');
     expect(prompts[1].prompt).toContain("--- JOHN'S NEW MESSAGE ---\nAnd a title?");
     expect(prompts[1].files).toHaveLength(2);
-    expect(readTopicResearch('sdam').reports[0].messages).toHaveLength(4);
+    expect(readTopicReport('sdam', reportId).messages).toHaveLength(4);
   });
 
   it('keeps John\'s follow-up when the AI fails, and rejects unknown reports', async () => {
     const first = await runTopicResearch('sdam', 'claude', '', async () => 'Report', videos());
-    await expect(sendResearchMessage('sdam', first.reports[0].id, 'claude', 'Hello?', async () => { throw new Error('AI down'); }, videos())).rejects.toThrow('AI down');
-    expect(readTopicResearch('sdam').reports[0].messages.map((m) => m.from)).toEqual(['john']);
+    await expect(sendResearchMessage('sdam', first.id, 'claude', 'Hello?', async () => { throw new Error('AI down'); }, videos())).rejects.toThrow('AI down');
+    expect(readTopicReport('sdam', first.id).messages.map((m) => m.from)).toEqual(['john']);
     await expect(sendResearchMessage('sdam', 'missing', 'claude', 'Hi', async () => 'x', videos())).rejects.toThrow('no longer saved');
-    await expect(sendResearchMessage('sdam', first.reports[0].id, 'claude', '   ', async () => 'x', videos())).rejects.toThrow('Type a message');
+    await expect(sendResearchMessage('sdam', first.id, 'claude', '   ', async () => 'x', videos())).rejects.toThrow('Type a message');
+  });
+
+  it('keeps more than 20 reports and continues a legacy conversation without changing the original file', async () => {
+    const dir = path.join(config.videoProjectsDir, RESEARCH_DIR);
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'sdam.json');
+    const at = '2025-01-01T00:00:00.000Z';
+    const reports = Array.from({ length: 20 }, (_, i) => ({
+      id: `old-${i}`, at, ai: 'claude', text: `Old report ${i}`, videos: [],
+      messages: [{ id: 'reply', at, from: 'codex', text: 'Legacy reply' }],
+    }));
+    const original = JSON.stringify({ version: 1, topic: 'sdam', reports });
+    fs.writeFileSync(file, original);
+    const fresh = await runTopicResearch('sdam', 'gemini', '', async () => 'New report', videos());
+    expect(listTopicReports('sdam')).toHaveLength(21);
+    expect(listTopicReports('sdam')[0].id).toBe(fresh.id);
+    expect(readTopicReport('sdam', 'old-19').text).toBe('Old report 19');
+    const updated = await sendResearchMessage('sdam', 'old-19', 'gemini', 'Continue', async () => 'New reply', videos());
+    expect(updated.messages.map(message => message.text)).toEqual(['Legacy reply', 'Continue', 'New reply']);
+    expect(readTopicReport('sdam', 'old-19')).toEqual(updated);
+    expect(listTopicReports('sdam')).toHaveLength(21);
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+  });
+
+  it('lists standalone reports from filenames and only reads the selected body', async () => {
+    const good = await runTopicResearch('sdam', 'claude', '', async () => 'Good report', videos());
+    const dir = path.join(config.videoProjectsDir, RESEARCH_DIR, 'sdam', 'Reports');
+    fs.writeFileSync(path.join(dir, '1764592800000-codex-broken.json'), '{ broken');
+    expect(listTopicReports('sdam').map(item => item.id)).toContain('broken');
+    expect(readTopicReport('sdam', good.id).text).toBe('Good report');
+    expect(() => readTopicReport('sdam', '../outside')).toThrow('Choose a valid research report');
+    expect(() => readTopicReport('aphantasia', good.id)).toThrow('no longer saved');
+  });
+
+  it('refuses to read or save reports through a junction outside Video Projects', async () => {
+    const dir = path.join(config.videoProjectsDir, RESEARCH_DIR, 'sdam');
+    fs.mkdirSync(dir, { recursive: true });
+    const outside = path.join(root, 'Elsewhere');
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, path.join(dir, 'Reports'), 'junction');
+    expect(() => listTopicReports('sdam')).toThrow('outside the allowed folder');
+    await expect(runTopicResearch('sdam', 'claude', '', async () => 'Report', videos())).rejects.toThrow('outside the allowed folder');
+    expect(fs.readdirSync(outside)).toEqual([]);
   });
 
   it('refuses to run for a topic with no videos and writes nothing', async () => {
