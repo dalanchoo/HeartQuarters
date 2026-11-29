@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SidebarResizer } from './SidebarResizer';
 import { DocumentEditor } from './DocumentEditor';
+import { RelatedProjects } from './RelatedProjects';
 import {
   fileUrl,
   formatSize,
@@ -259,6 +260,8 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
           {linkError && <p className="error small-text" style={{ margin: '0.3rem 0 0' }}>{linkError}</p>}
           {linkSaved && <p className="muted small-text" style={{ margin: '0.3rem 0 0' }}>Saved to Substack Link.txt.</p>}
         </div>
+
+        {!piece.id.includes('/@') && <RelatedProjects key={piece.id} from="writing" id={piece.id} />}
 
         {/* Top: the Substack preview on the left; videos and photos beside it. */}
         <div className="piece-body" style={{ marginTop: 0 }}>

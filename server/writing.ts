@@ -145,10 +145,10 @@ export function createWriting(section: unknown, rawTitle: unknown, eventDate: un
   return describe(section, name, ['Drafts/Draft.docx']);
 }
 
-function writingFolderDir(id: string): { section: string; folder: string; dir: string } {
+export function writingFolderDir(id: string): { section: string; folder: string; dir: string } {
   const [section, ...rest] = id.split('/');
   const folder = rest.join('/');
-  if (!SECTIONS.includes(section) || !folder || folder.includes('/') || folder.includes('\\') || folder === '.' || folder === '..') {
+  if (!SECTIONS.includes(section) || !folder || folder.includes('/') || folder.includes('\\') || folder === '.' || folder === '..' || folder.startsWith(STAGING_PREFIX)) {
     throw new Error('Not a writing folder.');
   }
   const dir = safeResolve('writing', id);

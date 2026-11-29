@@ -385,6 +385,11 @@ pre.raw { white-space: pre-wrap; background: var(--bg); padding: 0.5rem 0.6rem; 
 .yt-section > summary::before, .drafts > summary::before { margin-right: 0; }
 .yt-section > summary::before, .compare-field > summary::before { content: '▸'; display: inline-block; color: var(--muted); }
 .yt-section[open] > summary::before, .compare-field[open] > summary::before { transform: rotate(90deg); }
+.related-projects .section-detail { font-weight: 400; }
+.related-projects form { margin-top: 0.45rem; }
+.related-projects select { min-width: 0; max-width: min(100%, 34rem); }
+.related-project-list { list-style: none; padding: 0; margin: 0.45rem 0 0; font-size: 0.9rem; }
+.related-project-list li { display: flex; align-items: baseline; gap: 0.45rem; margin-bottom: 0.25rem; overflow-wrap: anywhere; }
 .yt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; margin-top: 0.5rem; }
 .yt-grid > * { min-width: 0; }
 .yt-grid .yt-full { grid-column: 1 / -1; }

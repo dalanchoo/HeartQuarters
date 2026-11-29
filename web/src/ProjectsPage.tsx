@@ -16,6 +16,7 @@ import {
 import { ManageButtons } from './ManageFolder';
 import { CleanUp } from './CleanUp';
 import { AboutVideoSection } from './AboutVideoSection';
+import { RelatedProjects } from './RelatedProjects';
 import { ScriptSection } from './ScriptSection';
 import { ShortsPlanCard } from './ShortsPlan';
 import { VideoSteps } from './VideoSteps';
@@ -479,6 +480,7 @@ function ProjectView({
         </div>
       </div>
       {kindLabel && <p className="muted">{kindLabel}</p>}
+      {project.kind !== 'group' && <RelatedProjects key={project.id} from="video" id={project.id} />}
 
       {/* The longform, then the shorts that exist, then making more. */}
       {project.children.length > 0 ? (

@@ -14,6 +14,7 @@ import { savePackagingText, saveVersionNotes } from './metadata.js';
 import { copyPackagingVersion, createFirstPackagingVersion, trashPackagingVersion } from './packaging-version.js';
 import { copyVersionThumbnail, decodeThumbnail, savePackagingThumbnail } from './thumbnail-files.js';
 import { createWriting, listWriting, readWriting, readWritingDraft, saveSubstackLink, saveWritingDraft } from './writing.js';
+import { readRelatedProjects, setRelatedProject } from './related-projects.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
 import { expressionCategories, expressionIndex, inboxExpressionPhotos } from './expressions.js';
@@ -502,6 +503,15 @@ app.post('/api/expression-generation/reject', handle((req, res) => { rejectExpre
 app.post('/api/expression-generation/approve', handle((req, res) => { res.json(approveExpression(String(req.body?.id ?? ''))); }));
 
 // ---- Writing (Substack) ---------------------------------------------------
+
+app.get('/api/related-projects', handle((req, res) => {
+  res.json(readRelatedProjects(req.query.from, String(req.query.id ?? '')));
+}));
+
+app.post('/api/related-projects', handle((req, res) => {
+  setRelatedProject(req.body?.projectId, req.body?.writingId, req.body?.linked);
+  res.json({ ok: true });
+}));
 
 app.get('/api/writing', handle((_req, res) => {
   res.json(listWriting());
