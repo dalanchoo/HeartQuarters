@@ -1493,6 +1493,7 @@ button.small.chat-insert-btn { display: inline-flex; align-items: center; justif
 body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .chat-pending-files { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .chat-pending-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 0.85rem; }
+.related-links { list-style: none; padding: 0; margin: 0.45rem 0; }
 .chat-compose textarea { font: inherit; font-size: 0.9rem; padding: 0.45rem 0.55rem; border: 1px solid var(--line); border-radius: 6px; resize: vertical; min-height: 2.5rem; max-height: 60vh; }
 .chat-compose-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
 .chat-compose .chat-default-send {

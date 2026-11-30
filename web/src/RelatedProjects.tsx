@@ -68,14 +68,15 @@ export function RelatedProjects({ from, id, sectionRef, standalone }: {
           {saveError && <p className="error" role="alert">{saveError}</p>}
           {!links && !loadError && <p className="muted small-text">Loading…</p>}
           {!!links?.linked.length && (
-            <ul className="related-project-list">
+            /* Each link is a chip with an × to unlink it, like a file waiting to be sent in Chat. */
+            <ul className="chat-pending-files related-links">
               {links.linked.map((link) => (
-                <li key={link.id}>
+                <li key={link.id} className="chat-pending-chip">
                   {link.unavailable
                     ? <span className="muted">{link.label} (Missing)</span>
                     : <a href={`#${targetTab}/${encodeURIComponent(link.id)}`}>{link.label}</a>}
-                  <button type="button" className="small" disabled={busy} aria-label={`Unlink ${link.label}`} onClick={() => void change(link.id, false)}>
-                    Unlink
+                  <button type="button" className="small" disabled={busy} aria-label={`Unlink ${link.label}`} title="Unlink" onClick={() => void change(link.id, false)}>
+                    ×
                   </button>
                 </li>
               ))}
