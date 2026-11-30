@@ -22,6 +22,16 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
+- **Writings move to Packaging versions (2026-11-29, planned, not built).** Each writing gets
+  `Packaging\V01\` like a video: `Substack.md` (Title, Subtitle and other post settings), `Notes.md`, and one
+  image in `Thumbnail\Thumbnail.png` with its art in `Thumbnail\Source\`. It replaces `Substack Metadata`.
+  Keep `Drafts`; new Submissions go at the writing's top level (inside `Drafts` still works). "Writing" is the
+  word for one post folder (the code says "piece"). Steps, each its own commit: (1) let the video packaging
+  engine work on the Writing folder too, and have the Substack page read versions, preferring the newest
+  version's thumbnail; (2) show versions, fields with Copy buttons, Notes and the thumbnail on the Substack page,
+  without the YouTube-only parts; (3) New Writing creates `Packaging\V01\Substack.md`; (4) a migration script
+  that previews by default and needs `--apply` to move old `Substack Metadata` files. Writings with several
+  candidate images (Hulks, both San Pedro days, Ocean of Sadness) wait for John to choose.
 - **Related Writing lives inside Longform (2026-11-29).** Link from Longform's Related Writing or from a Substack piece's Related Videos. In Substack, expand Find a Video in HeartQuarters to search available Longforms or filter by Topic and Angle. Shorts in that project open the same list via Longform. New links are to Longforms, and any older links on projects without one can still be opened or unlinked. Links stay in `Related Writing.json` inside the video project folder. Longform, Shorts and Make Shorts use white cards. The 008 shorts-only collection stays where it is.
 - **Scripts and Substack drafts support hyperlinks (2026-11-29).** Select text or place the cursor in the editor and use Link or Ctrl+K. Web and email links save in the Word document, and the same control edits or removes an existing link.
 - **Writing tracks submissions by Word file (2026-11-29).** Put the copies sent to other outlets in the piece's Submissions folder. HeartQuarters shows each file and its status separately from the drafts. John can mark the historical submissions as Not Accepted.
