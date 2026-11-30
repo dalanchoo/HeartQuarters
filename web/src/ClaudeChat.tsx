@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { AiId, ClaudeRun } from './api';
 import { aiName } from './AiChoice';
+import { NoteComposer } from './NoteComposer';
 
 // One conversation with an AI: what's been said, what it's doing, and a box to answer in.
 // Used by "Edit with Claude", the list of shorts, and each short.
@@ -10,15 +11,18 @@ export function ClaudeChat({
   placeholder,
   onSend,
   onStop,
+  allowFiles,
 }: {
   run: ClaudeRun;
   /** The AI chosen next to the button: the next note goes to it. */
   ai: AiId;
   placeholder: string;
-  onSend: (text: string) => void;
+  /** `files`: names of pasted or dropped files, uploaded to the Chat files folder (only with `allowFiles`). */
+  onSend: (text: string, files: string[]) => void;
   onStop: () => void;
+  /** Lets John paste or drop screenshots and files into the box. */
+  allowFiles?: boolean;
 }) {
-  const [note, setNote] = useState('');
   const who = aiName(run.ai ?? 'claude');
   const switching = ai !== (run.ai ?? 'claude');
   const listRef = useRef<HTMLDivElement>(null);
@@ -47,27 +51,13 @@ export function ClaudeChat({
         </p>
       )}
       {run.status === 'failed' && run.error && <p className="error">{run.error}</p>}
-      <div className="claude-reply">
-        <textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder={busy ? `${who} is working…` : placeholder}
-          disabled={busy}
-          rows={3}
-        />
-        <div className="claude-buttons">
-          <button
-            disabled={busy || !note.trim()}
-            onClick={() => {
-              onSend(note);
-              setNote('');
-            }}
-          >
-            Send
-          </button>
-          {busy && <button onClick={onStop}>Stop</button>}
-        </div>
-      </div>
+      <NoteComposer
+        placeholder={busy ? `${who} is working…` : placeholder}
+        disabled={busy}
+        allowFiles={allowFiles}
+        onSend={onSend}
+        extraButtons={busy && <button onClick={onStop}>Stop</button>}
+      />
     </>
   );
 }

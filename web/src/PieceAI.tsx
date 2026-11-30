@@ -9,6 +9,7 @@ interface PieceState {
 }
 import { AiSelect, aiName, useAiFor } from './AiChoice';
 import { ClaudeChat } from './ClaudeChat';
+import { NoteComposer } from './NoteComposer';
 
 // The AI box at the top of every card on a video's page, the same for the longform and each short: the piece's
 // conversation, Generate / Regenerate and "Write YouTube Metadata". Changes to a piece are notes in the conversation. A standalone short has no longform, so no AI jobs yet.
@@ -34,7 +35,6 @@ export function PieceAI({
   const [state, setState] = useState<PieceState | null>(null);
   const [starting, setStarting] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   // One choice for every card's AI box: Generate, Regenerate and notes all go to it.
   const [ai, setAi] = useAiFor('piece');
@@ -133,29 +133,17 @@ export function PieceAI({
           run={run}
           ai={ai}
           placeholder="What to change, or what you changed yourself in CapCut"
-          onSend={(text) => act('/api/piece-ai/note', { text })}
+          allowFiles
+          onSend={(text, files) => act('/api/piece-ai/note', { text, files })}
           onStop={() => act('/api/piece-ai/stop')}
         />
       ) : (
-        <div className="claude-reply">
-          <textarea
-            rows={2}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder={`Ask ${name} to change something in this ${canEdit ? 'longform' : 'short'}`}
-          />
-          <div className="claude-buttons">
-            <button
-              disabled={!note.trim()}
-              onClick={() => {
-                act('/api/piece-ai/note', { text: note });
-                setNote('');
-              }}
-            >
-              Send
-            </button>
-          </div>
-        </div>
+        <NoteComposer
+          rows={2}
+          allowFiles
+          placeholder={`Ask ${name} to change something in this ${canEdit ? 'longform' : 'short'}`}
+          onSend={(text, files) => act('/api/piece-ai/note', { text, files })}
+        />
       )}
       {state && !state.canGenerate && <p className="muted small-text">{state.reason}</p>}
       {error && <p className="error">{error}</p>}

@@ -435,10 +435,12 @@ export function startShortBuild(video: string, short: ShortToBuild, ai: AiId): C
  * Sends John's note to one of the video's conversations, and the AI carries on from where it was. If he has picked the
  * other AI since, that one takes over. So does a new conversation of the same AI if the first never got started.
  */
-export function sendNote(video: string, text: string, job: ClaudeJob, ai: AiId): ClaudeRun {
+/** `said` is what the conversation shows John, when it differs from what the AI is sent (pasted files' paths). */
+export function sendNote(video: string, text: string, job: ClaudeJob, ai: AiId, said: string = text): ClaudeRun {
   const { longform } = videoPlaces(video);
   const note = text.trim();
   if (!note) throw new Error('The note is empty.');
+  const shown = said.trim() || note;
   const run = getRun(video, job);
   if (!run) throw new Error("There's no conversation to reply to yet.");
   if (running.has(keyOf(video, job))) throw new Error('The AI is still working. Wait for it to finish, or stop it.');
@@ -446,14 +448,14 @@ export function sendNote(video: string, text: string, job: ClaudeJob, ai: AiId):
   const cwd = job === 'edit' ? longform : path.dirname(longform);
   const was = run.ai ?? 'claude';
   if (ai === was && run.sessionId) {
-    run.messages.push({ from: 'john', text: note, at: new Date().toISOString() });
+    run.messages.push({ from: 'john', text: shown, at: new Date().toISOString() });
     runTurn(run, note, false, cwd);
     return run;
   }
   const message = handoverPrompt(run, note);
   const at = new Date().toISOString();
   if (ai !== was) run.messages.push({ from: 'app', text: `${AI_NAMES[ai]} takes over from ${AI_NAMES[was]} here.`, at });
-  run.messages.push({ from: 'john', text: note, at });
+  run.messages.push({ from: 'john', text: shown, at });
   run.ai = ai;
   run.sessionId = ai === 'claude' ? randomUUID() : '';
   runTurn(run, message, true, cwd);
@@ -478,7 +480,7 @@ export function pieceNotePrompt(videoDir: string, job: ClaudeJob, draft: string,
  * short John made by hand has no conversation yet. `said` is what the page shows for John's side.
  */
 export function askInConversation(video: string, job: ClaudeJob, draft: string, message: string, said: string, ai: AiId): ClaudeRun {
-  if (getRun(video, job)) return sendNote(video, message, job, ai);
+  if (getRun(video, job)) return sendNote(video, message, job, ai, said);
   const { longform } = videoPlaces(video);
   if (running.has(keyOf(video, job))) throw new Error('The AI is still working. Wait for it to finish, or stop it.');
   const run = newRun({ video, job, draft, prompt: message }, said, ai);

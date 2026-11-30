@@ -9,6 +9,7 @@ import { makeFolder, moveFile, readable, readText, writable, writeFile } from '.
 import { requireCapCutAi, type AiId } from './ai.js';
 import { askInConversation, forgetRun, getRun, pieceNotePrompt, startEdit, startShortBuild, stopRun, type ClaudeJob, type ClaudeRun } from './claude.js';
 import { uploadsFor } from './youtube.js';
+import { chatFilePath } from './chat.js';
 import { checkDraftName, createCapCutDraft, createVideoFolder, draftsForVideo, findDraft, numberOf } from './create.js';
 import { deleteFolder, system, trashDraft } from './manage.js';
 
@@ -444,13 +445,34 @@ export function pieceRun(video: string, piece: string): ClaudeRun | null {
 }
 
 /** John's note to a piece's AI. Without a conversation yet, it starts one that knows which piece and skill it's about. */
-export function notePiece(video: string, piece: string, text: unknown, ai: AiId): ClaudeRun {
-  const note = String(text ?? '').trim();
-  if (!note) throw new Error('The note is empty.');
+export function notePiece(video: string, piece: string, text: unknown, ai: AiId, files: unknown = []): ClaudeRun {
+  const typed = String(text ?? '').trim();
+  const attached = attachedFiles(files);
+  if (!typed && !attached.length) throw new Error('The note is empty.');
+  const note = typed || 'Look at the attached file(s).';
+  // The AI gets each file's full path to open; the conversation shows John just their names.
+  const forAi = attached.length
+    ? `${note}\n\nJohn attached ${attached.length === 1 ? 'this file' : 'these files'}. Open and look at each one before you answer ` +
+      `(view images with your file-reading tool):\n${attached.map((f) => `- ${f.path}`).join('\n')}`
+    : note;
+  const said = attached.length ? `${note}\n\n📎 ${attached.map((f) => f.name).join(', ')}` : note;
   const { job, draft } = pieceJob(video, piece);
-  if (getRun(video, job)) return askInConversation(video, job, draft, note, note, ai);
+  if (getRun(video, job)) return askInConversation(video, job, draft, forAi, said, ai);
   const videoDir = safeResolve('projects', video);
-  return askInConversation(video, job, draft, pieceNotePrompt(videoDir, job, draft, note), note, ai);
+  return askInConversation(video, job, draft, pieceNotePrompt(videoDir, job, draft, forAi), said, ai);
+}
+
+/** Files John pasted or attached to a note: names of files already uploaded to the Chat files folder. */
+function attachedFiles(files: unknown): { name: string; path: string }[] {
+  if (files === undefined || files === null) return [];
+  if (!Array.isArray(files)) throw new Error('Invalid file list.');
+  const seen = new Set<string>();
+  return files.flatMap((name) => {
+    if (typeof name !== 'string') throw new Error('Invalid file name.');
+    if (seen.has(name)) return [];
+    seen.add(name);
+    return [{ name, path: chatFilePath(name) }];
+  });
 }
 
 // ---- Generate and Regenerate, the same button on every card -----------------------

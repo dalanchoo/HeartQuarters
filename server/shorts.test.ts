@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { appDir, config } from './config';
 import { buildPrompt, forgetRun, getRun, parseShortsJob, sendNote, shortsPrompt, startShortsProposal, stopRun } from './claude';
 import { system } from './manage';
+import { chatFilePath, uploadChatFile } from './chat';
 import {
   checkShorts,
   hasRetention,
@@ -119,6 +120,28 @@ describe("a card's AI box, the same for the longform and each short", () => {
     run = await settle('short-S01');
     expect(run.messages.filter((m) => m.from === 'john').map((m) => m.text)).toEqual(['Make the captions bigger', 'And smaller font']);
     expect(() => notePiece(NUMBERED, NAME, '   ', 'claude')).toThrow(/empty/);
+  });
+
+  it('gives the AI the full path of each pasted file, and shows John only their names', async () => {
+    makeShortFolder();
+    fs.writeFileSync(
+      path.join(tmp, 'fake-claude.cjs'),
+      `const args = process.argv.slice(2);
+       const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+       out({ type: 'assistant', message: { content: [{ type: 'text', text: 'Got: ' + args[args.indexOf('-p') + 1] }] } });
+       out({ type: 'result', subtype: 'success', is_error: false });`,
+    );
+    const shot = uploadChatFile('shot.png', Buffer.from('png bytes'));
+    notePiece(NUMBERED, NAME, 'Like this', 'claude', [shot.name]);
+    let run = await settle('short-S01');
+    expect(run.messages[0]).toMatchObject({ from: 'john', text: 'Like this\n\n📎 shot.png' });
+    expect(run.prompt).toContain(chatFilePath(shot.name));
+    // A file with no words still sends, and a continuing conversation gets the path too.
+    notePiece(NUMBERED, NAME, '', 'claude', [shot.name]);
+    run = await settle('short-S01');
+    expect(run.messages.filter((m) => m.from === 'john').at(-1)!.text).toBe('Look at the attached file(s).\n\n📎 shot.png');
+    expect(run.messages.at(-1)!.text).toContain(chatFilePath(shot.name));
+    expect(() => notePiece(NUMBERED, NAME, 'x', 'claude', ['../../secret.txt'])).toThrow();
   });
 
   it("Generate makes the longform's first cut when it has none", async () => {

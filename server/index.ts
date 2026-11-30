@@ -685,9 +685,9 @@ app.get('/api/piece-ai', handle((req, res) => {
   res.json(pieceRun(String(req.query.video ?? ''), String(req.query.piece ?? '')));
 }));
 
-// { video, piece, text, ai }: a note, which starts a conversation if the piece has none.
+// { video, piece, text, ai, files }: a note (files: names from /api/chat/upload, e.g. pasted screenshots), which starts a conversation if the piece has none.
 app.post('/api/piece-ai/note', handle((req, res) => {
-  res.json(notePiece(String(req.body?.video ?? ''), String(req.body?.piece ?? ''), req.body?.text, parseAi(req.body?.ai)));
+  res.json(notePiece(String(req.body?.video ?? ''), String(req.body?.piece ?? ''), req.body?.text, parseAi(req.body?.ai), req.body?.files));
 }));
 
 // ?video=&piece=: whether the card's button says Generate or Regenerate, and whether it can be used.
