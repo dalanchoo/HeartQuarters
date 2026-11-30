@@ -309,6 +309,10 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
 
         {!piece.id.includes('/@') && <WritingPackaging key={piece.id} piece={piece} onChanged={refresh} />}
 
+        {(piece.submissions.length > 0) && (
+          <Submissions id={piece.id} initial={piece.submissions} loadError={piece.submissionStatusError} />
+        )}
+
         {/* Below, full width: the drafts. */}
         <div className="piece-wide">
           {(!hasDrafts || showDraftChoices) && <h4>Drafts</h4>}
@@ -352,9 +356,6 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
           )}
         </div>
         {piece.references.length > 0 && <References files={piece.references} />}
-        {(piece.submissions.length > 0) && (
-          <Submissions id={piece.id} initial={piece.submissions} loadError={piece.submissionStatusError} />
-        )}
       </div>
     </div>
   );
