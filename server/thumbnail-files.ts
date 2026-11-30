@@ -31,32 +31,32 @@ export function savePackagingThumbnail(piece: string, version: string, data: Buf
 }
 
 /** Copy a finished image between versions of the same piece, never replacing an existing thumbnail. */
-export function copyVersionThumbnail(piece: string, source: string, target: string, expected?: { size: number; modified: number }, sourceExpected?: { size: number; modified: number }): { path: string } {
-  const fromVersion = versionFolder(piece, source); const toVersion = versionFolder(piece, target);
+export function copyVersionThumbnail(piece: string, source: string, target: string, expected?: { size: number; modified: number }, sourceExpected?: { size: number; modified: number }, root: RootId = 'projects'): { path: string } {
+  const fromVersion = versionFolder(piece, source, root); const toVersion = versionFolder(piece, target, root);
   if (fromVersion.toLowerCase() === toVersion.toLowerCase()) throw new Error('Choose a different source version.');
-  const fromFolder = safeResolve('projects', path.join(source, THUMBNAIL_FOLDER));
+  const fromFolder = safeResolve(root, path.join(source, THUMBNAIL_FOLDER));
   if (!fs.lstatSync(fromFolder).isDirectory() || fs.lstatSync(fromFolder).isSymbolicLink()) throw new Error('The source thumbnail folder must be a real folder.');
   const names = fs.readdirSync(fromFolder).filter(name => /^Thumbnail\.(png|jpe?g)$/i.test(name));
   if (names.length !== 1) throw new Error('The source version must have exactly one thumbnail.');
-  const image = safeResolve('projects', path.join(source, THUMBNAIL_FOLDER, names[0]));
+  const image = safeResolve(root, path.join(source, THUMBNAIL_FOLDER, names[0]));
   const sourceStat = fs.lstatSync(image);
   if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) throw new Error('The source thumbnail must be a real file.');
   if (sourceExpected && (sourceStat.size !== sourceExpected.size || Math.round(sourceStat.mtimeMs) !== sourceExpected.modified)) throw new Error('The source thumbnail changed. Reload before copying.');
-  const toFolder = safeResolve('projects', path.join(target, THUMBNAIL_FOLDER));
+  const toFolder = safeResolve(root, path.join(target, THUMBNAIL_FOLDER));
   fs.mkdirSync(toFolder, { recursive: true });
   if (!fs.lstatSync(toFolder).isDirectory() || fs.lstatSync(toFolder).isSymbolicLink()) throw new Error('The destination thumbnail folder must be a real folder.');
   const oldNames = fs.readdirSync(toFolder).filter(name => /^Thumbnail\.(png|jpe?g)$/i.test(name));
   if (oldNames.length > 1) throw new Error('This version has multiple thumbnails; nothing was replaced.');
   const filename = `Thumbnail${path.extname(names[0]).toLowerCase()}`;
-  const dest = safeResolve('projects', path.join(target, THUMBNAIL_FOLDER, filename));
+  const dest = safeResolve(root, path.join(target, THUMBNAIL_FOLDER, filename));
   if (!oldNames.length) {
     if (expected) throw new Error('The destination thumbnail changed. Reload before copying.');
     fs.copyFileSync(image, dest, fs.constants.COPYFILE_EXCL);
   } else {
     if (!expected) throw new Error('This version already has a thumbnail; nothing was replaced.');
-    const old = safeResolve('projects', path.join(target, THUMBNAIL_FOLDER, oldNames[0])); const stat = fs.lstatSync(old);
+    const old = safeResolve(root, path.join(target, THUMBNAIL_FOLDER, oldNames[0])); const stat = fs.lstatSync(old);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== expected.size || Math.round(stat.mtimeMs) !== expected.modified) throw new Error('The destination thumbnail changed. Reload before copying.');
-    const backupDir = safeResolve('projects', path.join(target, THUMBNAIL_FOLDER, 'Backups')); fs.mkdirSync(backupDir, { recursive: true });
+    const backupDir = safeResolve(root, path.join(target, THUMBNAIL_FOLDER, 'Backups')); fs.mkdirSync(backupDir, { recursive: true });
     if (!fs.lstatSync(backupDir).isDirectory() || fs.lstatSync(backupDir).isSymbolicLink()) throw new Error('The backup folder must be a real folder.');
     const backup = path.join(backupDir, `Replaced ${randomUUID()} - ${oldNames[0]}`);
     const temp = path.join(toFolder, `Copy-${randomUUID()}.tmp`);
@@ -68,14 +68,14 @@ export function copyVersionThumbnail(piece: string, source: string, target: stri
   }
   if (/^D\d+$/i.test(path.basename(fromVersion))) {
     // Drafts created in HeartQuarters have no Photoshop/art Source folder; remove any inherited one from a cloned version.
-    const targetSource = safeResolve('projects', path.join(target, THUMBNAIL_FOLDER, 'Source'));
+    const targetSource = safeResolve(root, path.join(target, THUMBNAIL_FOLDER, 'Source'));
     const sourceFolderStat = fs.lstatSync(targetSource, { throwIfNoEntry: false });
     if (sourceFolderStat) {
       if (sourceFolderStat.isSymbolicLink()) throw new Error('The destination Source folder must be a real folder, not a shortcut.');
       fs.rmSync(targetSource, { recursive: true, force: true });
     }
   }
-  return { path: path.relative(safeResolve('projects', ''), dest).split(path.sep).join('/') };
+  return { path: path.relative(safeResolve(root, ''), dest).split(path.sep).join('/') };
 }
 
 export function decodeThumbnail(value: unknown): Buffer {

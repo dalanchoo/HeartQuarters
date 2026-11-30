@@ -17,8 +17,8 @@ export function versionFolder(piece: string, source: string, root: RootId = 'pro
 }
 
 /** Move a version to a unique recoverable folder in HeartQuarters Trash. */
-export function trashPackagingVersion(piece: string, source: string): { trashPath: string } {
-  const from = versionFolder(piece, source);
+export function trashPackagingVersion(piece: string, source: string, root: RootId = 'projects'): { trashPath: string } {
+  const from = versionFolder(piece, source, root);
   if (!config.trashDir) throw new Error('No trash folder is set in config.json. Nothing was changed.');
   fs.mkdirSync(config.trashDir, { recursive: true });
   const holder = fs.mkdtempSync(path.join(config.trashDir, 'Packaging-'));
@@ -34,7 +34,7 @@ export function trashPackagingVersion(piece: string, source: string): { trashPat
       .map((entry) => ({ entry, num: Number(/^D(\d+)$/i.exec(entry.name)?.[1] ?? 0) }))
       .filter(({ entry, num }) => num > deletedNum && entry.isDirectory() && !entry.isSymbolicLink())
       .sort((a, b) => b.num - a.num)[0];
-    if (highest) fs.renameSync(writable(path.join(parent, highest.entry.name)), from);
+    if (highest) fs.renameSync(writable(path.join(parent, highest.entry.name), root), from);
   }
   return { trashPath: to };
 }

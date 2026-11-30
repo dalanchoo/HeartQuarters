@@ -5,7 +5,8 @@ import { config } from './config';
 import { createWriting, draftText, listWriting, newWritingPackagingVersion, readWriting, readWritingDraft, saveSubmissionStatus, saveSubstackLink, saveWritingDraft, SUBSTACK_LINK_FILE } from './writing';
 import { buildDocx, ScriptConflict } from './script';
 import { savePackagingText, saveVersionNotes } from './metadata';
-import { savePackagingThumbnail } from './thumbnail-files';
+import { copyVersionThumbnail, savePackagingThumbnail } from './thumbnail-files';
+import { trashPackagingVersion } from './packaging-version';
 import { makeTree, removeTree } from './testing';
 
 let tmp: string;
@@ -165,6 +166,27 @@ describe('writing packaging versions', () => {
     expect(() => savePackagingText(`${id}/Drafts/a.docx`, 'x', 'doc', 'writing')).toThrow(/isn't a packaging file/);
     expect(() => saveVersionNotes(`${id}/Drafts`, 'x', '', 'writing')).toThrow(/isn't a packaging version/);
     expect(() => savePackagingThumbnail(id, `${id}/Drafts`, png, 'writing')).toThrow(/Choose a version/);
+  });
+
+  it('copies a thumbnail between a writing’s versions and moves a deleted version to the trash', () => {
+    const id = 'My Reflections/Other';
+    const v01 = newWritingPackagingVersion(id).path;
+    const v02 = newWritingPackagingVersion(id).path;
+    const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1]);
+    savePackagingThumbnail(id, v01, png, 'writing');
+    expect(copyVersionThumbnail(id, v01, v02, undefined, undefined, 'writing')).toEqual({ path: `${v02}/Thumbnail/Thumbnail.png` });
+    expect(fs.readFileSync(path.join(config.writingDir, v02, 'Thumbnail', 'Thumbnail.png'))).toEqual(png);
+
+    const oldTrash = config.trashDir;
+    try {
+      config.trashDir = path.join(tmp, 'Trash');
+      const { trashPath } = trashPackagingVersion(id, v01, 'writing');
+      expect(fs.existsSync(path.join(trashPath, 'Substack.md'))).toBe(true);
+      expect(readWriting(id).packaging.map((v) => v.name)).toEqual(['V02']);
+      expect(() => trashPackagingVersion(id, `${id}/Drafts`, 'writing')).toThrow(/writing’s Packaging folder/);
+    } finally {
+      config.trashDir = oldTrash;
+    }
   });
 
   it('keeps showing the Substack Metadata preview when there is no packaging', () => {
