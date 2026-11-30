@@ -79,6 +79,26 @@ describe('new Substack writing', () => {
   });
 });
 
+describe('writing reference material', () => {
+  it('lists the Reference folder separately from drafts, images and videos', () => {
+    const id = 'My Journey/2026-02 – Story';
+    const put = (rel: string) => {
+      const file = path.join(config.writingDir, id, rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'x');
+    };
+    put('Reference/Brainstorm.docx');
+    put('Reference/Video/Every Thought Is Cut In Half.docx');
+    put('Reference/Map.png');
+    const detail = readWriting(id);
+    expect(detail.references.map((r) => r.name)).toEqual(['Brainstorm.docx', 'Map.png', 'Video/Every Thought Is Cut In Half.docx']);
+    expect(detail.references[0].path).toBe(`${id}/Reference/Brainstorm.docx`);
+    expect(detail.drafts.map((d) => d.name)).toEqual(['Drafts/v1.docx']);
+    expect(detail.draftCount).toBe(3); // v1.docx, good.gdoc and bad.gdoc, not the Reference document
+    expect(detail.images.map((i) => i.name)).not.toContain('Reference/Map.png');
+  });
+});
+
 describe('writing packaging versions', () => {
   it('reads versions like a video and shows the newest thumbnail before the older preview', () => {
     const id = 'My Journey/2026-02 – Story';

@@ -22,6 +22,8 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
+- **Writings keep source material in Reference (2026-11-29).** `Drafts` holds the post; brainstorms, transcripts
+  and a video's script go in the writing's `Reference` folder, shown in its own Reference section on the Substack page.
 - **Writings move to Packaging versions (2026-11-29; done).** All 37 writings with Substack Metadata were moved
   with `npm run migrate-writing-packaging` (John chose Ocean of Sadness → Thumbnail.png, San Pedro Day 1 →
   Petroglyphs.jpg, Hulks → Manual.png). No Substack Metadata folders remain. The moved writings' Substack.md

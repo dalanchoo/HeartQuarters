@@ -351,6 +351,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
             </>
           )}
         </div>
+        {piece.references.length > 0 && <References files={piece.references} />}
         {(piece.submissions.length > 0) && (
           <Submissions id={piece.id} initial={piece.submissions} loadError={piece.submissionStatusError} />
         )}
@@ -401,6 +402,24 @@ function Submissions({ id, initial, loadError }: {
               onChange={(e) => void save(file.path, e.target.value as SubmissionStatus)}>
               {Object.entries(SUBMISSION_STATUS_LABELS).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
             </select>
+            <button type="button" className="small" onClick={() => openInExplorer('writing', file.path)}>Select in Explorer</button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** The Reference folder: brainstorms, transcripts and other material behind the post. */
+function References({ files }: { files: FileRef[] }) {
+  return (
+    <details className="yt-section">
+      <summary>Reference <span className="muted section-detail">{files.length} {files.length === 1 ? 'file' : 'files'}</span></summary>
+      <ul className="related-project-list">
+        {files.map((file) => (
+          <li key={file.path} className="yt-linkbar-row">
+            <span>{file.name}</span>
+            <span className="muted">{formatSize(file.size)}</span>
             <button type="button" className="small" onClick={() => openInExplorer('writing', file.path)}>Select in Explorer</button>
           </li>
         ))}

@@ -3,6 +3,7 @@
 // Layout it understands:
 //   Writing\My Journey\2022-02 – Kinbaku\
 //     Drafts\*.docx               the drafts
+//     Reference\*                 material behind the post (brainstorm, transcript, video script), not a draft
 //     Submissions\*.docx          copies sent to other outlets (Drafts\Submissions\ also works)
 //     Packaging\V01\              like a video: Substack.md, Notes.md, Thumbnail\Thumbnail.png (+ Thumbnail\Source\)
 //     Substack Metadata\*.png     the older home of the preview image, still read
@@ -51,6 +52,8 @@ export interface WritingDetail extends WritingSummary {
   videos: FileRef[];
   submissions: WritingSubmission[];
   submissionStatusError?: string;
+  /** Material behind the post, kept in the writing's Reference folder: brainstorms, transcripts, a video's script... */
+  references: FileRef[];
 }
 
 export interface WritingSubmission extends FileRef {
@@ -92,12 +95,17 @@ function inSubmissions(dir: string, file: string) {
   return submissionsFolderIndex(path.relative(dir, file).split(path.sep)) >= 0;
 }
 
+/** In the writing's own Reference folder: kept with the writing, but not a draft, image or video of the post. */
+function inReference(dir: string, file: string) {
+  return path.relative(dir, file).split(path.sep)[0].toLowerCase() === 'reference';
+}
+
 function describe(section: string, folder: string, existingFiles?: string[]): WritingSummary {
   const m = DATED_RE.exec(folder);
   const dir = path.join(config.writingDir, section, folder);
   const files = existingFiles ?? allFiles(dir);
   const drafts = files.filter((f) =>
-    !inSubmissions(dir, f) && ['.docx', '.gdoc'].includes(path.extname(f).toLowerCase()),
+    !inSubmissions(dir, f) && !inReference(dir, f) && ['.docx', '.gdoc'].includes(path.extname(f).toLowerCase()),
   );
   return {
     id: `${section}/${folder}`,
@@ -306,7 +314,7 @@ export function readWriting(id: string): WritingDetail {
   const { section, folder, dir } = writingFolderDir(id);
 
   const all = allFiles(dir);
-  const files = all.filter((f) => !inSubmissions(dir, f));
+  const files = all.filter((f) => !inSubmissions(dir, f) && !inReference(dir, f));
   const ext = (f: string) => path.extname(f).toLowerCase();
   const top = (f: string) => path.relative(dir, f).split(path.sep)[0].toLowerCase();
   const inMetadata = (f: string) => top(f) === 'substack metadata';
@@ -360,6 +368,7 @@ export function readWriting(id: string): WritingDetail {
       status: statuses[file.name] ?? 'unrecorded',
     })),
     submissionStatusError,
+    references: all.filter((f) => inReference(dir, f)).map((f) => toRef(f, path.join(dir, path.relative(dir, f).split(path.sep)[0]))).sort(byName),
   };
 }
 
