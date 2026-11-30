@@ -3,6 +3,8 @@ import { SidebarResizer } from './SidebarResizer';
 import { DocumentEditor } from './DocumentEditor';
 import type { SubmissionStatus, WritingSubmission } from '../../server/writing';
 import { RelatedProjects } from './RelatedProjects';
+import { PackagingDocShort, usePackagingDocs } from './PackagingDoc';
+import { VersionNotes } from './VersionNotes';
 import {
   fileUrl,
   formatSize,
@@ -201,9 +203,18 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
     };
   }, [id]);
 
+  // Reads the writing again after a packaging change, keeping the open draft as it is.
+  const refresh = useCallback(async () => {
+    const p = await getJson<WritingDetail>(`/api/writing/piece?id=${encodeURIComponent(id)}`);
+    setPiece((prev) => (prev && prev.id === p.id ? p : prev));
+  }, [id]);
+
   if (error) return <p className="error">{error}</p>;
   if (!piece) return <p className="muted">Loading…</p>;
 
+  // Once a packaging version has a thumbnail, that's the preview: it shows in Packaging, not up here.
+  const showOldPreview = !piece.packaging.some((v) => v.covers.some((c) => THUMBNAIL_RE.test(c.name)));
+  const hasMedia = piece.videos.length > 0 || piece.images.length > 0;
   const hasDrafts = piece.drafts.length > 0 || piece.googleDocs.length > 0;
   const showDraftChoices = piece.drafts.length > 1 || piece.googleDocs.length > 0;
   const saveLink = async () => {
@@ -264,9 +275,9 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
 
         {!piece.id.includes('/@') && <RelatedProjects key={piece.id} from="writing" id={piece.id} />}
 
-        {/* Top: the Substack preview on the left; videos and photos beside it. */}
-        <div className="piece-body" style={{ marginTop: 0 }}>
-          <div className="piece-media">
+        {/* Top: the older Substack Metadata preview (until a packaging version has a thumbnail); videos and photos beside it. */}
+        {(showOldPreview || hasMedia) && <div className="piece-body" style={{ marginTop: 0 }}>
+          {showOldPreview && <div className="piece-media">
             {piece.previews.length > 0 ? (
               <a className="cover-main" href={fileUrl('writing', piece.previews[0].path)} target="_blank" rel="noreferrer"
                  title="Substack preview (click for full size)">
@@ -275,7 +286,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
             ) : (
               <p className="muted">No Substack preview image.</p>
             )}
-          </div>
+          </div>}
 
           <div className="piece-docs">
             {piece.videos.length > 0 && (
@@ -294,7 +305,9 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
               <p className="muted">No photos or videos in this folder.</p>
             )}
           </div>
-        </div>
+        </div>}
+
+        {!piece.id.includes('/@') && <WritingPackaging key={piece.id} piece={piece} onChanged={refresh} />}
 
         {/* Below, full width: the drafts. */}
         <div className="piece-wide">
@@ -393,6 +406,122 @@ function Submissions({ id, initial, loadError }: {
         ))}
       </ul>
     </details>
+  );
+}
+
+const THUMBNAIL_RE = /(^|\/)Thumbnail\.(png|jpe?g|webp)$/i;
+
+/**
+ * Packaging\V01, V02... for a writing, laid out like a video's: pick a version, its thumbnail beside its
+ * Substack.md fields (each with Copy), and its Notes.
+ */
+function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChanged: () => Promise<void> }) {
+  const versions = piece.packaging;
+  const [chosen, setChosen] = useState<string | null>(null);
+  const version = versions.find((v) => v.name === chosen) ?? versions.at(-1) ?? null;
+  const docs = usePackagingDocs(version?.docs ?? [], 0, 'writing');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const thumbnail = version?.covers.find((c) => THUMBNAIL_RE.test(c.name));
+
+  const newVersion = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const made = await postJson<{ name: string }>('/api/writing/packaging/new-version', { id: piece.id });
+      await onChanged();
+      setChosen(made.name);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <details className="yt-section" open>
+      <summary>
+        Packaging{' '}
+        {version && <span className="muted">{version.name} · {versions.length} {versions.length === 1 ? 'version' : 'versions'}</span>}
+      </summary>
+      {!version ? (
+        <div className="draft-actions">
+          <button className="small" disabled={busy} onClick={() => void newVersion()}>{busy ? 'Starting…' : 'Start Packaging'}</button>
+          <span className="muted small-text">
+            Makes Packaging\V01 with a Substack.md for the title and subtitle.
+            {piece.previews.length > 0 && ' The preview image above stays in Substack Metadata until it’s moved.'}
+          </span>
+        </div>
+      ) : (
+        <>
+          <div className="versions">
+            {versions.map((v) => (
+              <button key={v.path} className={`version small ${v === version ? 'active' : ''}`} onClick={() => setChosen(v.name)}>
+                {v.name}
+              </button>
+            ))}
+            <button className="small" disabled={busy} onClick={() => void newVersion()}>{busy ? 'Making…' : 'New Version'}</button>
+            <button className="small" onClick={() => openInExplorer('writing', version.path)}>Open Folder</button>
+          </div>
+          <div className="piece-body">
+            <div className="piece-media">
+              {thumbnail ? (
+                <a className="cover-main" href={fileUrl('writing', thumbnail.path)} target="_blank" rel="noreferrer"
+                   title="Thumbnail (click for full size)">
+                  <img src={thumbUrl('writing', thumbnail.path, 640)} alt={`${version.name} thumbnail`} />
+                </a>
+              ) : (
+                <WritingThumbnailImport key={version.path} id={piece.id} version={version.path} onSaved={onChanged} />
+              )}
+            </div>
+            <div className="piece-docs">
+              {docs.map((d) => <PackagingDocShort key={d.file.path} doc={d} />)}
+              {docs.length === 0 && <p className="muted">No Substack.md in this version.</p>}
+              <VersionNotes key={version.path} version={version} root="writing" />
+            </div>
+          </div>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+    </details>
+  );
+}
+
+/** Adds the one image a version holds, saved as Thumbnail\Thumbnail.png (or .jpg). */
+function WritingThumbnailImport({ id, version, onSaved }: { id: string; version: string; onSaved: () => Promise<void> }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const save = async () => {
+    if (!file) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      if (file.size > 2_000_000) throw new Error('Choose an image up to 2 MB.');
+      const data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read the image.'));
+        reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+        reader.readAsDataURL(file);
+      });
+      await postJson('/api/packaging/import-thumbnail', { piece: id, version, data, root: 'writing' });
+      await onSaved();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="block">
+      <p className="muted">No thumbnail in this version.</p>
+      <label className="small-text">Add Thumbnail{' '}
+        <input type="file" accept="image/png,image/jpeg" disabled={busy} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setMessage(''); }} />
+      </label>
+      {file && <button className="small" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save Thumbnail'}</button>}
+      <p className="muted small-text">A PNG or JPEG up to 2 MB. A version holds one image; for a different one, make a New Version.</p>
+      {message && <p className="error small-text">{message}</p>}
+    </div>
   );
 }
 

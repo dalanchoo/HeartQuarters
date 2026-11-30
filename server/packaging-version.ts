@@ -1,16 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { config, safeResolve } from './config.js';
+import { config, safeResolve, type RootId } from './config.js';
 import { makeFolder, readText, writable, writeFile } from './safe-files.js';
 import { NOTES_FILE, type BriefPick } from './projects.js';
 import { pacificDay } from './youtube-quota.js';
 import { thumbnailIdea } from './round-packaging.js';
 
-export function versionFolder(piece: string, source: string): string {
+export function versionFolder(piece: string, source: string, root: RootId = 'projects'): string {
   if (!piece || !source) throw new Error('Choose a packaging version.');
-  const parent = safeResolve('projects', path.join(piece, 'Packaging'));
-  const from = writable(safeResolve('projects', source));
-  if (path.dirname(from).toLowerCase() !== parent.toLowerCase() || !/^(?:[VD]\d+.*|Legacy)$/i.test(path.basename(from))) throw new Error('Choose a version in this video’s Packaging folder.');
+  const parent = safeResolve(root, path.join(piece, 'Packaging'));
+  const from = writable(safeResolve(root, source), root);
+  if (path.dirname(from).toLowerCase() !== parent.toLowerCase() || !/^(?:[VD]\d+.*|Legacy)$/i.test(path.basename(from))) throw new Error(`Choose a version in this ${root === 'writing' ? 'writing' : 'video'}’s Packaging folder.`);
   const stat = fs.lstatSync(from);
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('The version must be a real folder.');
   return from;

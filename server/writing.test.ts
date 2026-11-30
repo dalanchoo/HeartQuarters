@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
-import { createWriting, draftText, listWriting, readWriting, readWritingDraft, saveSubmissionStatus, saveSubstackLink, saveWritingDraft, SUBSTACK_LINK_FILE } from './writing';
+import { createWriting, draftText, listWriting, newWritingPackagingVersion, readWriting, readWritingDraft, saveSubmissionStatus, saveSubstackLink, saveWritingDraft, SUBSTACK_LINK_FILE } from './writing';
 import { buildDocx, ScriptConflict } from './script';
+import { savePackagingText, saveVersionNotes } from './metadata';
+import { savePackagingThumbnail } from './thumbnail-files';
 import { makeTree, removeTree } from './testing';
 
 let tmp: string;
@@ -104,6 +106,42 @@ describe('writing packaging versions', () => {
       `${id}/Substack Metadata/Preview.png`,
     ]);
     expect(detail.images.map((i) => i.name)).toEqual(['photo.jpg', 'Substack Metadata 2.png']);
+  });
+
+  it('makes V01 with a blank Substack.md, then copies the text but not the image into the next version', () => {
+    const id = 'My Reflections/Other';
+    const v01 = newWritingPackagingVersion(id);
+    expect(v01).toEqual({ name: 'V01', path: `${id}/Packaging/V01` });
+    const v01File = path.join(config.writingDir, id, 'Packaging', 'V01', 'Substack.md');
+    expect(fs.readFileSync(v01File, 'utf8')).toBe('# Substack Info\n\n## Title\n\n## Subtitle\n');
+
+    fs.writeFileSync(v01File, '## Title\nHulks\n\n## Subtitle\nCompassion');
+    expect(() => savePackagingText(`${v01.path}/Substack.md`, 'changed', 'stale', 'writing')).toThrow(/changed since/);
+    fs.mkdirSync(path.join(config.writingDir, id, 'Packaging', 'V01', 'Thumbnail'));
+    fs.writeFileSync(path.join(config.writingDir, id, 'Packaging', 'V01', 'Thumbnail', 'Thumbnail.png'), 'image');
+    expect(newWritingPackagingVersion(id).name).toBe('V02');
+    const v02 = readWriting(id).packaging[1];
+    expect(v02.covers).toEqual([]);
+    expect(fs.readFileSync(path.join(config.writingDir, id, 'Packaging', 'V02', 'Substack.md'), 'utf8')).toBe('## Title\nHulks\n\n## Subtitle\nCompassion');
+  }, 10_000);
+
+  it('saves text, notes and a thumbnail only inside a writing version', () => {
+    const id = 'My Reflections/Other';
+    const { path: version } = newWritingPackagingVersion(id);
+    const file = `${version}/Substack.md`;
+    const was = fs.readFileSync(path.join(config.writingDir, file), 'utf8');
+    savePackagingText(file, '## Title\nNew', was, 'writing');
+    saveVersionNotes(version, 'Tried a question.', '', 'writing');
+    const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
+    expect(savePackagingThumbnail(id, version, png, 'writing')).toEqual({ path: `${version}/Thumbnail/Thumbnail.png` });
+    expect(readWriting(id)).toMatchObject({
+      packaging: [{ notes: { name: 'Notes.md' }, covers: [{ name: 'Thumbnail/Thumbnail.png' }] }],
+      previews: [{ path: `${version}/Thumbnail/Thumbnail.png` }],
+    });
+    expect(fs.readFileSync(path.join(config.writingDir, file), 'utf8')).toBe('## Title\nNew');
+    expect(() => savePackagingText(`${id}/Drafts/a.docx`, 'x', 'doc', 'writing')).toThrow(/isn't a packaging file/);
+    expect(() => saveVersionNotes(`${id}/Drafts`, 'x', '', 'writing')).toThrow(/isn't a packaging version/);
+    expect(() => savePackagingThumbnail(id, `${id}/Drafts`, png, 'writing')).toThrow(/Choose a version/);
   });
 
   it('keeps showing the Substack Metadata preview when there is no packaging', () => {

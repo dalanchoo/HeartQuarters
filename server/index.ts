@@ -13,7 +13,7 @@ import { getJob, listTools, runTool } from './tools.js';
 import { savePackagingText, saveVersionNotes } from './metadata.js';
 import { copyPackagingVersion, createFirstPackagingVersion, trashPackagingVersion } from './packaging-version.js';
 import { copyVersionThumbnail, decodeThumbnail, savePackagingThumbnail } from './thumbnail-files.js';
-import { createWriting, listWriting, readWriting, readWritingDraft, saveSubmissionStatus, saveSubstackLink, saveWritingDraft } from './writing.js';
+import { createWriting, listWriting, newWritingPackagingVersion, readWriting, readWritingDraft, saveSubmissionStatus, saveSubstackLink, saveWritingDraft } from './writing.js';
 import { readRelatedProjects, relatedWritingCount, setRelatedProject } from './related-projects.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
@@ -268,7 +268,7 @@ app.post('/api/ai-writing-check', (req, res) => {
 });
 app.post('/api/packaging/trash-version', handle((req, res) => { res.json(trashPackagingVersion(String(req.body?.piece ?? ''), String(req.body?.source ?? ''))); }));
 app.post('/api/packaging/copy-thumbnail', handle((req, res) => { res.json(copyVersionThumbnail(String(req.body?.piece ?? ''), String(req.body?.source ?? ''), String(req.body?.target ?? ''), req.body?.expected, req.body?.sourceExpected)); }));
-app.post('/api/packaging/import-thumbnail', handle((req, res) => { res.json(savePackagingThumbnail(String(req.body?.piece ?? ''), String(req.body?.version ?? ''), decodeThumbnail(req.body?.data))); }));
+app.post('/api/packaging/import-thumbnail', handle((req, res) => { res.json(savePackagingThumbnail(String(req.body?.piece ?? ''), String(req.body?.version ?? ''), decodeThumbnail(req.body?.data), packagingRoot(req.body?.root))); }));
 
 // ?id= is a relative path, e.g. "005 - Ayahuasca/005B - Night One".
 app.get('/api/project', handle((req, res) => {
@@ -529,6 +529,10 @@ app.post('/api/writing/link', handle((req, res) => {
   res.json(saveSubstackLink(String(req.body?.id ?? ''), String(req.body?.url ?? '')));
 }));
 
+app.post('/api/writing/packaging/new-version', handle((req, res) => {
+  res.status(201).json(newWritingPackagingVersion(String(req.body?.id ?? '')));
+}));
+
 app.post('/api/writing/submission/status', handle((req, res) => {
   res.json(saveSubmissionStatus(String(req.body?.id ?? ''), String(req.body?.path ?? ''), req.body?.status));
 }));
@@ -603,14 +607,19 @@ app.post('/api/ai/sign-in', handle((req, res) => {
 
 // ---- Packaging files (see metadata.ts) --------------------------------------
 
-// { path, text, was }: saves the file only if it still says "was".
+// Packaging lives in Video Projects, or in Writing for a Substack writing ({ root: 'writing' }).
+function packagingRoot(value: unknown): 'projects' | 'writing' {
+  return value === 'writing' ? 'writing' : 'projects';
+}
+
+// { path, text, was, root? }: saves the file only if it still says "was".
 app.post('/api/packaging/save', handle((req, res) => {
-  savePackagingText(String(req.body?.path ?? ''), req.body?.text, req.body?.was);
+  savePackagingText(String(req.body?.path ?? ''), req.body?.text, req.body?.was, packagingRoot(req.body?.root));
   res.json({ ok: true });
 }));
 // { version, text, was }: saves a version's Notes.md, making it if needed.
 app.post('/api/packaging/notes', handle((req, res) => {
-  saveVersionNotes(String(req.body?.version ?? ''), req.body?.text, req.body?.was);
+  saveVersionNotes(String(req.body?.version ?? ''), req.body?.text, req.body?.was, packagingRoot(req.body?.root));
   res.json({ ok: true });
 }));
 app.post('/api/packaging/first-version', handle((req, res) => { res.json(createFirstPackagingVersion(String(req.body?.piece ?? ''))); }));

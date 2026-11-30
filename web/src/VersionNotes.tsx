@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { getText, postJson, type PackagingVersion } from './api';
+import { getText, postJson, type PackagingVersion, type RootId } from './api';
 
 // The Notes box under a card's packaging versions: John's own notes about that version (what it tried, where it came
 // from), kept in Notes.md inside the version folder. Shown as plain text; Edit turns it into a box to type in.
-export function VersionNotes({ version, locked = false }: { version: PackagingVersion; locked?: boolean }) {
+export function VersionNotes({ version, locked = false, root = 'projects' }: { version: PackagingVersion; locked?: boolean; root?: RootId }) {
   // What the file says now: "" when the version has no Notes.md yet. null while loading.
   const [saved, setSaved] = useState<string | null>(version.notes ? null : '');
   const [draft, setDraft] = useState<{ text: string; was: string } | null>(null);
@@ -15,12 +15,12 @@ export function VersionNotes({ version, locked = false }: { version: PackagingVe
   useEffect(() => {
     if (!notesPath) return;
     let current = true;
-    getText('projects', notesPath).then(
+    getText(root, notesPath).then(
       (t) => { if (current) setSaved(t.replace(/^﻿/, '')); },
       (e: Error) => { if (current) setError(e.message); },
     );
     return () => { current = false; };
-  }, [notesPath, notesModified]);
+  }, [root, notesPath, notesModified]);
 
   if (saved === null) return error ? <p className="error">{error}</p> : null;
 
@@ -28,7 +28,7 @@ export function VersionNotes({ version, locked = false }: { version: PackagingVe
     if (draft === null || locked) return;
     setSaving(true);
     setError(null);
-    postJson('/api/packaging/notes', { version: version.path, ...draft })
+    postJson('/api/packaging/notes', { version: version.path, ...draft, root })
       .then(() => {
         setSaved(draft.text);
         setDraft(null);

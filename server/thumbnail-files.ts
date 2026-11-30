@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { safeResolve } from './config.js';
+import { safeResolve, type RootId } from './config.js';
 import { versionFolder } from './packaging-version.js';
 
 const MAX_IMAGE = 2_000_000;
@@ -12,22 +12,22 @@ export const THUMBNAIL_FOLDER = 'Thumbnail';
  * A packaging version holds one thumbnail: Thumbnail/Thumbnail.png (or .jpg), with the Photoshop file and the art it
  * was made from in Thumbnail/Source. A second thumbnail belongs in a new version, so an existing one is never replaced.
  */
-export function savePackagingThumbnail(piece: string, version: string, data: Buffer): { path: string } {
-  versionFolder(piece, version);
+export function savePackagingThumbnail(piece: string, version: string, data: Buffer, root: RootId = 'projects'): { path: string } {
+  versionFolder(piece, version, root);
   if (!Buffer.isBuffer(data) || !data.length || data.length > MAX_IMAGE) throw new Error('Choose an image up to 2 MB.');
   const png = data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
   const jpeg = data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
   if (!png && !jpeg) throw new Error('Choose a PNG or JPEG image.');
-  const folder = safeResolve('projects', path.join(version, THUMBNAIL_FOLDER));
+  const folder = safeResolve(root, path.join(version, THUMBNAIL_FOLDER));
   fs.mkdirSync(folder, { recursive: true });
   const folderStat = fs.lstatSync(folder);
   if (!folderStat.isDirectory() || folderStat.isSymbolicLink()) throw new Error('The Thumbnail folder must be a real folder, not a shortcut.');
   const existing = fs.readdirSync(folder).find((f) => /^Thumbnail\.(png|jpe?g)$/i.test(f));
   if (existing) throw new Error(`This version already has ${existing}. For a different thumbnail, make a new version; nothing was replaced.`);
-  const file = safeResolve('projects', path.join(version, THUMBNAIL_FOLDER, png ? 'Thumbnail.png' : 'Thumbnail.jpg'));
+  const file = safeResolve(root, path.join(version, THUMBNAIL_FOLDER, png ? 'Thumbnail.png' : 'Thumbnail.jpg'));
   try { fs.writeFileSync(file, data, { flag: 'wx' }); }
   catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('This version already has a thumbnail; nothing was replaced.'); throw e; }
-  return { path: path.relative(safeResolve('projects', ''), file).split(path.sep).join('/') };
+  return { path: path.relative(safeResolve(root, ''), file).split(path.sep).join('/') };
 }
 
 /** Copy a finished image between versions of the same piece, never replacing an existing thumbnail. */

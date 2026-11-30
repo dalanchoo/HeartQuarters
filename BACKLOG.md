@@ -22,7 +22,10 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
-- **Writings move to Packaging versions (2026-11-29, planned, not built).** Each writing gets
+- **Writings move to Packaging versions (2026-11-29; steps 1–2 built, 3–4 next).** The Substack page has a
+  Packaging section: Start Packaging, version buttons, New Version (copies Substack.md, not the image), the
+  version's thumbnail or Add Thumbnail, Title/Subtitle fields with Copy and Check Writing, and Notes. The old
+  Substack Metadata preview shows at the top until a version has a thumbnail. Each writing gets
   `Packaging\V01\` like a video: `Substack.md` (Title, Subtitle and other post settings), `Notes.md`, and one
   image in `Thumbnail\Thumbnail.png` with its art in `Thumbnail\Source\`. It replaces `Substack Metadata`.
   Keep `Drafts`; new Submissions go at the writing's top level (inside `Drafts` still works). "Writing" is the

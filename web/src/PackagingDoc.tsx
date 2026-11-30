@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { copyText, getText, postJson, type FileRef } from './api';
+import { copyText, getText, postJson, type FileRef, type RootId } from './api';
 import { AiWritingChecker } from './AiWritingChecker';
 import { SuggestionTextarea } from './SuggestionTextarea';
 import { ChoiceField } from './ChoiceField';
@@ -39,10 +39,13 @@ export function lockDocs(docs: LoadedDoc[]): LoadedDoc[] {
   return docs.map((d) => ({ ...d, locked: true, save: () => Promise.reject(new Error('This version is locked. Unlock it to change it.')) }));
 }
 
-/** Loads a set of packaging files (e.g. one version's YouTube.md, TikTok.md...). A new `loads` number reads them again. */
-export function usePackagingDocs(found: FileRef[], loads = 0): LoadedDoc[] {
+/**
+ * Loads a set of packaging files (e.g. one version's YouTube.md, TikTok.md...). A new `loads` number reads them again.
+ * `root` is 'writing' for a Substack writing's packaging.
+ */
+export function usePackagingDocs(found: FileRef[], loads = 0, root: RootId = 'projects'): LoadedDoc[] {
   const files = inPlatformOrder(found);
-  const key = `${loads}|${files.map((f) => f.path).join('|')}`;
+  const key = `${root}|${loads}|${files.map((f) => f.path).join('|')}`;
   const [docs, setDocs] = useState<LoadedDoc[]>([]);
 
   useEffect(() => {
@@ -63,7 +66,7 @@ export function usePackagingDocs(found: FileRef[], loads = 0): LoadedDoc[] {
         const run = line[i].then(async () => {
           // Start from the file as it is now: another part of the page, the AI or another program may have saved it
           // since it was loaded. The change is made to that newest text, so nothing done elsewhere is overwritten.
-          const fresh = await getText('projects', file.path);
+          const fresh = await getText(root, file.path);
           if (fresh !== latest[i]) {
             latest[i] = fresh;
             show(i, fresh);
@@ -72,7 +75,7 @@ export function usePackagingDocs(found: FileRef[], loads = 0): LoadedDoc[] {
           const changed = change(was);
           const text = /^youtube\.md$/i.test(file.name.split('/').pop() ?? '') ? sortYoutubeTags(changed) : changed;
           if (text === was) return;
-          await postJson('/api/packaging/save', { path: file.path, text, was });
+          await postJson('/api/packaging/save', { path: file.path, text, was, root });
           latest[i] = text;
           show(i, text);
           // The Videos list's steps (Metadata, Thumbnail…) and Show filters depend on these files.
@@ -84,7 +87,7 @@ export function usePackagingDocs(found: FileRef[], loads = 0): LoadedDoc[] {
     }));
     setDocs(blank);
     files.forEach((file, i) => {
-      getText('projects', file.path).then(
+      getText(root, file.path).then(
         (text) => {
           latest[i] = text;
           show(i, text);
@@ -102,7 +105,7 @@ export function usePackagingDocs(found: FileRef[], loads = 0): LoadedDoc[] {
       files.forEach((file, i) => {
         if (!latest[i]) return;
         line[i] = line[i].then(() =>
-          getText('projects', file.path).then(
+          getText(root, file.path).then(
             (text) => {
               if (text === latest[i]) return;
               latest[i] = text;

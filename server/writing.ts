@@ -245,6 +245,30 @@ export function saveSubmissionStatus(id: string, filePath: string, status: unkno
   return { status };
 }
 
+const SUBSTACK_FILE = 'Substack.md';
+const SUBSTACK_TEMPLATE = '# Substack Info\n\n## Title\n\n## Subtitle\n';
+
+/**
+ * Makes the writing's next packaging version (V01, V02...). It starts with the previous version's Substack.md, or a
+ * blank one, and no thumbnail: one version holds one image, so a new image means a new version. Never replaces a file.
+ */
+export function newWritingPackagingVersion(id: string): { name: string; path: string } {
+  const { dir } = writingFolderDir(id);
+  const parent = makeFolder(path.join(dir, 'Packaging'), 'writing');
+  const versions = fs.readdirSync(parent).flatMap((name) => {
+    const m = /^V(\d+)$/i.exec(name);
+    return m ? [{ name, number: Number(m[1]) }] : [];
+  }).sort((a, b) => a.number - b.number);
+  const last = versions.at(-1);
+  const name = `V${String((last?.number ?? 0) + 1).padStart(2, '0')}`;
+  const folder = writable(path.join(parent, name), 'writing');
+  fs.mkdirSync(folder); // fails if it already exists
+  const previous = last && fs.readdirSync(path.join(parent, last.name)).find((f) => f.toLowerCase() === SUBSTACK_FILE.toLowerCase());
+  const text = previous ? readText(path.join(parent, last.name, previous), 'writing') : SUBSTACK_TEMPLATE;
+  writeFile(path.join(folder, SUBSTACK_FILE), text, { flag: 'wx' }, 'writing');
+  return { name, path: rel(folder) };
+}
+
 /**
  * A writing's Packaging\V01, V02... folders, oldest first, shaped like a video's versions: text files (Substack.md...),
  * Notes.md, and images outside Source\ and Backups\ folders.
