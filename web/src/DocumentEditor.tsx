@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useUnsavedWarning } from './unsavedEdits';
 import DOMPurify from 'dompurify';
@@ -19,7 +19,7 @@ const SCRIPT_COLORS = [
   ['Light Red', '#fecaca'], ['Light Orange', '#fed7aa'], ['Light Yellow', '#fef08a'], ['Light Green', '#bbf7d0'], ['Light Blue', '#bfdbfe'], ['Light Purple', '#e9d5ff'],
 ];
 
-export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idField, documentId, initiallyOpen = false, onSaved, onDirtyChange }: {
+export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idField, documentId, initiallyOpen = false, onSaved, onDirtyChange, children }: {
   label: 'Script' | 'Draft';
   reviewLabel: string;
   windowTitle: string;
@@ -27,6 +27,8 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
   idField: 'piece' | 'path';
   documentId: string;
   initiallyOpen?: boolean;
+  /** Shown at the bottom of the section, inside it (e.g. a draft's Select in Explorer button). */
+  children?: ReactNode;
   onSaved?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
@@ -456,6 +458,7 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
       {popup && <div className="script-toolbar-row"><div className="script-actions">{popOutButton}</div></div>}
       <div ref={inlineRef} />
       {createPortal(editor, editorHost)}
+      {children}
     </details>
   );
 }

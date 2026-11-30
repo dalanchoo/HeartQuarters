@@ -279,38 +279,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
 
         {!piece.id.includes('/@') && <RelatedProjects key={piece.id} from="writing" id={piece.id} />}
 
-        {!piece.id.includes('/@') && <WritingPackaging key={piece.id} piece={piece} onChanged={refresh} />}
-
-        {(piece.submissions.length > 0) && (
-          <Submissions id={piece.id} initial={piece.submissions} loadError={piece.submissionStatusError} />
-        )}
-
-        {/* Above the draft, collapsed like the other sections: the photos and videos used in the writing. */}
-        {hasMedia && (
-          <details className="yt-section">
-            <summary>
-              Images and Videos{' '}
-              <span className="muted">
-                {[piece.images.length && `${piece.images.length} ${piece.images.length === 1 ? 'image' : 'images'}`,
-                  piece.videos.length && `${piece.videos.length} ${piece.videos.length === 1 ? 'video' : 'videos'}`].filter(Boolean).join(' · ')}
-              </span>
-            </summary>
-            {piece.videos.length > 0 && (
-              <>
-                <h4>Videos ({piece.videos.length})</h4>
-                <VideoList files={piece.videos} />
-              </>
-            )}
-            {piece.images.length > 0 && (
-              <>
-                <h4>Images ({piece.images.length})</h4>
-                <ImageGrid files={piece.images} />
-              </>
-            )}
-          </details>
-        )}
-
-        {/* Below, full width: the drafts. */}
+        {/* Right after Related Videos, full width: the drafts (closed until opened, like every section but Versions). */}
         <div className="piece-wide">
           {(!hasDrafts || showDraftChoices) && <h4>Drafts</h4>}
           {!hasDrafts && <p className="muted">No drafts in this folder.</p>}
@@ -342,16 +311,48 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
                 endpoint="/api/writing/draft"
                 idField="path"
                 documentId={draft}
-                initiallyOpen
                 onDirtyChange={setDirty}
-              />
-              <div className="draft-actions">
-                <button className="small" onClick={() => openInExplorer('writing', draft)}>Select in Explorer</button>
-              </div>
-              <p className="muted small-text">Save keeps the editor’s formatting. The first save also keeps the original Word file as a .docx.bak copy.</p>
+              >
+                <div className="draft-actions">
+                  <button className="small" onClick={() => openInExplorer('writing', draft)}>Select in Explorer</button>
+                </div>
+                <p className="muted small-text">Save keeps the editor’s formatting. The first save also keeps the original Word file as a .docx.bak copy.</p>
+              </DocumentEditor>
             </>
           )}
         </div>
+
+        {!piece.id.includes('/@') && <WritingPackaging key={piece.id} piece={piece} onChanged={refresh} />}
+
+        {(piece.submissions.length > 0) && (
+          <Submissions id={piece.id} initial={piece.submissions} loadError={piece.submissionStatusError} />
+        )}
+
+        {/* Above the draft, collapsed like the other sections: the photos and videos used in the writing. */}
+        {hasMedia && (
+          <details className="yt-section">
+            <summary>
+              Images and Videos{' '}
+              <span className="muted">
+                {[piece.images.length && `${piece.images.length} ${piece.images.length === 1 ? 'image' : 'images'}`,
+                  piece.videos.length && `${piece.videos.length} ${piece.videos.length === 1 ? 'video' : 'videos'}`].filter(Boolean).join(' · ')}
+              </span>
+            </summary>
+            {piece.videos.length > 0 && (
+              <>
+                <h4>Videos ({piece.videos.length})</h4>
+                <VideoList files={piece.videos} />
+              </>
+            )}
+            {piece.images.length > 0 && (
+              <>
+                <h4>Images ({piece.images.length})</h4>
+                <ImageGrid files={piece.images} />
+              </>
+            )}
+          </details>
+        )}
+
         {piece.references.length > 0 && <References files={piece.references} />}
       </div>
     </div>
