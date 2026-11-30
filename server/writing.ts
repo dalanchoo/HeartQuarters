@@ -3,7 +3,9 @@
 // Layout it understands:
 //   Writing\My Journey\2022-02 – Kinbaku\
 //     Drafts\*.docx               the drafts
-//     Substack Metadata\*.png     the post's preview image
+//     Submissions\*.docx          copies sent to other outlets (Drafts\Submissions\ also works)
+//     Packaging\V01\              like a video: Substack.md, Notes.md, Thumbnail\Thumbnail.png (+ Thumbnail\Source\)
+//     Substack Metadata\*.png     the older home of the preview image, still read
 //     Substack Link.txt           the published Substack URL (one line)
 //     anything else               photos / videos used in the piece
 //   Writing\My Reflections\<piece>\...
@@ -13,7 +15,7 @@ import path from 'node:path';
 import mammoth from 'mammoth';
 import { config, safeResolve } from './config.js';
 import { checkFolderName } from './create.js';
-import { requireFolder, type FileRef } from './projects.js';
+import { NOTES_FILE, requireFolder, type FileRef, type PackagingVersion } from './projects.js';
 import { makeFolder, moveFile, readText, readable, writable, writeFile } from './safe-files.js';
 import { buildDocx, describeDocument, saveDocument } from './script.js';
 
@@ -41,7 +43,10 @@ export interface WritingDetail extends WritingSummary {
   substackUrl: string | null;
   drafts: FileRef[];
   googleDocs: { name: string; url: string }[];
+  /** The newest packaging version's thumbnail first, then any images in the older Substack Metadata folder. */
   previews: FileRef[];
+  /** Packaging\V01, V02... oldest first, read the same way as a video's. */
+  packaging: PackagingVersion[];
   images: FileRef[];
   videos: FileRef[];
   submissions: WritingSubmission[];
@@ -240,14 +245,47 @@ export function saveSubmissionStatus(id: string, filePath: string, status: unkno
   return { status };
 }
 
+/**
+ * A writing's Packaging\V01, V02... folders, oldest first, shaped like a video's versions: text files (Substack.md...),
+ * Notes.md, and images outside Source\ and Backups\ folders.
+ */
+function readPackaging(dir: string, files: string[]): PackagingVersion[] {
+  const byVersion = new Map<string, string[]>();
+  for (const f of files) {
+    const [first, version, ...rest] = path.relative(dir, f).split(path.sep);
+    if (first.toLowerCase() !== 'packaging' || !/^V\d+$/i.test(version ?? '') || rest.length === 0) continue;
+    byVersion.set(version, [...(byVersion.get(version) ?? []), f]);
+  }
+  const number = (v: string) => Number(v.slice(1));
+  return [...byVersion.keys()].sort((a, b) => number(a) - number(b)).map((version) => {
+    const vDir = path.join(dir, 'Packaging', version);
+    const refs = byVersion.get(version)!.map((f) => toRef(f, vDir)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const ext = (f: FileRef) => path.extname(f.name).toLowerCase();
+    const isNotes = (f: FileRef) => f.name.toLowerCase() === NOTES_FILE.toLowerCase();
+    const inArt = (f: FileRef) => f.name.split('/').slice(0, -1).some((p) => ['source', 'backups'].includes(p.toLowerCase()));
+    return {
+      name: version,
+      path: rel(vDir),
+      docs: refs.filter((f) => ['.md', '.txt'].includes(ext(f)) && !isNotes(f)),
+      notes: refs.find(isNotes) ?? null,
+      covers: refs.filter((f) => IMAGE_EXTS.has(ext(f)) && !inArt(f)),
+    };
+  });
+}
+
 export function readWriting(id: string): WritingDetail {
   const { section, folder, dir } = writingFolderDir(id);
 
   const all = allFiles(dir);
   const files = all.filter((f) => !inSubmissions(dir, f));
   const ext = (f: string) => path.extname(f).toLowerCase();
-  const inMetadata = (f: string) => path.relative(dir, f).split(path.sep)[0].toLowerCase() === 'substack metadata';
+  const top = (f: string) => path.relative(dir, f).split(path.sep)[0].toLowerCase();
+  const inMetadata = (f: string) => top(f) === 'substack metadata';
   const byName = (a: FileRef, b: FileRef) => a.name.localeCompare(b.name, undefined, { numeric: true });
+  const packaging = readPackaging(dir, files);
+  const newestThumbnail = packaging.findLast((v) => v.covers.length > 0)?.covers
+    .find((c) => /(^|\/)Thumbnail\.(png|jpe?g|webp)$/i.test(c.name));
+  const loose = files.filter((f) => top(f) !== 'packaging');
 
   const googleDocs = files
     .filter((f) => ext(f) === '.gdoc')
@@ -280,9 +318,13 @@ export function readWriting(id: string): WritingDetail {
     substackUrl: readSubstackLink(dir),
     drafts: files.filter((f) => ext(f) === '.docx').map((f) => toRef(f, dir)).sort(byName),
     googleDocs,
-    previews: files.filter((f) => IMAGE_EXTS.has(ext(f)) && inMetadata(f)).map((f) => toRef(f, dir)).sort(byName),
-    images: files.filter((f) => IMAGE_EXTS.has(ext(f)) && !inMetadata(f)).map((f) => toRef(f, dir)).sort(byName),
-    videos: files.filter((f) => VIDEO_EXTS.has(ext(f))).map((f) => toRef(f, dir)).sort(byName),
+    previews: [
+      ...(newestThumbnail ? [newestThumbnail] : []),
+      ...files.filter((f) => IMAGE_EXTS.has(ext(f)) && inMetadata(f)).map((f) => toRef(f, dir)).sort(byName),
+    ],
+    packaging,
+    images: loose.filter((f) => IMAGE_EXTS.has(ext(f)) && !inMetadata(f)).map((f) => toRef(f, dir)).sort(byName),
+    videos: loose.filter((f) => VIDEO_EXTS.has(ext(f))).map((f) => toRef(f, dir)).sort(byName),
     submissions: submittedFiles.map((f) => toRef(f, dir)).sort(byName).map((file) => ({
       ...file,
       name: file.name.split('/').slice(submissionsFolderIndex(file.name.split('/')) + 1).join('/'),

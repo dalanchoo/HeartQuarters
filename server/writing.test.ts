@@ -74,6 +74,45 @@ describe('new Substack writing', () => {
   });
 });
 
+describe('writing packaging versions', () => {
+  it('reads versions like a video and shows the newest thumbnail before the older preview', () => {
+    const id = 'My Journey/2026-02 – Story';
+    const put = (rel: string, text: string) => {
+      const file = path.join(config.writingDir, id, rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+    };
+    put('Packaging/V01/Substack.md', '## Title\nOld');
+    put('Packaging/V01/Thumbnail/Thumbnail.png', 'v1');
+    put('Packaging/V02/Substack.md', '## Title\nNew');
+    put('Packaging/V02/Notes.md', 'Tried a calmer image.');
+    put('Packaging/V02/Thumbnail/Thumbnail.jpg', 'v2');
+    put('Packaging/V02/Thumbnail/Source/Art.png', 'art');
+    put('Packaging/V10/Substack.md', '## Title\nNo image yet');
+    put('Packaging/Ideas.png', 'not a version');
+
+    const detail = readWriting(id);
+    expect(detail.packaging.map((v) => v.name)).toEqual(['V01', 'V02', 'V10']);
+    expect(detail.packaging[1]).toMatchObject({
+      path: `${id}/Packaging/V02`,
+      docs: [{ name: 'Substack.md' }],
+      notes: { name: 'Notes.md' },
+      covers: [{ name: 'Thumbnail/Thumbnail.jpg' }],
+    });
+    expect(detail.previews.map((p) => p.path)).toEqual([
+      `${id}/Packaging/V02/Thumbnail/Thumbnail.jpg`,
+      `${id}/Substack Metadata/Preview.png`,
+    ]);
+    expect(detail.images.map((i) => i.name)).toEqual(['photo.jpg', 'Substack Metadata 2.png']);
+  });
+
+  it('keeps showing the Substack Metadata preview when there is no packaging', () => {
+    const detail = readWriting('My Journey/2026-02 – Story');
+    expect(detail.packaging).toEqual([]);
+    expect(detail.previews.map((p) => p.name)).toEqual(['Substack Metadata/Preview.png']);
+  });
+});
+
 describe('writing submissions', () => {
   const id = 'My Reflections/Other';
   const first = `${id}/Submissions/Submission A.docx`;
