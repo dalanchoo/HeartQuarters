@@ -78,6 +78,7 @@ import {
   clearPiece,
   generatePiece,
   notePiece,
+  noteWithFiles,
   pieceState,
   pieceRun,
   stopPiece,
@@ -646,9 +647,10 @@ app.post('/api/shorts/propose', handle((req, res) => {
   res.json(startShortsProposal(video, hasRetention(video), parseAi(req.body?.ai)));
 }));
 
-// { video, job: "shorts" or "short-S07", text, ai }
+// { video, job: "shorts" or "short-S07", text, ai, files }: files are names from /api/chat/upload (pasted screenshots).
 app.post('/api/shorts/note', handle((req, res) => {
-  res.json(sendNote(String(req.body?.video ?? ''), String(req.body?.text ?? ''), parseShortsJob(req.body?.job), parseAi(req.body?.ai)));
+  const { forAi, said } = noteWithFiles(req.body?.text, req.body?.files);
+  res.json(sendNote(String(req.body?.video ?? ''), forAi, parseShortsJob(req.body?.job), parseAi(req.body?.ai), said));
 }));
 
 app.post('/api/shorts/stop', handle((req, res) => {

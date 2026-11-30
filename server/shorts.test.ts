@@ -24,6 +24,7 @@ import {
   shortsOverview,
   generatePiece,
   notePiece,
+  noteWithFiles,
   pieceState,
   pieceJob,
 } from './shorts';
@@ -142,6 +143,16 @@ describe("a card's AI box, the same for the longform and each short", () => {
     expect(run.messages.filter((m) => m.from === 'john').at(-1)!.text).toBe('Look at the attached file(s).\n\n📎 shot.png');
     expect(run.messages.at(-1)!.text).toContain(chatFilePath(shot.name));
     expect(() => notePiece(NUMBERED, NAME, 'x', 'claude', ['../../secret.txt'])).toThrow();
+  });
+
+  it('turns a note with pasted files into what the AI reads and what John sees (also used by the shorts plan chat)', () => {
+    const shot = uploadChatFile('graph.png', Buffer.from('png bytes'));
+    expect(noteWithFiles(' Just words ')).toEqual({ forAi: 'Just words', said: 'Just words' });
+    const { forAi, said } = noteWithFiles('Cut here', [shot.name, shot.name]);
+    expect(said).toBe('Cut here\n\n📎 graph.png');
+    expect(forAi.split(chatFilePath(shot.name)).length - 1).toBe(1);
+    expect(() => noteWithFiles('  ', [])).toThrow(/empty/);
+    expect(() => noteWithFiles('x', 'graph.png')).toThrow(/Invalid file list/);
   });
 
   it("Generate makes the longform's first cut when it has none", async () => {

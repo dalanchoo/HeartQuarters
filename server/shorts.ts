@@ -446,23 +446,31 @@ export function pieceRun(video: string, piece: string): ClaudeRun | null {
 
 /** John's note to a piece's AI. Without a conversation yet, it starts one that knows which piece and skill it's about. */
 export function notePiece(video: string, piece: string, text: unknown, ai: AiId, files: unknown = []): ClaudeRun {
-  const typed = String(text ?? '').trim();
-  const attached = attachedFiles(files);
-  if (!typed && !attached.length) throw new Error('The note is empty.');
-  const note = typed || 'Look at the attached file(s).';
-  // The AI gets each file's full path to open; the conversation shows John just their names.
-  const forAi = attached.length
-    ? `${note}\n\nJohn attached ${attached.length === 1 ? 'this file' : 'these files'}. Open and look at each one before you answer ` +
-      `(view images with your file-reading tool):\n${attached.map((f) => `- ${f.path}`).join('\n')}`
-    : note;
-  const said = attached.length ? `${note}\n\n📎 ${attached.map((f) => f.name).join(', ')}` : note;
+  const { forAi, said } = noteWithFiles(text, files);
   const { job, draft } = pieceJob(video, piece);
   if (getRun(video, job)) return askInConversation(video, job, draft, forAi, said, ai);
   const videoDir = safeResolve('projects', video);
   return askInConversation(video, job, draft, pieceNotePrompt(videoDir, job, draft, forAi), said, ai);
 }
 
-/** Files John pasted or attached to a note: names of files already uploaded to the Chat files folder. */
+/**
+ * A note with any files John pasted or dropped (names of files already uploaded to the Chat files folder).
+ * The AI gets each file's full path to open (`forAi`); the conversation shows John just their names (`said`).
+ */
+export function noteWithFiles(text: unknown, files: unknown = []): { forAi: string; said: string } {
+  const typed = String(text ?? '').trim();
+  const attached = attachedFiles(files);
+  if (!typed && !attached.length) throw new Error('The note is empty.');
+  const note = typed || 'Look at the attached file(s).';
+  if (!attached.length) return { forAi: note, said: note };
+  return {
+    forAi:
+      `${note}\n\nJohn attached ${attached.length === 1 ? 'this file' : 'these files'}. Open and look at each one before you answer ` +
+      `(view images with your file-reading tool):\n${attached.map((f) => `- ${f.path}`).join('\n')}`,
+    said: `${note}\n\n📎 ${attached.map((f) => f.name).join(', ')}`,
+  };
+}
+
 function attachedFiles(files: unknown): { name: string; path: string }[] {
   if (files === undefined || files === null) return [];
   if (!Array.isArray(files)) throw new Error('Invalid file list.');

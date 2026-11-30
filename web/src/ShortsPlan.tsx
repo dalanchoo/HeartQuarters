@@ -111,9 +111,9 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
     postJson('/api/shorts/propose', { video, ai }).then(refresh, fail);
   };
   const stop = (job: string) => postJson('/api/shorts/stop', { video, job }).then(refresh, fail);
-  const send = (job: string, text: string) => {
+  const send = (job: string, text: string, files: string[]) => {
     setError(null);
-    postJson('/api/shorts/note', { video, job, text, ai }).then(refresh, fail);
+    postJson('/api/shorts/note', { video, job, text, ai, files }).then(refresh, fail);
   };
   const save = (shorts: PlannedShort[], rejected: PlannedShort[]) => {
     setError(null);
@@ -176,7 +176,7 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
         }}
         onMake={() => make(s)}
         onRegenerate={() => make(s, 'regenerate')}
-        onSend={(text) => send(`short-${s.id}`, text)}
+        onSend={(text, files) => send(`short-${s.id}`, text, files)}
         onStop={() => stop(`short-${s.id}`)}
       />
     );
@@ -228,7 +228,8 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
             run={run}
             ai={ai}
             placeholder="An answer, or what to change in the list"
-            onSend={(text) => send('shorts', text)}
+            allowFiles
+            onSend={(text, files) => send('shorts', text, files)}
             onStop={() => stop('shorts')}
           />
         </details>
@@ -320,7 +321,7 @@ function ShortCard({
   onMove: () => void;
   onMake: () => void;
   onRegenerate: () => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, files: string[]) => void;
   onStop: () => void;
 }) {
   // The insides, the video above all, exist only while the card is open.
@@ -471,6 +472,7 @@ function ShortCard({
               run={build}
               ai={ai}
               placeholder="What to change, or what you changed yourself in CapCut"
+              allowFiles
               onSend={onSend}
               onStop={onStop}
             />
