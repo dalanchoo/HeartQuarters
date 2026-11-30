@@ -916,9 +916,9 @@ function PieceCard({
           <YouTubeLinkBar piece={piece} link={link} />
         </details>
       )}
+      {relatedWriting}
       {piece.kind !== 'reel' && <AboutVideoSection key={`about-${piece.path}`} piece={piece.path} />}
       {piece.kind !== 'reel' && <ScriptSection key={`script-${piece.path}`} piece={piece.path} onSaved={reloadDocs} />}
-      {relatedWriting}
 
       <details className="yt-section" open>
         <summary>Versions</summary>
