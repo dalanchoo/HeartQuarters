@@ -4,7 +4,11 @@ import { DocumentEditor } from './DocumentEditor';
 import type { SubmissionStatus, WritingSubmission } from '../../server/writing';
 import { RelatedProjects } from './RelatedProjects';
 import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
-import { PackagingDocShort, usePackagingDocs } from './PackagingDoc';
+import { lockDocs, usePackagingDocs } from './PackagingDoc';
+import { ThumbnailImport } from './ThumbnailImport';
+import { LockSwitch } from './LockSwitch';
+import { PackagingChoice } from './PackagingChoice';
+import { VersionCompare } from './VersionCompare';
 import { VersionNotes } from './VersionNotes';
 import {
   fileUrl,
@@ -433,117 +437,178 @@ function References({ files }: { files: FileRef[] }) {
 
 const THUMBNAIL_RE = /(^|\/)Thumbnail\.(png|jpe?g|webp)$/i;
 
+const SUBSTACK_FILE_RE = /(^|\/)substack\.md$/i;
+
 /**
- * Packaging\V01, V02... for a writing, laid out like a video's: pick a version, its thumbnail beside its
- * Substack.md fields (each with Copy), and its Notes.
+ * A writing's Packaging\V01, V02... laid out like a video's: a Versions section (thumbnail on the left; Import
+ * Thumbnail, the version buttons, folder, delete, clone, lock and notes on the right), then View and Compare Packaging.
+ * Older versions are locked, like a video's: unlock one to change it.
  */
 function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChanged: () => Promise<void> }) {
   const versions = piece.packaging;
   const [chosen, setChosen] = useState<string | null>(null);
   const version = versions.find((v) => v.name === chosen) ?? versions.at(-1) ?? null;
-  const docs = usePackagingDocs(version?.docs ?? [], 0, 'writing');
+  // One version at most is unlocked, and it's the selected one. A version just made starts unlocked.
+  const [unlocked, setUnlocked] = useState<string | null>(null);
+  const locked = !!version && unlocked !== version.path;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const thumbnail = version?.covers.find((c) => THUMBNAIL_RE.test(c.name));
 
-  const newVersion = async () => {
+  const run = async (work: () => Promise<void>) => {
     setBusy(true);
     setError(null);
     try {
-      const made = await postJson<{ name: string }>('/api/writing/packaging/new-version', { id: piece.id });
-      await onChanged();
-      setChosen(made.name);
+      await work();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   };
+  const makeVersion = (source?: string) => run(async () => {
+    const made = await postJson<{ name: string; path: string }>('/api/writing/packaging/new-version', { id: piece.id, source });
+    await onChanged();
+    setChosen(made.name);
+    setUnlocked(made.path);
+  });
+  const deleteVersion = () => {
+    if (!version || !window.confirm(`Delete packaging version ${version.name}? It moves to HeartQuarters Trash with all its files. The writing and the other versions stay.`)) return;
+    void run(async () => {
+      await postJson('/api/packaging/trash-version', { piece: piece.id, source: version.path, root: 'writing' });
+      setChosen(null);
+      setUnlocked(null);
+      await onChanged();
+    });
+  };
+  const select = (name: string) => {
+    setChosen(name);
+    setUnlocked(null);
+  };
+  const toggleLock = (path: string) => {
+    const v = versions.find((x) => x.path === path);
+    if (!v) return;
+    if (unlocked === path) return setUnlocked(null);
+    setChosen(v.name);
+    setUnlocked(path);
+  };
 
   return (
-    <details className="yt-section" open>
-      <summary>
-        Packaging{' '}
-        {version && <span className="muted">{version.name} · {versions.length} {versions.length === 1 ? 'version' : 'versions'}</span>}
-      </summary>
-      {!version ? (
-        <div className="draft-actions">
-          <button className="small" disabled={busy} onClick={() => void newVersion()}>{busy ? 'Starting…' : 'Start Packaging'}</button>
-          <span className="muted small-text">
-            Makes Packaging\V01 with a Substack.md for the title and subtitle.
-            {piece.previews.length > 0 && ' The preview image above stays in Substack Metadata until it’s moved.'}
-          </span>
+    <>
+      <details className="yt-section" open>
+        <summary>Versions</summary>
+        {/* Two columns: the thumbnail on the left; its versions, notes and folder buttons on the right. */}
+        <div className="piece-body">
+          <div className="piece-media">
+            {thumbnail ? (
+              <a className="cover-main" href={fileUrl('writing', thumbnail.path)} target="_blank" rel="noreferrer" title="Thumbnail (click for full size)">
+                <img src={thumbUrl('writing', thumbnail.path, 640)} alt={`${version!.name} thumbnail`} />
+              </a>
+            ) : (
+              <p className="muted">{version ? `No thumbnail in ${version.name}.` : 'No thumbnail yet.'}</p>
+            )}
+            <div className="versions piece-actions">
+              <button className="small" onClick={() => openInExplorer('writing', piece.id)}>Open Writing Folder</button>
+            </div>
+          </div>
+
+          <div className="piece-docs">
+            {version && <ThumbnailImport key={version.path} piece={piece.id} version={version.path} versions={versions} locked={locked} onSaved={() => void onChanged()} root="writing" />}
+            {!version && (
+              <div>
+                <p className="muted">No packaging yet.</p>
+                <button disabled={busy} onClick={() => void makeVersion()}>{busy ? 'Creating…' : 'Create V01'}</button>
+              </div>
+            )}
+            {version && (
+              <details className="yt-section version-drafts" open>
+                <summary>Versions ({versions.length})</summary>
+                <div className="versions">
+                  {versions.map((v) => (
+                    <div key={v.path} className="version-choice">
+                      <button className={`version small ${v === version ? 'active' : ''}`} onClick={() => { if (v !== version) select(v.name); }}>{v.name}</button>
+                    </div>
+                  ))}
+                </div>
+                <div className="versions version-actions">
+                  <button className="small" onClick={() => openInExplorer('writing', version.path)}>Open {version.name} Folder</button>
+                  <button className="small danger-outline" disabled={busy || locked} onClick={deleteVersion}>Delete Version</button>
+                  <button className="small" disabled={busy} title={`Copies ${version.name}'s Substack.md into a new version. Add its own thumbnail there.`} onClick={() => void makeVersion(version.path)}>
+                    {busy ? 'Copying…' : `Clone ${version.name}`}
+                  </button>
+                  <LockSwitch locked={locked} name={version.name} onToggle={() => toggleLock(version.path)} />
+                </div>
+                <VersionNotes key={`notes-${version.path}`} version={version} locked={locked} root="writing" />
+              </details>
+            )}
+          </div>
         </div>
-      ) : (
-        <>
-          <div className="versions">
-            {versions.map((v) => (
-              <button key={v.path} className={`version small ${v === version ? 'active' : ''}`} onClick={() => setChosen(v.name)}>
-                {v.name}
-              </button>
-            ))}
-            <button className="small" disabled={busy} onClick={() => void newVersion()}>{busy ? 'Making…' : 'New Version'}</button>
-            <button className="small" onClick={() => openInExplorer('writing', version.path)}>Open Folder</button>
-          </div>
-          <div className="piece-body">
-            <div className="piece-media">
-              {thumbnail ? (
-                <a className="cover-main" href={fileUrl('writing', thumbnail.path)} target="_blank" rel="noreferrer"
-                   title="Thumbnail (click for full size)">
-                  <img src={thumbUrl('writing', thumbnail.path, 640)} alt={`${version.name} thumbnail`} />
-                </a>
-              ) : (
-                <WritingThumbnailImport key={version.path} id={piece.id} version={version.path} onSaved={onChanged} />
-              )}
-            </div>
-            <div className="piece-docs">
-              {docs.map((d) => <PackagingDocShort key={d.file.path} doc={d} />)}
-              {docs.length === 0 && <p className="muted">No Substack.md in this version.</p>}
-              <VersionNotes key={version.path} version={version} root="writing" />
-            </div>
-          </div>
-        </>
-      )}
-      {error && <p className="error">{error}</p>}
-    </details>
+        {error && <p className="error">{error}</p>}
+      </details>
+      {version && <WritingPackagingCompare key={version.path} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onChanged={onChanged} />}
+    </>
   );
 }
 
-/** Adds the one image a version holds, saved as Thumbnail\Thumbnail.png (or .jpg). */
-function WritingThumbnailImport({ id, version, onSaved }: { id: string; version: string; onSaved: () => Promise<void> }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const save = async () => {
-    if (!file) return;
-    setBusy(true);
-    setMessage('');
-    try {
-      if (file.size > 2_000_000) throw new Error('Choose an image up to 2 MB.');
-      const data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error('Could not read the image.'));
-        reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
-        reader.readAsDataURL(file);
-      });
-      await postJson('/api/packaging/import-thumbnail', { piece: id, version, data, root: 'writing' });
-      await onSaved();
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
+/**
+ * View and Compare Packaging, like a video's: view one version's Substack.md, or put two side by side and copy fields
+ * (or the thumbnail) from one into the unlocked one. Substack can't be written to, so there's no Substack column.
+ */
+function WritingPackagingCompare({ versions, version, locked, unlocked, onToggleLock, onChanged }: {
+  versions: WritingDetail['packaging'];
+  version: WritingDetail['packaging'][number];
+  locked: boolean;
+  unlocked: string | null;
+  onToggleLock: (path: string) => void;
+  onChanged: () => Promise<void>;
+}) {
+  const withFile = versions.filter((v) => v.docs.some((d) => SUBSTACK_FILE_RE.test(d.name)));
+  const order = withFile.map((v) => v.path);
+  const [left, setLeft] = useState(version.path);
+  const [right, setRight] = useState('');
+  const [dirty, setDirty] = useState(false);
+  const [open, setOpen] = useState(false);
+  const file = version.docs.find((d) => SUBSTACK_FILE_RE.test(d.name));
+  const loaded = usePackagingDocs(file ? [file] : [], 0, 'writing');
+  const doc = locked ? lockDocs(loaded)[0] : loaded[0];
+  const label = (path: string) => {
+    const v = versions.find((x) => x.path === path);
+    return v ? `${v.name} ${v.path === unlocked ? '🔓' : '🔒'}${v.path === version.path ? ' (Selected)' : ''}` : path;
   };
+  const change = (side: 'left' | 'right', value: string) => {
+    if (dirty && !window.confirm('You have unapplied changes. Discard them and change the comparison?')) return;
+    setDirty(false);
+    if (side === 'left') {
+      setLeft(value);
+      if (order.indexOf(right) <= order.indexOf(value)) setRight('');
+    } else setRight(value);
+  };
+  const shown = (right ? [left, right] : [left]).map((p) => versions.find((v) => v.path === p)).filter((v): v is typeof version => !!v);
+
   return (
-    <div className="block">
-      <p className="muted">No thumbnail in this version.</p>
-      <label className="small-text">Add Thumbnail{' '}
-        <input type="file" accept="image/png,image/jpeg" disabled={busy} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setMessage(''); }} />
-      </label>
-      {file && <button className="small" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save Thumbnail'}</button>}
-      <p className="muted small-text">A PNG or JPEG up to 2 MB. A version holds one image; for a different one, make a New Version.</p>
-      {message && <p className="error small-text">{message}</p>}
-    </div>
+    <details className="yt-section" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>View and Compare Packaging</summary>
+      {!file ? <p className="muted">No Substack.md in {version.name}.</p> : (
+        <>
+          <div className="compare-columns">
+            <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="First Selection" value={left} options={order} label={label} onChange={(v) => change('left', v)} /></div>
+            <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Compare With" value={right} options={['', ...order.slice(order.indexOf(left) + 1)]} label={(v) => (v ? label(v) : 'None — View One')} onChange={(v) => change('right', v)} /></div>
+          </div>
+          <div className={right ? 'compare-columns compare-names' : 'compare-names'}>
+            {shown.map((v) => (
+              <div key={v.path} className="compare-name">
+                <strong>{v.name}</strong>
+                <LockSwitch locked={unlocked !== v.path} name={v.name} onToggle={() => onToggleLock(v.path)} />
+              </div>
+            ))}
+          </div>
+          {shown.length > 0 && !shown.some((v) => v.path === unlocked) && <p className="lock-hint">Unlock {shown.map((v) => v.name).join(' or ')} to edit it or copy into it.</p>}
+          {doc ? (
+            <VersionCompare key={`${left}|${right}|${unlocked ?? ''}`} versions={withFile} version={version} doc={doc} locked={locked} onChanged={() => void onChanged()} left={left} right={right} onDirty={setDirty} root="writing" file={SUBSTACK_FILE_RE} />
+          ) : <p className="muted">Loading Version…</p>}
+        </>
+      )}
+    </details>
   );
 }
 

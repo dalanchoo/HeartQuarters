@@ -168,6 +168,17 @@ describe('writing packaging versions', () => {
     expect(() => savePackagingThumbnail(id, `${id}/Drafts`, png, 'writing')).toThrow(/Choose a version/);
   });
 
+  it('clones the chosen version, not just the newest', () => {
+    const id = 'My Reflections/Other';
+    const v01 = newWritingPackagingVersion(id).path;
+    fs.writeFileSync(path.join(config.writingDir, v01, 'Substack.md'), '## Title\nFirst');
+    newWritingPackagingVersion(id);
+    fs.writeFileSync(path.join(config.writingDir, id, 'Packaging', 'V02', 'Substack.md'), '## Title\nSecond');
+    expect(newWritingPackagingVersion(id, v01).name).toBe('V03');
+    expect(fs.readFileSync(path.join(config.writingDir, id, 'Packaging', 'V03', 'Substack.md'), 'utf8')).toBe('## Title\nFirst');
+    expect(() => newWritingPackagingVersion(id, 'My Wisdom/NVC/Packaging/V01')).toThrow(/version of this writing/);
+  });
+
   it('copies a thumbnail between a writing’s versions and moves a deleted version to the trash', () => {
     const id = 'My Reflections/Other';
     const v01 = newWritingPackagingVersion(id).path;

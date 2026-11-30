@@ -22,6 +22,12 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
+- **A writing's page follows a video's (2026-11-29).** Order: a collapsed Substack section (orange icon, link,
+  Open on Substack), Related Videos, Versions, View and Compare Packaging, Submissions, Images, Draft, Reference.
+  Versions is laid out like a video's (thumbnail and Open Writing Folder on the left; Import Thumbnail, Versions (n),
+  Open Vxx Folder, Delete Version, Clone Vxx, Lock switch and Notes on the right). Older versions start locked.
+  View and Compare Packaging reuses the video's version compare on Substack.md; there's no Substack column, since
+  HeartQuarters can't send changes to Substack. Clone copies Substack.md only, so the new version gets its own image.
 - **Substack.md is filled from the published posts (2026-11-29).** `npm run import-substack-packaging` reads
   Substack's archive list (it pages with `nextCursor`; `SubstackDownloader.py` was fixed the same way, original in
   `.bak`), pairs each writing with its post, and fills only blank Title, Subtitle, SEO Title, SEO Description,

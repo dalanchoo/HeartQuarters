@@ -530,7 +530,7 @@ app.post('/api/writing/link', handle((req, res) => {
 }));
 
 app.post('/api/writing/packaging/new-version', handle((req, res) => {
-  res.status(201).json(newWritingPackagingVersion(String(req.body?.id ?? '')));
+  res.status(201).json(newWritingPackagingVersion(String(req.body?.id ?? ''), req.body?.source ? String(req.body.source) : undefined));
 }));
 
 app.post('/api/writing/submission/status', handle((req, res) => {

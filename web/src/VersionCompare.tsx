@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { fileStamp, getText, postJson, thumbUrl, type FileRef, type PackagingVersion } from './api';
+import { fileStamp, getText, postJson, thumbUrl, type FileRef, type PackagingVersion, type RootId } from './api';
 import type { LoadedDoc } from './PackagingDoc';
 import { parseFields, sortTags, undoFieldEdit } from './packaging';
 import { comparisonLabels, copyVersionFields } from './versionFields';
@@ -16,17 +16,19 @@ import { setFieldValue } from './packaging';
 import { fieldKey } from './fieldSuggestions';
 import { PackagingChoice } from './PackagingChoice';
 
-const youtubeFile = (version?: PackagingVersion) => version?.docs.find(d => /(^|\/)youtube\.md$/i.test(d.name));
+const YOUTUBE_FILE = /(^|\/)youtube\.md$/i;
+/** The platform file each version is compared by: YouTube.md for a video, Substack.md for a writing. */
+const platformFile = (version: PackagingVersion | undefined, file: RegExp) => version?.docs.find(d => file.test(d.name));
 const thumbnail = (version?: PackagingVersion) => version?.covers.find(c => /(^|\/)thumbnail\.(png|jpe?g)$/i.test(c.name));
 
-function useVersionText(path: string, version: PackagingVersion | undefined, currentPath: string, doc: LoadedDoc) {
+function useVersionText(path: string, version: PackagingVersion | undefined, currentPath: string, doc: LoadedDoc, root: RootId, fileRe: RegExp) {
   const [loaded, setLoaded] = useState<{ path: string; text: string | null; error?: string }>({ path: '', text: null });
-  const file = youtubeFile(version);
+  const file = platformFile(version, fileRe);
   useEffect(() => {
     if (!path || path === currentPath || !file) return;
     let active = true;
     setLoaded({ path, text: null });
-    void getText('projects', file.path).then(
+    void getText(root, file.path).then(
       text => { if (active) setLoaded({ path, text }); },
       e => { if (active) setLoaded({ path, text: null, error: e instanceof Error ? e.message : String(e) }); },
     );
@@ -41,7 +43,8 @@ function useVersionText(path: string, version: PackagingVersion | undefined, cur
 export interface GeneratedDraft { piece: string; text: string; image: FileRef | null; images: (FileRef & { label: string })[]; chooseImage: (path: string) => void }
 const DRAFT_VERSION: PackagingVersion = { name: 'Draft', path: DRAFT_SELECTION, docs: [], notes: null, covers: [] };
 
-export function VersionCompare({ versions, version, doc: originalDoc, locked, onChanged, left, right, onDirty, onReady, generated }: { versions: PackagingVersion[]; version: PackagingVersion; doc: LoadedDoc; locked: boolean; onChanged?: () => void; left: string; right: string; onDirty?: (dirty: boolean) => void; onReady?: (ready: boolean) => void; generated?: GeneratedDraft }) {
+export function VersionCompare({ versions, version, doc: originalDoc, locked, onChanged, left, right, onDirty, onReady, generated, root = 'projects', file = YOUTUBE_FILE }: { versions: PackagingVersion[]; version: PackagingVersion; doc: LoadedDoc; locked: boolean; onChanged?: () => void; left: string; right: string; onDirty?: (dirty: boolean) => void; onReady?: (ready: boolean) => void; generated?: GeneratedDraft; root?: RootId; file?: RegExp }) {
+  const youtubeFile = (v?: PackagingVersion) => platformFile(v, file);
   const draft = useStagedDoc(originalDoc);
   const doc = draft.doc;
   const [selected, setSelected] = useState<string[]>([]);
@@ -52,8 +55,8 @@ export function VersionCompare({ versions, version, doc: originalDoc, locked, on
   const isDraft = (path: string) => path === DRAFT_SELECTION && !!generated;
   const leftVersion = isDraft(left) ? DRAFT_VERSION : options.find(v => v.path === left);
   const rightVersion = isDraft(right) ? DRAFT_VERSION : options.find(v => v.path === right);
-  const leftLoaded = useVersionText(left, leftVersion, version.path, doc);
-  const rightLoaded = useVersionText(right, rightVersion, version.path, doc);
+  const leftLoaded = useVersionText(left, leftVersion, version.path, doc, root, file);
+  const rightLoaded = useVersionText(right, rightVersion, version.path, doc, root, file);
   // The Draft isn't a file: its text comes from Generate Packaging.
   const leftData = isDraft(left) ? { text: generated!.text, error: undefined } : leftLoaded;
   const rightData = isDraft(right) ? { text: generated!.text, error: undefined } : rightLoaded;
@@ -98,7 +101,7 @@ export function VersionCompare({ versions, version, doc: originalDoc, locked, on
       const fromDraft = sourceVersion === DRAFT_VERSION;
       if (labelsToCopy.length && !fromDraft) {
         const sourceDoc = youtubeFile(sourceVersion);
-        if (!sourceDoc || (await getText('projects', sourceDoc.path)) !== sourceText) throw new Error('The source version changed. Reload it before applying.');
+        if (!sourceDoc || (await getText(root, sourceDoc.path)) !== sourceText) throw new Error('The source version changed. Reload it before applying.');
       }
       if (draft.pending || labelsToCopy.length) {
         await draft.apply(labelsToCopy.length ? t => copyVersionFields(t, sourceText!, labelsToCopy) : undefined, targetBaseline.current ?? undefined);
@@ -113,7 +116,7 @@ export function VersionCompare({ versions, version, doc: originalDoc, locked, on
         onChanged?.();
       } else if (selected.includes('Thumbnail')) {
         if (!sourceThumb || !sourceVersion) throw new Error('The source version has no thumbnail.');
-        await postJson('/api/packaging/copy-thumbnail', { piece: version.path.replace(/\/Packaging\/[^/]+$/i, ''), source: sourceVersion.path, target: version.path, expected: targetThumb ? { size: targetThumb.size, modified: targetThumb.modified } : undefined, sourceExpected: { size: sourceThumb.size, modified: sourceThumb.modified } });
+        await postJson('/api/packaging/copy-thumbnail', { piece: version.path.replace(/\/Packaging\/[^/]+$/i, ''), source: sourceVersion.path, target: version.path, expected: targetThumb ? { size: targetThumb.size, modified: targetThumb.modified } : undefined, sourceExpected: { size: sourceThumb.size, modified: sourceThumb.modified }, root });
         setSelected([]);
         onChanged?.();
       }
@@ -140,7 +143,7 @@ export function VersionCompare({ versions, version, doc: originalDoc, locked, on
             const img = generated!.images.find(item => item.path === path);
             return img ? <img className="draft-thumb-option" src={thumbUrl('projects', img.path, 320, fileStamp(img))} alt={imageTitle(path)} title={imageTitle(path)} /> : path;
           }} /> : <span className="muted small-text">No draft images yet.</span>)}</div>
-          <div>{thumb ? <img className="lvy-thumb" src={thumbUrl('projects', thumb.path, 320, fileStamp(thumb))} alt={`${name} thumbnail`} /> : isDraft(side) ? null : '(empty)'}</div></div>;
+          <div>{thumb ? <img className="lvy-thumb" src={thumbUrl(root, thumb.path, 320, fileStamp(thumb))} alt={`${name} thumbnail`} /> : isDraft(side) ? null : '(empty)'}</div></div>;
       })}</div>
     </CopyDirectionFrame></div>}
     {ready && labels.map(label => {

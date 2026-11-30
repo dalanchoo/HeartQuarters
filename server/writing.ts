@@ -79,10 +79,13 @@ function allFiles(dir: string): string[] {
 }
 
 function toRef(full: string, base: string): FileRef {
+  const st = fs.statSync(readable(full, 'writing'));
   return {
     name: path.relative(base, full).split(path.sep).join('/'),
     path: rel(full),
-    size: fs.statSync(readable(full, 'writing')).size,
+    size: st.size,
+    // When it last changed: the screens use it to show a new image, and to check a file wasn't changed before copying.
+    modified: Math.round(st.mtimeMs),
   };
 }
 
@@ -262,10 +265,11 @@ export function substackTemplate(title = ''): string {
 }
 
 /**
- * Makes the writing's next packaging version (V01, V02...). It starts with the previous version's Substack.md, or a
- * blank one, and no thumbnail: one version holds one image, so a new image means a new version. Never replaces a file.
+ * Makes the writing's next packaging version (V01, V02...). It starts with the Substack.md of `source` (a version of this
+ * writing, e.g. "My Wisdom/NVC/Packaging/V01"), else of the newest version, else a blank one, and no thumbnail: one
+ * version holds one image, so a new image means a new version. Never replaces a file.
  */
-export function newWritingPackagingVersion(id: string): { name: string; path: string } {
+export function newWritingPackagingVersion(id: string, source?: string): { name: string; path: string } {
   const { dir } = writingFolderDir(id);
   const parent = makeFolder(path.join(dir, 'Packaging'), 'writing');
   const versions = fs.readdirSync(parent).flatMap((name) => {
@@ -273,11 +277,17 @@ export function newWritingPackagingVersion(id: string): { name: string; path: st
     return m ? [{ name, number: Number(m[1]) }] : [];
   }).sort((a, b) => a.number - b.number);
   const last = versions.at(-1);
+  let from = last?.name;
+  if (source) {
+    from = versions.find((v) => `${id}/Packaging/${v.name}` === source)?.name;
+    if (!from) throw new Error('Choose a version of this writing to copy.');
+  }
   const name = `V${String((last?.number ?? 0) + 1).padStart(2, '0')}`;
   const folder = writable(path.join(parent, name), 'writing');
   fs.mkdirSync(folder); // fails if it already exists
-  const previous = last && fs.readdirSync(path.join(parent, last.name)).find((f) => f.toLowerCase() === SUBSTACK_FILE.toLowerCase());
-  const text = previous ? readText(path.join(parent, last.name, previous), 'writing') : substackTemplate();
+  const fromDir = from ? writable(path.join(parent, from), 'writing') : null;
+  const previous = fromDir && fs.readdirSync(fromDir).find((f) => f.toLowerCase() === SUBSTACK_FILE.toLowerCase());
+  const text = previous ? readText(path.join(fromDir, previous), 'writing') : substackTemplate();
   writeFile(path.join(folder, SUBSTACK_FILE), text, { flag: 'wx' }, 'writing');
   return { name, path: rel(folder) };
 }
