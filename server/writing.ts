@@ -78,8 +78,13 @@ function toRef(full: string, base: string): FileRef {
   };
 }
 
+/** Where the `Submissions` folder sits in a file's folder parts (-1 if none), e.g. `Drafts/Submissions/x.docx` → 1. */
+function submissionsFolderIndex(parts: string[]) {
+  return parts.slice(0, -1).findIndex((part) => part.toLowerCase() === 'submissions');
+}
+
 function inSubmissions(dir: string, file: string) {
-  return path.relative(dir, file).split(path.sep)[0].toLowerCase() === 'submissions';
+  return submissionsFolderIndex(path.relative(dir, file).split(path.sep)) >= 0;
 }
 
 function describe(section: string, folder: string, existingFiles?: string[]): WritingSummary {
@@ -280,7 +285,7 @@ export function readWriting(id: string): WritingDetail {
     videos: files.filter((f) => VIDEO_EXTS.has(ext(f))).map((f) => toRef(f, dir)).sort(byName),
     submissions: submittedFiles.map((f) => toRef(f, dir)).sort(byName).map((file) => ({
       ...file,
-      name: file.name.split('/').slice(1).join('/'),
+      name: file.name.split('/').slice(submissionsFolderIndex(file.name.split('/')) + 1).join('/'),
       status: statuses[file.name] ?? 'unrecorded',
     })),
     submissionStatusError,
@@ -313,7 +318,7 @@ function writingDocxPath(relPath: string, submission = false): string {
       [piece, ...draft].some((part) => !part || /[. ]$|:/.test(part)) ||
       !SECTIONS.includes(section) || piece.startsWith(STAGING_PREFIX) ||
       draft.at(-1)?.startsWith('~$') ||
-      (draft.length > 1 && draft[0].toLowerCase() === 'submissions') !== submission) {
+      (submissionsFolderIndex(draft) >= 0) !== submission) {
     throw error;
   }
   const full = readable(safeResolve('writing', relPath), 'writing');

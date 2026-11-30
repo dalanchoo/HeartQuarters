@@ -106,6 +106,16 @@ describe('writing submissions', () => {
     await expect(saveWritingDraft(first, '<p>Edit</p>', 'missing')).rejects.toThrow(/Word draft not found/);
   });
 
+  it('finds submissions kept inside the Drafts folder', () => {
+    const inDrafts = `${id}/Drafts/Submissions/Lawrie_Piece_1545.docx`;
+    fs.mkdirSync(path.dirname(path.join(config.writingDir, inDrafts)), { recursive: true });
+    fs.writeFileSync(path.join(config.writingDir, inDrafts), 'submitted from drafts');
+    expect(readWriting(id).submissions).toMatchObject([{ name: 'Lawrie_Piece_1545.docx', path: inDrafts, status: 'unrecorded' }]);
+    expect(readWriting(id).drafts).toHaveLength(1);
+    expect(saveSubmissionStatus(id, inDrafts, 'not-accepted')).toEqual({ status: 'not-accepted' });
+    expect(readWriting(id).submissions[0].status).toBe('not-accepted');
+  });
+
   it('rejects drafts, invalid statuses, traversals, and an outside junction', () => {
     putSubmission();
     expect(() => saveSubmissionStatus(id, first, 'made-up')).toThrow(/valid submission status/);
