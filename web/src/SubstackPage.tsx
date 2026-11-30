@@ -275,7 +275,13 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
 
         {!piece.id.includes('/@') && <RelatedProjects key={piece.id} from="writing" id={piece.id} />}
 
-        {/* Top: the older Substack Metadata preview (until a packaging version has a thumbnail); videos and photos beside it. */}
+        {!piece.id.includes('/@') && <WritingPackaging key={piece.id} piece={piece} onChanged={refresh} />}
+
+        {(piece.submissions.length > 0) && (
+          <Submissions id={piece.id} initial={piece.submissions} loadError={piece.submissionStatusError} />
+        )}
+
+        {/* Above the draft: the older Substack Metadata preview (until a packaging version has a thumbnail); videos and photos beside it. */}
         {(showOldPreview || hasMedia) && <div className="piece-body" style={{ marginTop: 0 }}>
           {showOldPreview && <div className="piece-media">
             {piece.previews.length > 0 ? (
@@ -306,12 +312,6 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
             )}
           </div>
         </div>}
-
-        {!piece.id.includes('/@') && <WritingPackaging key={piece.id} piece={piece} onChanged={refresh} />}
-
-        {(piece.submissions.length > 0) && (
-          <Submissions id={piece.id} initial={piece.submissions} loadError={piece.submissionStatusError} />
-        )}
 
         {/* Below, full width: the drafts. */}
         <div className="piece-wide">
