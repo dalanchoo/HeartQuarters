@@ -22,10 +22,10 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
-- **Writings move to Packaging versions (2026-11-29; built, and run on Drive for 34 writings).**
-  `npm run migrate-writing-packaging` previews; `-- --apply` moves. Still in Substack Metadata, waiting for John
-  to pick with `--choose "<Section>/<Writing>=<image>"`: Ocean of Sadness, San Pedro Day 1, Hulks. Their
-  Substack.md Title/Subtitle are blank to fill in. The Substack page has a
+- **Writings move to Packaging versions (2026-11-29; done).** All 37 writings with Substack Metadata were moved
+  with `npm run migrate-writing-packaging` (John chose Ocean of Sadness → Thumbnail.png, San Pedro Day 1 →
+  Petroglyphs.jpg, Hulks → Manual.png). No Substack Metadata folders remain. The moved writings' Substack.md
+  Title/Subtitle are blank for John to fill in. The Substack page has a
   Packaging section: Start Packaging, version buttons, New Version (copies Substack.md, not the image), the
   version's thumbnail or Add Thumbnail, Title/Subtitle fields with Copy and Check Writing, and Notes. The old
   Substack Metadata preview shows at the top until a version has a thumbnail. Each writing gets
