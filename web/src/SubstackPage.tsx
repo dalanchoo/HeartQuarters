@@ -3,6 +3,7 @@ import { SidebarResizer } from './SidebarResizer';
 import { DocumentEditor } from './DocumentEditor';
 import type { SubmissionStatus, WritingSubmission } from '../../server/writing';
 import { RelatedProjects } from './RelatedProjects';
+import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { PackagingDocShort, usePackagingDocs } from './PackagingDoc';
 import { VersionNotes } from './VersionNotes';
 import {
@@ -246,11 +247,16 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
       </div>
 
       <div className="card">
-        <div className="substack-linkbar">
+        {/* Like a video's YouTube section: collapsed, with the platform's icon as its heading. */}
+        <details className="yt-section">
+          <summary aria-label="Substack" title="Substack"><SubstackIcon /></summary>
+          <p className="muted small-text" style={{ margin: '0.3rem 0' }}>
+            {piece.substackUrl ? 'Published on Substack' : 'Not linked to a Substack post yet'}
+          </p>
           <div className="yt-linkbar-row">
-            <span className="small-text">Substack Link</span>
             <input
               className="yt-link-input"
+              aria-label="Substack Link"
               value={url}
               disabled={savingLink}
               onChange={(e) => { setUrl(e.target.value); setLinkError(null); setLinkSaved(false); }}
@@ -263,15 +269,11 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
             >
               {savingLink ? 'Saving…' : piece.substackUrl ? 'Change Link' : 'Save Link'}
             </button>
-            {piece.substackUrl && (
-              <a className="button-link small" href={piece.substackUrl} target="_blank" rel="noreferrer">
-                Open on Substack ↗
-              </a>
-            )}
+            {piece.substackUrl && <SubstackOpenLink href={piece.substackUrl} />}
           </div>
           {linkError && <p className="error small-text" style={{ margin: '0.3rem 0 0' }}>{linkError}</p>}
           {linkSaved && <p className="muted small-text" style={{ margin: '0.3rem 0 0' }}>Saved to Substack Link.txt.</p>}
-        </div>
+        </details>
 
         {!piece.id.includes('/@') && <RelatedProjects key={piece.id} from="writing" id={piece.id} />}
 

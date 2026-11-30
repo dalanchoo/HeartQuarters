@@ -35,8 +35,8 @@ button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0 0 #a8
 button:focus-visible, .button-link:focus-visible, .action-menu > summary:focus-visible, .new-version > summary:focus-visible { outline: 3px solid #508ee2; outline-offset: 2px; }
 button:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
 button.small { min-height: 24px; padding: 0.1rem 0.7rem; font-size: 0.9rem; text-transform: none; letter-spacing: 0; }
-button:has(> .youtube-icon) { display: inline-flex; align-items: center; gap: 0.35rem; }
-.youtube-icon { display: inline-block; vertical-align: middle; position: relative; top: 1px; flex: none; }
+button:has(> .youtube-icon), button:has(> .substack-icon) { display: inline-flex; align-items: center; gap: 0.35rem; }
+.youtube-icon, .substack-icon { display: inline-block; vertical-align: middle; position: relative; top: 1px; flex: none; }
 
 /* Native dropdowns keep their keyboard and screen-reader behavior while matching the searchable pickers. */
 select {
@@ -333,7 +333,6 @@ pre.raw { white-space: pre-wrap; background: var(--bg); padding: 0.5rem 0.6rem; 
 .child-card .muted { margin-left: auto; font-size: 0.85rem; }
 
 /* Substack */
-.substack-linkbar { padding-bottom: 0.65rem; margin-bottom: 0.65rem; border-bottom: 1px solid var(--line); }
 .sidebar-section > summary { font-weight: 600; padding: 0.5rem 0.6rem 0.3rem; cursor: pointer; }
 .button-link { font-size: 0.9rem; font-weight: 600; min-height: 24px; padding: 0.1rem 0.75rem; border-radius: 7px; border: 1px solid #b5bdc9;
                background: #edf1f7; color: #273b58; text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; box-shadow: 0 2px 0 #a8b1bf; }
@@ -1046,7 +1045,7 @@ button.script-color-swatch:hover:not(:disabled), button.script-color-swatch:focu
 .script-rich-editor blockquote { margin: 0.4rem 0 0.6rem; padding-left: 0.8rem; border-left: 3px solid #c7d0dc; color: #4a5568; }
 .ai-writing-checker { margin-top: 0.35rem; }
 .ai-writing-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
-.youtube-open-link.button-link { min-width: 2.5rem; justify-content: center; padding: 0.1rem 0.4rem; }
+.youtube-open-link.button-link, .substack-open-link.button-link { min-width: 2.5rem; justify-content: center; padding: 0.1rem 0.4rem; }
 .ai-writing-badge { display: inline-flex; align-items: center; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; border: 1px solid; }
 .ai-writing-badge--ok { color: #14532d; background: #e8f8ed; border-color: #93cfa7; }
 .ai-writing-badge--warn { color: #7a3d00; background: #fff3da; border-color: #dca759; }
