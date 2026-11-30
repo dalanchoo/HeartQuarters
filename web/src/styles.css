@@ -334,6 +334,8 @@ pre.raw { white-space: pre-wrap; background: var(--bg); padding: 0.5rem 0.6rem; 
 
 /* Substack */
 .sidebar-section > summary { font-weight: 600; padding: 0.5rem 0.6rem 0.3rem; cursor: pointer; }
+/* A sidebar section's items start to the right of its name, like a Video Projects group's children. */
+.sidebar-section > .tree-children { padding-left: 2.5rem; }
 .button-link { font-size: 0.9rem; font-weight: 600; min-height: 24px; padding: 0.1rem 0.75rem; border-radius: 7px; border: 1px solid #b5bdc9;
                background: #edf1f7; color: #273b58; text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; box-shadow: 0 2px 0 #a8b1bf; }
 .button-link:hover { border-color: #7595c3; background: #dce8f8; color: #183f75; }

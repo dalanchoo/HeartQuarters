@@ -72,21 +72,24 @@ export function SubstackPage() {
         {error && <p className="error">{error}</p>}
         {!sections && !error && <p className="muted">Loading…</p>}
         {sections?.map((s) => (
-          <details key={s.section} className="sidebar-section" open>
+          // Closed until opened, like the Video Projects groups; the one holding the open writing starts open.
+          <details key={s.section} className="sidebar-section" open={s.pieces.some((p) => p.id === selected) || undefined}>
             <summary>
               {s.section} <span className="muted">({s.pieces.length})</span>
             </summary>
-            {s.pieces.map((p) => (
-              <a
-                key={p.id}
-                href={`#Substack/${encodeURIComponent(p.id)}`}
-                className={`project-link ${p.id === selected ? 'active' : ''}`}
-              >
-                {p.date && <span className="num">{p.date}</span>}
-                <span className="title">{p.title}</span>
-                {p.draftCount === 0 && <span className="muted" title="No drafts">–</span>}
-              </a>
-            ))}
+            <div className="tree-children">
+              {s.pieces.map((p) => (
+                <a
+                  key={p.id}
+                  href={`#Substack/${encodeURIComponent(p.id)}`}
+                  className={`project-link ${p.id === selected ? 'active' : ''}`}
+                >
+                  {p.date && <span className="num">{p.date}</span>}
+                  <span className="title">{p.title}</span>
+                  {p.draftCount === 0 && <span className="muted" title="No drafts">–</span>}
+                </a>
+              ))}
+            </div>
           </details>
         ))}
       </aside>
