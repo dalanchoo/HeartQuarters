@@ -22,6 +22,12 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
+- **Substack.md is filled from the published posts (2026-11-29).** `npm run import-substack-packaging` reads
+  Substack's archive list (it pages with `nextCursor`; `SubstackDownloader.py` was fixed the same way, original in
+  `.bak`), pairs each writing with its post, and fills only blank Title, Subtitle, SEO Title, SEO Description,
+  Social Title and Tags, plus Substack Link.txt. Run on 2026-11-29: 38 writings filled. SDAM & Grief has no post.
+  Posts with no writing folder: Coming soon, From Logic to Heart, Start Here, One Bite. Pure Joy., A Glimpse of
+  Pure Joy, the 2026-01-20 update.
 - **Writings keep source material in Reference (2026-11-29).** `Drafts` holds the post; brainstorms, transcripts
   and a video's script go in the writing's `Reference` folder, shown in its own Reference section on the Substack page.
 - **Writings move to Packaging versions (2026-11-29; done).** All 37 writings with Substack Metadata were moved
