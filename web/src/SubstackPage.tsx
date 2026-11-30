@@ -217,8 +217,6 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
   if (error) return <p className="error">{error}</p>;
   if (!piece) return <p className="muted">Loading…</p>;
 
-  // Once a packaging version has a thumbnail, that's the preview: it shows in Packaging, not up here.
-  const showOldPreview = !piece.packaging.some((v) => v.covers.some((c) => THUMBNAIL_RE.test(c.name)));
   const hasMedia = piece.videos.length > 0 || piece.images.length > 0;
   const hasDrafts = piece.drafts.length > 0 || piece.googleDocs.length > 0;
   const showDraftChoices = piece.drafts.length > 1 || piece.googleDocs.length > 0;
@@ -287,20 +285,16 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
           <Submissions id={piece.id} initial={piece.submissions} loadError={piece.submissionStatusError} />
         )}
 
-        {/* Above the draft: the older Substack Metadata preview (until a packaging version has a thumbnail); videos and photos beside it. */}
-        {(showOldPreview || hasMedia) && <div className="piece-body" style={{ marginTop: 0 }}>
-          {showOldPreview && <div className="piece-media">
-            {piece.previews.length > 0 ? (
-              <a className="cover-main" href={fileUrl('writing', piece.previews[0].path)} target="_blank" rel="noreferrer"
-                 title="Substack preview (click for full size)">
-                <img src={thumbUrl('writing', piece.previews[0].path, 640)} alt="Substack preview" />
-              </a>
-            ) : (
-              <p className="muted">No Substack preview image.</p>
-            )}
-          </div>}
-
-          <div className="piece-docs">
+        {/* Above the draft, collapsed like the other sections: the photos and videos used in the writing. */}
+        {hasMedia && (
+          <details className="yt-section">
+            <summary>
+              Images and Videos{' '}
+              <span className="muted">
+                {[piece.images.length && `${piece.images.length} ${piece.images.length === 1 ? 'image' : 'images'}`,
+                  piece.videos.length && `${piece.videos.length} ${piece.videos.length === 1 ? 'video' : 'videos'}`].filter(Boolean).join(' · ')}
+              </span>
+            </summary>
             {piece.videos.length > 0 && (
               <>
                 <h4>Videos ({piece.videos.length})</h4>
@@ -313,11 +307,8 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
                 <ImageGrid files={piece.images} />
               </>
             )}
-            {piece.videos.length === 0 && piece.images.length === 0 && (
-              <p className="muted">No photos or videos in this folder.</p>
-            )}
-          </div>
-        </div>}
+          </details>
+        )}
 
         {/* Below, full width: the drafts. */}
         <div className="piece-wide">
