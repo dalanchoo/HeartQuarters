@@ -8,6 +8,7 @@ export default defineConfig({
     include: ['server/**/*.test.ts', 'web/src/**/*.test.ts'],
     environment: 'node',
     // Tests never read John's choice of AI. They use Claude, unless a test asks for the other one.
-    env: { HQ_AI_FILE: 'no-such-folder/ai-choice.json' },
+    // They keep AI conversations in memory only, never in data/conversations.json.
+    env: { HQ_AI_FILE: 'no-such-folder/ai-choice.json', HQ_CONVERSATIONS_FILE: '' },
   },
 });

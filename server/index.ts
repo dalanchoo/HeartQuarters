@@ -58,7 +58,7 @@ import { cleanupDone, cleanupStatus } from './cleanup-status.js';
 import { listSkills, setSkillLink, targetFolder } from './skills.js';
 import { aiOverview, chooseAiModel, isAiId, parseAi } from './ai.js';
 import { aiSignIns, openSignIn } from './ai-signin.js';
-import { forgetIdleRuns, getRun, parseShortsJob, sendNote, startShortsProposal, stopRun } from './claude.js';
+import { getRun, parseShortsJob, sendNote, startShortsProposal, stopRun } from './claude.js';
 import { askAi, briefSource, briefSourceText, chooseBriefPhoto, chooseBriefPick, getBrief, parseBriefPlan, startBrief, startPicks } from './brief.js';
 import { changeThumbnail, parseImageAi, startThumbnail, thumbJobs } from './thumbnails.js';
 import { batchThumbJob, parseBatchAis, startBatchThumbnails } from './thumbnail-batch.js';
@@ -707,12 +707,6 @@ app.post('/api/piece-ai/generate', async (req, res) => {
 // { video, piece }: forgets that card's conversation.
 app.post('/api/piece-ai/clear', handle((req, res) => {
   clearPiece(String(req.body?.video ?? ''), String(req.body?.piece ?? ''));
-  res.json({ ok: true });
-}));
-
-// The page calls this when it loads, so a reload starts with no old conversations. Turns still running carry on.
-app.post('/api/conversations/forget', handle((_req, res) => {
-  forgetIdleRuns();
   res.json({ ok: true });
 }));
 

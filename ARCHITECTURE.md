@@ -107,8 +107,9 @@ The top of the app shows each AI's sign-in and the model it uses (kept in
   asks; Gemini's Antigravity CLI has it in `~/.gemini/config/mcp_config.json` and only gets
   permission for those tools when ticked. Each AI has its own vidIQ sign-in.
 
-- Each job has one conversation, kept only in the engine's memory, never in a file. Reloading the page clears
-  them, and so does Clear conversation on a card. A conversation stays with its AI.
+- Each job has one conversation, saved in `data/conversations.json` so a page reload or an engine restart
+  keeps it (John, 2026-11-30). Only Clear conversation on a card forgets one. A turn cut off by a restart
+  shows as stopped; a note carries it on in the same AI session. A conversation stays with its AI.
   If John picks another AI for a note, that AI takes over with the
   conversation's text and the files, but none of the first AI's memory. So
   anything that must last belongs in Drive, not only in a conversation.

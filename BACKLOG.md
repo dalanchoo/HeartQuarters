@@ -22,6 +22,10 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
+- **AI conversations on a video's cards are kept (2026-11-30).** They're saved in `data/conversations.json` and
+  survive page reloads and engine restarts; only Clear Conversation forgets one. This replaces the 2026-11-12
+  decision that a page load starts with no old conversations. The Generate Video box also takes pasted or dropped
+  files (saved in the Chat files folder; the AI gets their paths).
 - **A writing's page follows a video's (2026-11-29).** Order: a collapsed Substack section (orange icon, link,
   Open on Substack), Related Videos, Versions, View and Compare Packaging, Submissions, Images, Draft, Reference.
   Versions is laid out like a video's (thumbnail and Open Writing Folder on the left; Import Thumbnail, Versions (n),

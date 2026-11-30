@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { appDir, config } from './config';
-import { buildPrompt, claudeArgs, firstPrompt, forgetIdleRuns, forgetRun, getRun, handoverPrompt, missingShortSubtitles, readEvent, sendNote, startEdit, stopRun, type ClaudeRun } from './claude';
+import { buildPrompt, claudeArgs, firstPrompt, forgetRun, getRun, handoverPrompt, loadSavedRuns, missingShortSubtitles, readEvent, sendNote, startEdit, stopRun, type ClaudeRun } from './claude';
 import { aiOverview, codexArgs, geminiArgs, geminiReader, readCodexEvent } from './ai';
 import { makeTree, removeTree } from './testing';
 
@@ -255,25 +255,42 @@ describe('another AI taking over', () => {
   });
 });
 
-describe('conversations live in memory only', () => {
-  it('writes no file, and forgets on Clear and on a page load', async () => {
+describe('conversations are kept in a file', () => {
+  const file = () => path.join(tmp, 'conversations.json');
+  beforeEach(() => {
+    process.env.HQ_CONVERSATIONS_FILE = file();
+    loadSavedRuns();
+  });
+  afterEach(() => {
+    process.env.HQ_CONVERSATIONS_FILE = '';
+    loadSavedRuns();
+  });
+
+  it('survives an engine restart, and Clear forgets it there too', async () => {
     startEdit(VIDEO, 'claude');
-    await settle();
-    expect(fs.existsSync(path.join(appDir, 'data', 'claude', `${VIDEO}.json`))).toBe(false);
-    expect(getRun(VIDEO)).not.toBeNull();
+    const finished = await settle();
+    loadSavedRuns(); // what a restarted engine does
+    expect(getRun(VIDEO)).toMatchObject({ status: 'idle', sessionId: finished.sessionId, messages: finished.messages });
     forgetRun(VIDEO);
-    expect(getRun(VIDEO)).toBeNull();
-    startEdit(VIDEO, 'claude');
-    await settle();
-    forgetIdleRuns();
+    loadSavedRuns();
     expect(getRun(VIDEO)).toBeNull();
   });
 
-  it("keeps a turn that's still running, and won't clear it", () => {
+  it("won't clear a turn that's still running, and one cut off by a restart can be carried on", () => {
     startEdit(VIDEO, 'claude');
     expect(() => forgetRun(VIDEO)).toThrow(/still working/);
-    forgetIdleRuns();
-    expect(getRun(VIDEO)?.status).toBe('running');
+    const saved = JSON.parse(fs.readFileSync(file(), 'utf8'));
+    stopRun(VIDEO);
+    saved[VIDEO].status = 'running'; // as it was on disk when the engine stopped mid-turn
+    fs.writeFileSync(file(), JSON.stringify(saved));
+    loadSavedRuns();
+    expect(getRun(VIDEO)).toMatchObject({ status: 'failed', error: expect.stringMatching(/restarted.*Send a note/) });
+  });
+
+  it('starts empty when the file is missing or broken', () => {
+    fs.writeFileSync(file(), '{ not json');
+    loadSavedRuns();
+    expect(getRun(VIDEO)).toBeNull();
   });
 });
 

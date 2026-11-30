@@ -62,25 +62,62 @@ function keyOf(video: string, job: ClaudeJob = 'edit'): string {
   return job === 'edit' ? video : `${video}#${job}`;
 }
 
-const runs = new Map<string, ClaudeRun>();
+// Every conversation is kept in data/conversations.json, so a page reload or an engine restart doesn't lose it
+// (John, 2026-11-30). An empty HQ_CONVERSATIONS_FILE keeps them in memory only, which is what the tests use.
+const conversationsFile = () => process.env.HQ_CONVERSATIONS_FILE ?? path.join(appDir, 'data', 'conversations.json');
+
+let runs: Map<string, ClaudeRun> | null = null;
+
+/** Reads the saved conversations. A turn that was running when the engine stopped can't be carried on by itself. */
+export function loadSavedRuns(): Map<string, ClaudeRun> {
+  runs = new Map();
+  const file = conversationsFile();
+  if (!file) return runs;
+  let saved: Record<string, ClaudeRun> = {};
+  try {
+    saved = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, ClaudeRun>;
+  } catch {
+    return runs;
+  }
+  for (const [key, run] of Object.entries(saved)) {
+    if (!run || !Array.isArray(run.messages)) continue;
+    if (run.status === 'running') {
+      run.status = 'failed';
+      run.activity = '';
+      run.error = 'Stopped when HeartQuarters restarted. Send a note to carry on.';
+    }
+    runs.set(key, run);
+  }
+  return runs;
+}
+
+function allRuns(): Map<string, ClaudeRun> {
+  return runs ?? loadSavedRuns();
+}
+
+/** Writes every conversation to the file: to a temporary file first, so a crash never leaves half a file. */
+function persist() {
+  const file = conversationsFile();
+  if (!file) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temp = `${file}.tmp`;
+  fs.writeFileSync(temp, JSON.stringify(Object.fromEntries(allRuns())));
+  fs.renameSync(temp, file);
+}
 
 function load(key: string): ClaudeRun | null {
-  return runs.get(key) ?? null;
+  return allRuns().get(key) ?? null;
 }
 
 function save(run: ClaudeRun) {
-  runs.set(keyOf(run.video, run.job), run);
+  allRuns().set(keyOf(run.video, run.job), run);
+  persist();
 }
 
 /** Clear on a card: forgets that conversation. A turn still running has to be stopped first. */
 export function forgetRun(video: string, job: ClaudeJob = 'edit') {
   if (running.has(keyOf(video, job))) throw new Error('The AI is still working. Stop it first.');
-  runs.delete(keyOf(video, job));
-}
-
-/** When the page loads: forgets every conversation that isn't in the middle of a turn. */
-export function forgetIdleRuns() {
-  for (const key of [...runs.keys()]) if (!running.has(key)) runs.delete(key);
+  if (allRuns().delete(keyOf(video, job))) persist();
 }
 
 /** The video's Longform folder (checked to be inside the video projects) and its CapCut project's name. */

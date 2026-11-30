@@ -1,10 +1,6 @@
 import { Component, useEffect, useState, type ClipboardEvent, type ReactNode } from 'react';
 import { AiPicker } from './AiPicker';
 import { QuotaBadge } from './youtubeQuota';
-import { postJson } from './api';
-
-// A page load starts with no old AI conversations (John, 2026-11-12). Done once here, not on every tab change.
-void postJson('/api/conversations/forget').catch(() => {});
 import { ChannelPage } from './ChannelPage';
 import { IdeasPage } from './IdeasPage';
 import { ChatPage } from './ChatPage';
