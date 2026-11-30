@@ -159,6 +159,8 @@ export function createWriting(section: unknown, rawTitle: unknown, eventDate: un
   try {
     const drafts = makeFolder(path.join(staging, 'Drafts'), 'writing');
     writeFile(path.join(drafts, 'Draft.docx'), draft, { flag: 'wx' }, 'writing');
+    const v01 = makeFolder(path.join(staging, 'Packaging', 'V01'), 'writing');
+    writeFile(path.join(v01, SUBSTACK_FILE), substackTemplate(title), { flag: 'wx' }, 'writing');
     // A second create in this engine cannot interleave with these synchronous steps.
     if (fs.existsSync(folder)) throw new Error(`"${name}" already exists.`);
     moveFile(staging, folder, 'writing');
@@ -246,7 +248,10 @@ export function saveSubmissionStatus(id: string, filePath: string, status: unkno
 }
 
 const SUBSTACK_FILE = 'Substack.md';
-const SUBSTACK_TEMPLATE = '# Substack Info\n\n## Title\n\n## Subtitle\n';
+/** A new Substack.md: Title (the working title, for a new writing) and Subtitle. */
+function substackTemplate(title = ''): string {
+  return `# Substack Info\n\n## Title\n${title ? `${title}\n` : ''}\n## Subtitle\n`;
+}
 
 /**
  * Makes the writing's next packaging version (V01, V02...). It starts with the previous version's Substack.md, or a
@@ -264,7 +269,7 @@ export function newWritingPackagingVersion(id: string): { name: string; path: st
   const folder = writable(path.join(parent, name), 'writing');
   fs.mkdirSync(folder); // fails if it already exists
   const previous = last && fs.readdirSync(path.join(parent, last.name)).find((f) => f.toLowerCase() === SUBSTACK_FILE.toLowerCase());
-  const text = previous ? readText(path.join(parent, last.name, previous), 'writing') : SUBSTACK_TEMPLATE;
+  const text = previous ? readText(path.join(parent, last.name, previous), 'writing') : substackTemplate();
   writeFile(path.join(folder, SUBSTACK_FILE), text, { flag: 'wx' }, 'writing');
   return { name, path: rel(folder) };
 }

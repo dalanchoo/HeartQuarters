@@ -38,6 +38,9 @@ describe('new Substack writing', () => {
     removeTree(data);
     const [draft] = readWriting(piece.id).drafts;
     expect(draft.name).toBe('Drafts/Draft.docx');
+    expect(readWriting(piece.id).packaging).toMatchObject([{ name: 'V01', docs: [{ name: 'Substack.md' }], covers: [] }]);
+    expect(fs.readFileSync(path.join(config.writingDir, piece.id, 'Packaging', 'V01', 'Substack.md'), 'utf8'))
+      .toBe('# Substack Info\n\n## Title\nFirst Sentence\n\n## Subtitle\n');
     expect(await draftText(draft.path)).toBe('');
     expect(await readWritingDraft(draft.path)).toMatchObject({ html: '', text: '', exists: true });
   });
