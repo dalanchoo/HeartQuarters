@@ -280,7 +280,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
         {!piece.id.includes('/@') && <RelatedProjects key={piece.id} from="writing" id={piece.id} />}
 
         {/* Right after Related Videos, full width: the drafts (closed until opened, like every section but Versions). */}
-        <div className="piece-wide">
+        <>
           {(!hasDrafts || showDraftChoices) && <h4>Drafts</h4>}
           {!hasDrafts && <p className="muted">No drafts in this folder.</p>}
           {showDraftChoices && (
@@ -320,7 +320,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
               </DocumentEditor>
             </>
           )}
-        </div>
+        </>
 
         {!piece.id.includes('/@') && <WritingPackaging key={piece.id} piece={piece} onChanged={refresh} />}
 
