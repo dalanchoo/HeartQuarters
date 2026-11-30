@@ -22,7 +22,10 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
-- **Writings move to Packaging versions (2026-11-29; steps 1–3 built, 4 next).** The Substack page has a
+- **Writings move to Packaging versions (2026-11-29; all 4 steps built, migration not yet run).**
+  `npm run migrate-writing-packaging` previews; `-- --apply` moves. Preview on 2026-11-29: 34 ready, 3 need
+  `--choose "<Section>/<Writing>=<image>"` (Ocean of Sadness, San Pedro Day 1, Hulks), 3 have no Substack Metadata.
+  Waiting for John's OK to run it on Drive. The Substack page has a
   Packaging section: Start Packaging, version buttons, New Version (copies Substack.md, not the image), the
   version's thumbnail or Add Thumbnail, Title/Subtitle fields with Copy and Check Writing, and Notes. The old
   Substack Metadata preview shows at the top until a version has a thumbnail. Each writing gets

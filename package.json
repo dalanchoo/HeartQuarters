@@ -11,7 +11,8 @@
     "serve": "tsx server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "merge-expression": "tsx scripts/merge-expression.ts"
+    "merge-expression": "tsx scripts/merge-expression.ts",
+    "migrate-writing-packaging": "tsx scripts/migrate-writing-packaging.ts"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.8.15",

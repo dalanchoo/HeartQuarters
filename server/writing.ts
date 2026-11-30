@@ -24,10 +24,10 @@ export const SUBMISSION_STATUSES = ['unrecorded', 'submitted', 'accepted', 'not-
 export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
 const SUBMISSION_STATUS_FILE = 'Submission Statuses.json';
 
-const SECTIONS = ['My Journey', 'My Reflections', 'My Wisdom'];
-const STAGING_PREFIX = '.hq-writing-';
-const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
-const VIDEO_EXTS = new Set(['.mp4', '.mov', '.webm']);
+export const SECTIONS = ['My Journey', 'My Reflections', 'My Wisdom'];
+export const STAGING_PREFIX = '.hq-writing-';
+export const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+export const VIDEO_EXTS = new Set(['.mp4', '.mov', '.webm']);
 const DATED_RE = /^(\d{4}-\d{2}(?:-\d{2})?)\s*[-–]\s*(.+)$/; // "2022-02 – Kinbaku"
 
 export interface WritingSummary {
@@ -247,9 +247,9 @@ export function saveSubmissionStatus(id: string, filePath: string, status: unkno
   return { status };
 }
 
-const SUBSTACK_FILE = 'Substack.md';
+export const SUBSTACK_FILE = 'Substack.md';
 /** A new Substack.md: Title (the working title, for a new writing) and Subtitle. */
-function substackTemplate(title = ''): string {
+export function substackTemplate(title = ''): string {
   return `# Substack Info\n\n## Title\n${title ? `${title}\n` : ''}\n## Subtitle\n`;
 }
 
