@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "merge-expression": "tsx scripts/merge-expression.ts",
-    "migrate-writing-packaging": "tsx scripts/migrate-writing-packaging.ts"
+    "migrate-writing-packaging": "tsx scripts/migrate-writing-packaging.ts",
+    "import-substack-packaging": "tsx scripts/import-substack-packaging.ts"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.8.15",
