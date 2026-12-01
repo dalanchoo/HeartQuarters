@@ -15,6 +15,13 @@ import { EditLists } from './EditLists';
 
 const NO_CAPCUT = "Gemini can't build CapCut projects. Choose Claude or ChatGPT.";
 
+/** The grey text after "AI Chat": who the conversation is with and how long it is, or that it's working. */
+export function chatSummary(run: Pick<ClaudeRun, 'ai' | 'messages'> | null, busy: boolean): string {
+  if (!run) return busy ? 'starting…' : 'no conversation yet';
+  const said = run.messages.filter((m) => m.from !== 'app').length;
+  return `${aiName(run.ai ?? 'claude')} · ${said} ${said === 1 ? 'message' : 'messages'}${busy ? ' · working…' : ''}`;
+}
+
 /**
  * The Send to … buttons under a piece's conversation, like the Chat page's. `withAi`: the AI the conversation is
  * with, or null before there is one (then the AI chosen above, `chosen`, is outlined). Another AI's button hands the
@@ -147,6 +154,10 @@ export function PieceAI({
   return (
     <div className="card piece-ai" ref={box}>
       <h4>AI · CapCut project "{draft}"</h4>
+      <details className="yt-section" open>
+      <summary>
+        AI Chat <span className="muted small-text">· {chatSummary(run, busy)}</span>
+      </summary>
       <div className="piece-ai-buttons">
         <AiSelect value={ai} onChange={setAi} title="Which AI Generate, Regenerate and your notes go to" label="AI" />
         <button disabled={busy || !state?.canGenerate || !!noCapCut} title={generateTitle} onClick={generate}>
@@ -184,6 +195,7 @@ export function PieceAI({
         />
       )}
       {state && !state.canGenerate && <p className="muted small-text">{state.reason}</p>}
+      </details>
       {error && <p className="error">{error}</p>}
       {canEdit && <EditLists video={video} version={listsVersion} />}
     </div>

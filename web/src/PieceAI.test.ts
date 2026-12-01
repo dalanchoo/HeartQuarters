@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { pieceSendTargets } from './PieceAI';
+import { chatSummary, pieceSendTargets } from './PieceAI';
+
+describe('chatSummary', () => {
+  const at = '2026-11-30T00:00:00Z';
+  it("says who the chat is with and how many messages, leaving out the app's own lines", () => {
+    const run = { ai: 'codex' as const, messages: [{ from: 'john' as const, text: 'hi', at }, { from: 'app' as const, text: 'Claude takes over', at }, { from: 'claude' as const, text: 'ok', at }] };
+    expect(chatSummary(run, false)).toBe('ChatGPT · 2 messages');
+    expect(chatSummary(run, true)).toBe('ChatGPT · 2 messages · working…');
+  });
+  it('says when there is no conversation yet', () => {
+    expect(chatSummary(null, false)).toBe('no conversation yet');
+  });
+});
 
 const all = () => true;
 
