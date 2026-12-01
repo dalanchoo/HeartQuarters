@@ -157,7 +157,7 @@ async function openingOf(id: string): Promise<string> {
 
 /** The newest packaging version's Substack.md, relative to the Writing folder, or null if there's no version. */
 function substackFile(id: string): string | null {
-  const version = readWriting(id).packaging.at(-1);
+  const version = readWriting(id).packaging.findLast((v) => !/^D/i.test(v.name)); // a generated draft isn't filled
   return version ? `${version.path}/${version.docs.find((d) => d.name.toLowerCase() === SUBSTACK_FILE.toLowerCase())?.name ?? SUBSTACK_FILE}` : null;
 }
 

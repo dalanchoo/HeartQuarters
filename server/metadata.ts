@@ -16,7 +16,7 @@ export function saveVersionNotes(version: string, text: unknown, was: unknown, r
   const dir = writable(safeResolve(root, version), root);
   const parts = dir.split(path.sep);
   // Only a version folder straight inside a Packaging folder: Packaging\V01.
-  if (parts.at(-2) !== 'Packaging' || !/^(V\d+.*|Legacy)$/i.test(parts.at(-1) ?? '') || !fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
+  if (parts.at(-2) !== 'Packaging' || !/^([VD]\d+.*|Legacy)$/i.test(parts.at(-1) ?? '') || !fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error("That isn't a packaging version folder.");
   }
   const file = writable(path.join(dir, NOTES_FILE), root);

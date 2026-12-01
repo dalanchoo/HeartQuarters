@@ -293,18 +293,35 @@ export function newWritingPackagingVersion(id: string, source?: string): { name:
 }
 
 /**
- * A writing's Packaging\V01, V02... folders, oldest first, shaped like a video's versions: text files (Substack.md...),
- * Notes.md, and images outside Source\ and Backups\ folders.
+ * Saves a generated packaging as the writing's next draft (Packaging\D01, D02...), like a video's drafts: a Substack.md
+ * and a Notes.md. A draft is never a version until John copies its fields into one. Never replaces a file.
+ */
+export function newWritingDraft(id: string, substackText: string, notes: string): { name: string; path: string } {
+  const { dir } = writingFolderDir(id);
+  const parent = makeFolder(path.join(dir, 'Packaging'), 'writing');
+  const last = Math.max(0, ...fs.readdirSync(parent).map((n) => Number(/^D(\d+)$/i.exec(n)?.[1] ?? 0)));
+  const name = `D${String(last + 1).padStart(2, '0')}`;
+  const folder = writable(path.join(parent, name), 'writing');
+  fs.mkdirSync(folder); // fails if it already exists
+  writeFile(path.join(folder, SUBSTACK_FILE), substackText, { flag: 'wx' }, 'writing');
+  writeFile(path.join(folder, NOTES_FILE), notes, { flag: 'wx' }, 'writing');
+  return { name, path: rel(folder) };
+}
+
+/**
+ * A writing's Packaging folders: drafts (D01, D02...) first, then versions (V01, V02...), each oldest first, shaped like
+ * a video's versions: text files (Substack.md...), Notes.md, and images outside Source\ and Backups\ folders.
  */
 function readPackaging(dir: string, files: string[]): PackagingVersion[] {
   const byVersion = new Map<string, string[]>();
   for (const f of files) {
     const [first, version, ...rest] = path.relative(dir, f).split(path.sep);
-    if (first.toLowerCase() !== 'packaging' || !/^V\d+$/i.test(version ?? '') || rest.length === 0) continue;
+    if (first.toLowerCase() !== 'packaging' || !/^[VD]\d+$/i.test(version ?? '') || rest.length === 0) continue;
     byVersion.set(version, [...(byVersion.get(version) ?? []), f]);
   }
   const number = (v: string) => Number(v.slice(1));
-  return [...byVersion.keys()].sort((a, b) => number(a) - number(b)).map((version) => {
+  const isDraft = (v: string) => /^D/i.test(v);
+  return [...byVersion.keys()].sort((a, b) => Number(isDraft(b)) - Number(isDraft(a)) || number(a) - number(b)).map((version) => {
     const vDir = path.join(dir, 'Packaging', version);
     const refs = byVersion.get(version)!.map((f) => toRef(f, vDir)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     const ext = (f: FileRef) => path.extname(f.name).toLowerCase();

@@ -441,9 +441,13 @@ const SUBSTACK_FILE_RE = /(^|\/)substack\.md$/i;
  * Older versions are locked, like a video's: unlock one to change it.
  */
 function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChanged: () => Promise<void> }) {
-  const versions = piece.packaging;
+  const versions = piece.packaging; // drafts (D01...) first, then versions (V01...)
+  const isDraftName = (name: string) => /^D\d+/i.test(name);
+  const realVersions = versions.filter((v) => !isDraftName(v.name));
+  const draftVersions = versions.filter((v) => isDraftName(v.name));
   const [chosen, setChosen] = useState<string | null>(null);
-  const version = versions.find((v) => v.name === chosen) ?? versions.at(-1) ?? null;
+  const version = versions.find((v) => v.name === chosen) ?? realVersions.at(-1) ?? versions.at(-1) ?? null;
+  const isDraft = !!version && isDraftName(version.name);
   // One version at most is unlocked, and it's the selected one. A version just made starts unlocked.
   const [unlocked, setUnlocked] = useState<string | null>(null);
   const locked = !!version && unlocked !== version.path;
@@ -469,7 +473,7 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
     setUnlocked(made.path);
   });
   const deleteVersion = () => {
-    if (!version || !window.confirm(`Delete packaging version ${version.name}? It moves to HeartQuarters Trash with all its files. The writing and the other versions stay.`)) return;
+    if (!version || !window.confirm(`Delete packaging ${isDraft ? 'draft' : 'version'} ${version.name}? It moves to HeartQuarters Trash with all its files. The writing and the other versions stay.`)) return;
     void run(async () => {
       await postJson('/api/packaging/trash-version', { piece: piece.id, source: version.path, root: 'writing' });
       setChosen(null);
@@ -481,6 +485,32 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
     setChosen(name);
     setUnlocked(null);
   };
+  // The buttons for a group of versions or drafts, and what you can do with the selected one. A draft can't be cloned:
+  // copy its fields into an unlocked version instead.
+  const choices = (items: typeof versions, current: (typeof versions)[number]) => (
+    <div className="versions">
+      {items.map((v) => (
+        <div key={v.path} className="version-choice">
+          <button className={`version small ${v === current ? 'active' : ''}`} onClick={() => { if (v !== current) select(v.name); }}>{v.name}</button>
+        </div>
+      ))}
+    </div>
+  );
+  const actions = (current: (typeof versions)[number], clone: boolean) => (
+    <>
+      <div className="versions version-actions">
+        <button className="small" onClick={() => openInExplorer('writing', current.path)}>Open {current.name} Folder</button>
+        <button className="small danger-outline" disabled={busy || locked} onClick={deleteVersion}>Delete {clone ? 'Version' : 'Draft'}</button>
+        {clone && (
+          <button className="small" disabled={busy} title={`Copies ${current.name}'s Substack.md into a new version. Add its own thumbnail there.`} onClick={() => void makeVersion(current.path)}>
+            {busy ? 'Copying…' : `Clone ${current.name}`}
+          </button>
+        )}
+        <LockSwitch locked={locked} name={current.name} onToggle={() => toggleLock(current.path)} />
+      </div>
+      <VersionNotes key={`notes-${current.path}`} version={current} locked={locked} root="writing" />
+    </>
+  );
   const toggleLock = (path: string) => {
     const v = versions.find((x) => x.path === path);
     if (!v) return;
@@ -516,41 +546,40 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
                 <button disabled={busy} onClick={() => void makeVersion()}>{busy ? 'Creating…' : 'Create V01'}</button>
               </div>
             )}
-            {version && (
+            {version && realVersions.length > 0 && (
               <details className="yt-section version-drafts" open>
-                <summary>Versions ({versions.length})</summary>
-                <div className="versions">
-                  {versions.map((v) => (
-                    <div key={v.path} className="version-choice">
-                      <button className={`version small ${v === version ? 'active' : ''}`} onClick={() => { if (v !== version) select(v.name); }}>{v.name}</button>
-                    </div>
-                  ))}
-                </div>
-                <div className="versions version-actions">
-                  <button className="small" onClick={() => openInExplorer('writing', version.path)}>Open {version.name} Folder</button>
-                  <button className="small danger-outline" disabled={busy || locked} onClick={deleteVersion}>Delete Version</button>
-                  <button className="small" disabled={busy} title={`Copies ${version.name}'s Substack.md into a new version. Add its own thumbnail there.`} onClick={() => void makeVersion(version.path)}>
-                    {busy ? 'Copying…' : `Clone ${version.name}`}
-                  </button>
-                  <LockSwitch locked={locked} name={version.name} onToggle={() => toggleLock(version.path)} />
-                </div>
-                <VersionNotes key={`notes-${version.path}`} version={version} locked={locked} root="writing" />
+                <summary>Versions ({realVersions.length})</summary>
+                {choices(realVersions, version)}
+                {!isDraft && actions(version, true)}
+              </details>
+            )}
+            {version && realVersions.length === 0 && (
+              <div>
+                <p className="muted">No versions yet, only drafts. Make V01, then copy the draft’s fields into it.</p>
+                <button disabled={busy} onClick={() => void makeVersion()}>{busy ? 'Creating…' : 'Create V01'}</button>
+              </div>
+            )}
+            {version && draftVersions.length > 0 && (
+              <details className="yt-section version-drafts" open={realVersions.length === 0 || undefined}>
+                <summary>Drafts ({draftVersions.length})</summary>
+                {choices(draftVersions, version)}
+                {isDraft && actions(version, false)}
               </details>
             )}
           </div>
         </div>
         {error && <p className="error">{error}</p>}
       </details>
-      {piece.drafts.length > 0 && <GenerateWritingPackaging id={piece.id} onMade={async (name, path) => { await onChanged(); setChosen(name); setUnlocked(path); }} />}
+      {piece.drafts.length > 0 && <GenerateWritingPackaging id={piece.id} onMade={async (name) => { await onChanged(); setChosen(name); setUnlocked(null); }} />}
       {version && <WritingPackagingCompare key={version.path} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onChanged={onChanged} />}
     </>
   );
 }
 
 /**
- * Generate Packaging: an AI reads the draft and writes the title, subtitle, SEO and social preview text, post URL and
- * tags into a new version's Substack.md. The older versions stay as they are; compare them below. The image is imported
- * separately, and the audience, comments and section stay Substack settings.
+ * Generate Packaging: an AI reads the draft and saves the title, subtitle, SEO and social preview text, post URL and
+ * tags as a new Draft (D01...), like a video's. Versions stay as they are; compare the draft with them below and copy
+ * fields in. The image is imported separately, and the audience, comments and section stay Substack settings.
  */
 function GenerateWritingPackaging({ id, onMade }: { id: string; onMade: (name: string, path: string) => Promise<void> }) {
   const [ai, setAi] = useAiFor('substack-packaging');
@@ -564,7 +593,7 @@ function GenerateWritingPackaging({ id, onMade }: { id: string; onMade: (name: s
     try {
       const made = await postJson<{ name: string; path: string; warnings: string[] }>('/api/writing/packaging/generate', { id, ai });
       await onMade(made.name, made.path);
-      setMessage(`Saved as ${made.name}.${made.warnings.length ? ` Check: ${made.warnings.join(' ')}` : ''}`);
+      setMessage(`Saved as Draft ${made.name}.${made.warnings.length ? ` Check: ${made.warnings.join(' ')}` : ''}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -574,7 +603,7 @@ function GenerateWritingPackaging({ id, onMade }: { id: string; onMade: (name: s
   return (
     <details className="yt-section">
       <summary>Generate Packaging</summary>
-      <p className="muted small-text">The AI reads the draft and writes a new version’s Substack.md: title, subtitle, SEO and social preview text, post URL and tags. It takes a minute or two. Nothing in the older versions changes.</p>
+      <p className="muted small-text">The AI reads the draft and saves a new Draft (D01, D02…) with a Substack.md: title, subtitle, SEO and social preview text, post URL and tags. It takes a minute or two. A draft is not a version: compare it in View and Compare Packaging and copy the fields you like into an unlocked version.</p>
       <div className="yt-linkbar-row">
         <button disabled={busy} onClick={() => void generate()}>{busy ? 'Generating…' : 'Generate Packaging'}</button>
         <AiSelect value={ai} onChange={setAi} disabled={busy ? { claude: 'Working…', codex: 'Working…', gemini: 'Working…' } : {}} title="Which AI writes the packaging" />
