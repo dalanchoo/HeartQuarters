@@ -6,6 +6,7 @@ import { RelatedProjects } from './RelatedProjects';
 import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { lockDocs, usePackagingDocs } from './PackagingDoc';
 import { ThumbnailImport } from './ThumbnailImport';
+import { AiSelect, useAiFor } from './AiChoice';
 import { LockSwitch } from './LockSwitch';
 import { PackagingChoice } from './PackagingChoice';
 import { VersionCompare } from './VersionCompare';
@@ -540,8 +541,47 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
         </div>
         {error && <p className="error">{error}</p>}
       </details>
+      {piece.drafts.length > 0 && <GenerateWritingPackaging id={piece.id} onMade={async (name, path) => { await onChanged(); setChosen(name); setUnlocked(path); }} />}
       {version && <WritingPackagingCompare key={version.path} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onChanged={onChanged} />}
     </>
+  );
+}
+
+/**
+ * Generate Packaging: an AI reads the draft and writes the title, subtitle, SEO and social preview text, post URL and
+ * tags into a new version's Substack.md. The older versions stay as they are; compare them below. The image is imported
+ * separately, and the audience, comments and section stay Substack settings.
+ */
+function GenerateWritingPackaging({ id, onMade }: { id: string; onMade: (name: string, path: string) => Promise<void> }) {
+  const [ai, setAi] = useAiFor('substack-packaging');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const generate = async () => {
+    setBusy(true);
+    setMessage('');
+    setError('');
+    try {
+      const made = await postJson<{ name: string; path: string; warnings: string[] }>('/api/writing/packaging/generate', { id, ai });
+      await onMade(made.name, made.path);
+      setMessage(`Saved as ${made.name}.${made.warnings.length ? ` Check: ${made.warnings.join(' ')}` : ''}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details className="yt-section">
+      <summary>Generate Packaging</summary>
+      <p className="muted small-text">The AI reads the draft and writes a new version’s Substack.md: title, subtitle, SEO and social preview text, post URL and tags. It takes a minute or two. Nothing in the older versions changes.</p>
+      <div className="yt-linkbar-row">
+        <button disabled={busy} onClick={() => void generate()}>{busy ? 'Generating…' : 'Generate Packaging'}</button>
+        <AiSelect value={ai} onChange={setAi} disabled={busy ? { claude: 'Working…', codex: 'Working…', gemini: 'Working…' } : {}} title="Which AI writes the packaging" />
+      </div>
+      {message && <p role="status">{message}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </details>
   );
 }
 
