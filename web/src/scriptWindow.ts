@@ -88,3 +88,7 @@ export function openScriptWindow(editor: HTMLElement, title: string, onReturn: (
 export function openChatWindow(chat: HTMLElement, title: string, onReturn: () => void) {
   return openPopoutWindow(chat, { title, bodyClass: 'chat-window', wrapInCard: false }, onReturn);
 }
+
+export function openDraftWindow(draft: HTMLElement, title: string, onReturn: () => void) {
+  return openPopoutWindow(draft, { title, bodyClass: 'script-window draft-window', wrapInCard: true }, onReturn);
+}

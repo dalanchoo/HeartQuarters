@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { openChatWindow, openScriptWindow } from './scriptWindow';
+import { openChatWindow, openDraftWindow, openScriptWindow } from './scriptWindow';
 
 function setup(blocked = false) {
   let parent = 'inline';
@@ -124,6 +124,44 @@ describe('script window', () => {
     expect(popup.document.title).toBe('Chat — Renamed');
     handle!.close();
     expect(inline.append).toHaveBeenCalledExactlyOnceWith(chatHost);
+    expect(parent).toBe('inline');
+    expect(onReturn).toHaveBeenCalledOnce();
+  });
+
+  it('pops out a draft pair wrapped in a card and returns it when closed', () => {
+    let parent = 'inline';
+    const inline = { append: vi.fn(() => { parent = 'inline'; }) };
+    const card = { append: vi.fn(() => { parent = 'popup'; }), className: '' };
+    const popup = Object.assign(new EventTarget(), {
+      document: {
+        title: '',
+        documentElement: { lang: '' },
+        createElement: vi.fn((tag: string) => (tag === 'main' ? card : {})),
+        head: { append: vi.fn() },
+        body: { append: vi.fn(), className: '' },
+      },
+      focus: vi.fn(),
+      close: vi.fn(),
+    });
+    const opener = Object.assign(new EventTarget(), { open: vi.fn(() => popup) });
+    const draftHost = {
+      ownerDocument: {
+        defaultView: opener,
+        documentElement: { lang: 'en' },
+        baseURI: 'http://127.0.0.1:4321/',
+        querySelectorAll: vi.fn(() => []),
+      },
+      parentElement: inline,
+    };
+    const onReturn = vi.fn();
+    const handle = openDraftWindow(draftHost as unknown as HTMLElement, 'ChatGPT 01 — Title', onReturn);
+    expect(popup.document.title).toBe('ChatGPT 01 — Title');
+    expect(popup.document.body.className).toBe('script-window draft-window');
+    expect(popup.document.body.append).toHaveBeenCalledWith(card);
+    expect(card.append).toHaveBeenCalledWith(draftHost);
+    expect(parent).toBe('popup');
+    handle!.close();
+    expect(inline.append).toHaveBeenCalledExactlyOnceWith(draftHost);
     expect(parent).toBe('inline');
     expect(onReturn).toHaveBeenCalledOnce();
   });

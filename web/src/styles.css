@@ -747,7 +747,12 @@ button.danger-outline:hover:not(:disabled) { border-color: var(--bad); color: va
 .drafts-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; }
 @container (min-width: 860px) { .drafts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .thumb-draft { border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem; }
-.thumb-draft h4 { margin: 0 0 0.4rem; }
+.draft-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; margin-bottom: 0.4rem; }
+.draft-head h4 { margin: 0; }
+.thumb-draft--popped p { margin: 0; }
+.draft-window .thumb-draft { border: 0; padding: 0; }
+.draft-window .thumb-draft img { max-width: 640px; }
+.draft-window .thumbnail-chat-log { max-height: 45vh; }
 .thumb-draft img { width: 100%; height: auto; display: block; border-radius: 4px; }
 .draft-rounds { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.4rem 0; }
 .draft-text { margin-top: 0.4rem; flex-basis: 100%; }

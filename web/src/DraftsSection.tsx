@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { fileUrl, filesFromClipboard, getJson, getText, openInExplorer, postJson, thumbUrl, type BatchThumbJob, type BriefChoice, type BriefJob, type BriefPick, type BriefSource, type DraftConversation, type Drafts, type ExpressionIndex, type ThumbJob } from './api';
+import { PopInIcon, PopOutIcon } from './PopoutIcons';
+import { openDraftWindow, type PopoutWindow } from './scriptWindow';
 import { categoriesIn, photosIn } from './expressionPick';
 import { CopyButton } from './PackagingDoc';
 import { combineNotes, researchQuestion, type ResearchFacts } from './researchPrompt';
@@ -821,6 +824,27 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece
   const [used, setUsed] = useState('');
   const [error, setError] = useState('');
   const [copiedPath, setCopiedPath] = useState('');
+  const [draftHost] = useState(() => document.createElement('div'));
+  const inlineRef = useRef<HTMLDivElement>(null);
+  const windowButton = useRef<HTMLButtonElement>(null);
+  const [popup, setPopup] = useState<PopoutWindow | null>(null);
+  const [popupBlocked, setPopupBlocked] = useState(false);
+  useLayoutEffect(() => {
+    inlineRef.current?.append(draftHost);
+  }, [draftHost]);
+  useEffect(() => () => popup?.dispose(), [popup]);
+  const windowTitle = pick?.title ? `${conversation.name} — ${pick.title}` : conversation.name;
+  useEffect(() => {
+    popup?.setTitle(windowTitle);
+  }, [popup, windowTitle]);
+  const popOut = () => {
+    const next = openDraftWindow(draftHost, windowTitle, () => {
+      setPopup(null);
+      requestAnimationFrame(() => windowButton.current?.focus());
+    });
+    setPopupBlocked(!next);
+    setPopup(next);
+  };
   const working = job?.state === 'working';
   const withPhoto = !!newPhoto && sendPhoto;
   const generateRound = (text: string, pasted: string[], onDone: () => void) => {
@@ -835,9 +859,21 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece
       (e: Error) => setError(e.message),
     );
   };
-  return (
+  const draftContent = (
     <div className="thumb-draft">
-      <h4>{conversation.name}</h4>
+      <div className="draft-head">
+        <h4>{conversation.name}</h4>
+        {popup ? (
+          <button type="button" className="script-icon-button" aria-label={`Pop In ${conversation.name}`} title={`Pop In ${conversation.name}`} onClick={popup.close}>
+            <PopInIcon />
+          </button>
+        ) : (
+          <button ref={windowButton} type="button" className="script-icon-button" aria-label={`Pop Out ${conversation.name}`} title={`Pop Out ${conversation.name}`} onClick={popOut}>
+            <PopOutIcon />
+          </button>
+        )}
+      </div>
+      {popupBlocked && <p className="error small-text" role="alert">Allow pop-ups for HeartQuarters and try again.</p>}
       {current ? (
         <a href={fileUrl('projects', current.path)} target="_blank" rel="noreferrer" title="Open full size">
           <img src={thumbUrl('projects', current.path, 640)} alt={`${conversation.name}, ${current.name}`} />
@@ -913,6 +949,28 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece
       {error && <p className="error small-text">{error}</p>}
       {conversation.requests && <TextToggle label="Requests" path={conversation.requests.path} />}
     </div>
+  );
+  return (
+    <>
+      {popup && (
+        <div className="thumb-draft thumb-draft--popped">
+          <div className="draft-head">
+            <h4>{conversation.name}</h4>
+            <div className="chat-popped-actions">
+              <button ref={windowButton} type="button" className="script-icon-button" aria-label={`Focus ${conversation.name} Window`} title={`Focus ${conversation.name} Window`} onClick={popup.focus}>
+                <PopOutIcon />
+              </button>
+              <button type="button" className="small" onClick={popup.close}>
+                Pop In
+              </button>
+            </div>
+          </div>
+          <p className="muted small-text">{conversation.name} is open in a separate window.</p>
+        </div>
+      )}
+      <div ref={inlineRef} hidden={!!popup} />
+      {createPortal(draftContent, draftHost)}
+    </>
   );
 }
 
