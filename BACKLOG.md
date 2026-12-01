@@ -27,8 +27,12 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   Title (under 60), SEO Description (50-160), Social Title (under 60), Social Description (under 160), Post URL
   and Tags, with any length problems listed in the draft's Notes. A draft is never a version: it shows first in
   View and Compare Packaging, and John copies fields into an unlocked version. Versions are never changed. Audience,
-  comments, section and delivery stay John's choices in Substack. Thumbnails are imported, not generated: next
-  step is "Use Video Thumbnail" from a linked video, cropped to Substack's 1200 x 630 (1.91:1).
+  comments, section and delivery stay John's choices in Substack. Thumbnails are imported, not generated.
+- **A writing can use a related video's thumbnail (2026-12-01).** Compare Thumbnails (on the Substack page, after
+  Versions) shows the writing's version thumbnails and each related Longform's newest version that has one, one or
+  two at a time, cropped as Substack shows a social preview (1200 x 630, 1.91:1; Show Full Frame shows the whole
+  image). "Use in Vxx" crops the video's thumbnail to 1200 x 630 into the selected, unlocked version; the original
+  goes to `Thumbnail\Source`, a replaced thumbnail to `Thumbnail\Backups`, and Notes.md gets a line.
 - **AI conversations on a video's cards are kept (2026-11-30).** They're saved in `data/conversations.json` and
   survive page reloads and engine restarts; only Clear Conversation forgets one. This replaces the 2026-11-12
   decision that a page load starts with no old conversations. The Generate Video box also takes pasted or dropped

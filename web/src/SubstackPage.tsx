@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SidebarResizer } from './SidebarResizer';
 import { DocumentEditor } from './DocumentEditor';
 import type { SubmissionStatus, WritingSubmission } from '../../server/writing';
+import type { VideoThumbnail } from '../../server/substack-thumbnail';
 import { RelatedProjects } from './RelatedProjects';
 import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { lockDocs, usePackagingDocs } from './PackagingDoc';
@@ -12,6 +13,7 @@ import { PackagingChoice } from './PackagingChoice';
 import { VersionCompare } from './VersionCompare';
 import { VersionNotes } from './VersionNotes';
 import {
+  fileStamp,
   fileUrl,
   formatSize,
   getJson,
@@ -570,9 +572,122 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
         </div>
         {error && <p className="error">{error}</p>}
       </details>
+      <WritingThumbnailCompare id={piece.id} versions={versions} version={version} locked={locked} onUsed={onChanged} />
       {piece.drafts.length > 0 && <GenerateWritingPackaging id={piece.id} onMade={async (name) => { await onChanged(); setChosen(name); setUnlocked(null); }} />}
       {version && <WritingPackagingCompare key={version.path} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onChanged={onChanged} />}
     </>
+  );
+}
+
+/**
+ * Compare Thumbnails: the thumbnails of this writing's versions and of its related videos (each video's newest version
+ * with one), one or two at a time, shown the way Substack crops them (1200 × 630, 1.91:1). A video's thumbnail can be
+ * used in the selected version: the engine crops it to that size and keeps the original in the version's Source folder.
+ */
+function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
+  id: string;
+  versions: WritingDetail['packaging'];
+  version: WritingDetail['packaging'][number] | null;
+  locked: boolean;
+  onUsed: () => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [videos, setVideos] = useState<VideoThumbnail[] | null>(null);
+  const [left, setLeft] = useState('');
+  const [right, setRight] = useState<string | null>(null); // null: pick one for me; '': none
+  const [whole, setWhole] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setError('');
+    getJson<VideoThumbnail[]>(`/api/writing/video-thumbnails?id=${encodeURIComponent(id)}`).then(
+      (list) => { if (active) setVideos(list); },
+      (e: Error) => { if (active) setError(e.message); },
+    );
+    return () => { active = false; };
+  }, [id, open]);
+
+  const choices = [
+    ...versions.flatMap((v) => {
+      const file = v.covers.find((c) => THUMBNAIL_RE.test(c.name));
+      return file ? [{ key: `version:${v.path}`, label: v.name, root: 'writing' as const, file, video: null }] : [];
+    }),
+    ...(videos ?? []).map((t) => ({ key: `video:${t.file.path}`, label: `${t.label} ${t.version}`, root: 'projects' as const, file: t.file, video: t })),
+  ];
+  const keys = choices.map((c) => c.key);
+  const current = version ? `version:${version.path}` : '';
+  const first = keys.includes(current) ? current : keys[0] ?? '';
+  const shownLeft = keys.includes(left) ? left : first;
+  const defaultRight = keys.find((k) => k !== shownLeft && k.startsWith('video:')) ?? '';
+  const shownRight = right === null ? defaultRight : keys.includes(right) && right !== shownLeft ? right : '';
+  const labelOf = (key: string) => choices.find((c) => c.key === key)?.label ?? key;
+  const currentThumbnail = version?.covers.find((c) => THUMBNAIL_RE.test(c.name));
+
+  const use = async (t: VideoThumbnail) => {
+    if (!version) return;
+    if (currentThumbnail && !window.confirm(`Replace ${version.name}'s thumbnail with ${t.label} ${t.version}? The old one moves to the version's Thumbnail\\Backups folder.`)) return;
+    setBusy(true);
+    setMessage('');
+    setError('');
+    try {
+      await postJson('/api/writing/packaging/use-video-thumbnail', {
+        id, version: version.path, cover: t.file.path,
+        expected: currentThumbnail ? { size: currentThumbnail.size, modified: currentThumbnail.modified } : undefined,
+      });
+      await onUsed();
+      setMessage(`${version.name} now uses ${t.label} ${t.version}'s thumbnail, cropped to 1200 × 630.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const column = (key: string) => {
+    const c = choices.find((x) => x.key === key);
+    if (!c) return <div />;
+    return (
+      <div>
+        <strong>{c.label}</strong>
+        <a href={fileUrl(c.root, c.file.path, fileStamp(c.file))} target="_blank" rel="noreferrer" title="Full size">
+          <img className={whole ? 'thumb-whole' : 'thumb-crop'} src={thumbUrl(c.root, c.file.path, 480, fileStamp(c.file))} alt={`${c.label} thumbnail`} />
+        </a>
+        {c.video && (
+          <button className="small" disabled={busy || locked || !version} title={locked && version ? `Unlock ${version.name} first` : undefined} onClick={() => void use(c.video!)}>
+            {busy ? 'Saving…' : currentThumbnail ? `Replace ${version?.name}'s Thumbnail` : `Use in ${version?.name ?? 'a Version'}`}
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <details className="yt-section" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Compare Thumbnails {videos && <span className="muted section-detail">{videos.length} from related videos</span>}</summary>
+      {error && <p className="error" role="alert">{error}</p>}
+      {open && !videos && !error && <p className="muted small-text">Loading…</p>}
+      {videos && choices.length === 0 && <p className="muted">No thumbnails yet. Link a video under Related Videos, or import one above.</p>}
+      {choices.length > 0 && (
+        <>
+          <p className="muted small-text">Shown the way Substack crops a social preview (1200 × 630). A related video’s newest thumbnail can be used in the selected version: it is cropped to that size and the original is kept in the version’s Thumbnail\Source folder.</p>
+          <div className="compare-columns">
+            <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="Thumbnail First Selection" value={shownLeft} options={keys} label={labelOf} onChange={setLeft} /></div>
+            <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Thumbnail Compare With" value={shownRight} options={['', ...keys.filter((k) => k !== shownLeft)]} label={(k) => (k ? labelOf(k) : 'None — View One')} onChange={setRight} /></div>
+          </div>
+          <label className="small-text"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> Show Full Frame</label>
+          <div className={shownRight ? 'compare-columns' : undefined}>
+            {column(shownLeft)}
+            {shownRight && column(shownRight)}
+          </div>
+          {locked && version && <p className="lock-hint">Unlock {version.name} to use a video’s thumbnail in it.</p>}
+          {message && <p role="status">{message}</p>}
+        </>
+      )}
+    </details>
   );
 }
 

@@ -15,6 +15,7 @@ import { copyPackagingVersion, createFirstPackagingVersion, trashPackagingVersio
 import { copyVersionThumbnail, decodeThumbnail, savePackagingThumbnail } from './thumbnail-files.js';
 import { createWriting, listWriting, newWritingPackagingVersion, readWriting, readWritingDraft, saveSubmissionStatus, saveSubstackLink, saveWritingDraft } from './writing.js';
 import { generateSubstackPackaging } from './substack-packaging.js';
+import { relatedVideoThumbnails, useVideoThumbnail } from './substack-thumbnail.js';
 import { readRelatedProjects, relatedWritingCount, setRelatedProject } from './related-projects.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
@@ -539,6 +540,15 @@ app.post('/api/writing/packaging/new-version', handle((req, res) => {
 // An AI reads the draft and the answer becomes the writing's next packaging version. It can take a minute or two.
 app.post('/api/writing/packaging/generate', handle(async (req, res) => {
   res.status(201).json(await generateSubstackPackaging(String(req.body?.id ?? ''), req.body?.ai));
+}));
+
+// A related video's newest thumbnail, cropped to Substack's 1200 x 630 into one of the writing's versions.
+app.get('/api/writing/video-thumbnails', handle((req, res) => {
+  res.json(relatedVideoThumbnails(String(req.query.id ?? '')));
+}));
+
+app.post('/api/writing/packaging/use-video-thumbnail', handle(async (req, res) => {
+  res.json(await useVideoThumbnail(String(req.body?.id ?? ''), String(req.body?.version ?? ''), String(req.body?.cover ?? ''), req.body?.expected));
 }));
 
 app.post('/api/writing/submission/status', handle((req, res) => {
