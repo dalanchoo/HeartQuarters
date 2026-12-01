@@ -36,3 +36,29 @@ export function draftImages(conversations: DraftConversation[]): DraftImage[] {
     .flatMap((c, ci) => c.images.map((image, ii) => ({ ...image, label: `${c.name} · Round ${image.name.replace(/\.[^.]+$/, '')}`, pick: c.pick, order: ci * 1000 + ii })));
   return made.sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0) || b.order - a.order).map(({ order: _order, ...image }) => image);
 }
+
+function parseDraftName(name: string): { ai: string; num: number } | null {
+  const match = name.trim().match(/^(.+?)\s+(\d+)$/);
+  if (!match) return null;
+  return { ai: match[1].toLowerCase(), num: Number(match[2]) };
+}
+
+function aiColumnRank(ai: string): number {
+  if (ai === 'chatgpt') return 0;
+  if (ai === 'gemini') return 1;
+  return 2;
+}
+
+/** Orders draft conversations by round number ascending (01, 02, 03...), with ChatGPT before Gemini. */
+export function orderDraftConversations(conversations: DraftConversation[]): DraftConversation[] {
+  return [...conversations].sort((a, b) => {
+    const ap = parseDraftName(a.name);
+    const bp = parseDraftName(b.name);
+    if (ap && bp) {
+      return ap.num - bp.num || aiColumnRank(ap.ai) - aiColumnRank(bp.ai) || a.name.localeCompare(b.name, undefined, { numeric: true });
+    }
+    if (ap) return -1;
+    if (bp) return 1;
+    return a.name.localeCompare(b.name, undefined, { numeric: true });
+  });
+}

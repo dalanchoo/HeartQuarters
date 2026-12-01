@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftImages, draftText, isCurrentChoice } from './draftPackaging';
+import { draftImages, draftText, isCurrentChoice, orderDraftConversations } from './draftPackaging';
 import type { BriefChoice, BriefPick, DraftConversation } from './api';
 
 const PICK = { title: 'T', thumbnailText: 'Remember me?', accent: 'ME?', expression: 'Positive > Warmth', background: 'dark', why: 'w', backedBy: [], description: 'About it.\n\n#SDAM #Memory', tags: 'a, b', pinnedComment: 'Question?' } as BriefPick;
@@ -27,5 +27,15 @@ describe('the Draft', () => {
     expect(isCurrentChoice(choice, [PICK])).toBe(true);
     expect(isCurrentChoice(choice, [{ ...PICK, title: 'New' }])).toBe(false);
     expect(isCurrentChoice(null, [PICK])).toBe(false);
+  });
+  it('orders draft conversations by number (01, 02, 03...) with ChatGPT before Gemini', () => {
+    const convs = ['ChatGPT 01', 'ChatGPT 02', 'ChatGPT 03', 'Gemini 01', 'Gemini 02', 'Gemini 03'].map(
+      (name) => ({ name, path: name, images: [], requests: null, pick: null, photo: null }) as DraftConversation,
+    );
+    expect(orderDraftConversations(convs).map((c) => c.name)).toEqual([
+      'ChatGPT 01', 'Gemini 01',
+      'ChatGPT 02', 'Gemini 02',
+      'ChatGPT 03', 'Gemini 03',
+    ]);
   });
 });

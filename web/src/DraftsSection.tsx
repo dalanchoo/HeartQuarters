@@ -5,7 +5,7 @@ import { fileUrl, filesFromClipboard, getJson, getText, openInExplorer, postJson
 import { categoriesIn, photosIn } from './expressionPick';
 import { CopyButton } from './PackagingDoc';
 import { combineNotes, researchQuestion, type ResearchFacts } from './researchPrompt';
-import { isCurrentChoice } from './draftPackaging';
+import { isCurrentChoice, orderDraftConversations } from './draftPackaging';
 import { readReferences } from './expressionPlanning';
 import { CategoryPicker } from './CategoryPicker';
 import type { DiscussionJob, DiscussionMessage } from '../../server/thumbnail-discussion';
@@ -61,7 +61,7 @@ export function DraftsSection({ piece, drafts, research, onChanged }: { piece: s
             {drafts.brief && <TextToggle key={drafts.brief.path + drafts.brief.size} label="Full Brief" path={drafts.brief.path} />}
           </div>
           <div className="drafts-grid">
-            {[...drafts.conversations].reverse().map((c) => (
+            {orderDraftConversations(drafts.conversations).map((c) => (
               <Conversation key={c.path} piece={piece} conversation={c} chosenPhoto={drafts.choice?.photo ?? null} job={thumbs.jobs.find((j) => j.conversation === c.path)} thumbs={thumbs} />
             ))}
           </div>
