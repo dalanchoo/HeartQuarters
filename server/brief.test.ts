@@ -206,6 +206,7 @@ describe('writing the brief', () => {
       expect(prompt).toContain('at least 10 comma-separated YouTube tags in Title Case');
       expect(prompt).toContain('always including "Heart Mind Fusion"');
       expect(prompt).toContain('3 to 5 lowercase hashtags');
+      expect(prompt).toContain('preserving acronyms such as #SDAM');
       expect(prompt).toContain('https://www.heartmindfusion.com/sdam-guide');
       expect(prompt).toContain('https://www.eventbrite.com/e/sdam-support-group-registration-1992895106912');
       expect(prompt).toContain('Leave AI disclosure lines out');
