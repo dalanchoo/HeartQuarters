@@ -57,6 +57,8 @@ export interface DraftConversation {
   roundPicks?: Record<string, BriefPick>;
   /** The photo of John it uses now (from Conversation.json), relative to the expressions library, if known. */
   photo: string | null;
+  /** Which image AI is currently active for this conversation (from Conversation.json), if known. */
+  ai?: 'codex' | 'gemini' | null;
 }
 
 /** One of the brief's top title and thumbnail pairs (Picks.json, written by Write Brief's last step). */
@@ -317,7 +319,7 @@ function readConversationPick(folder: string, savedPick: unknown): BriefPick | n
   }
 }
 
-function readDraftConversation(folder: string): { pick?: unknown; photo?: string; roundPackaging?: Record<string, RoundPackaging> } {
+function readDraftConversation(folder: string): { ai?: unknown; pick?: unknown; photo?: string; roundPackaging?: Record<string, RoundPackaging> } {
   try {
     return JSON.parse(readText(path.join(folder, 'Conversation.json'))) ?? {};
   } catch {
@@ -353,6 +355,7 @@ function readDrafts(packagingRoot: string): Drafts | null {
         pick,
         ...(Object.keys(roundPicks).length ? { roundPicks } : {}),
         photo: typeof info.photo === 'string' && info.photo ? info.photo : null,
+        ai: info.ai === 'codex' || info.ai === 'gemini' ? info.ai : null,
     };
   });
   return { path: rel(dir), brief: named(filesIn(dir, DOC_EXTS), 'brief.md'), picks: readPicks(path.join(dir, PICKS_FILE)), choice: readChoice(path.join(dir, CHOICE_FILE)), conversations };

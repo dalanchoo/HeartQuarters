@@ -809,9 +809,9 @@ app.post('/api/thumbs/make-all', handle((req, res) => {
   res.json(startBatchThumbnails(String(req.body?.piece ?? ''), parseAi(req.body?.ai ?? 'claude'), undefined, parseBatchAis(req.body?.ais)).job);
 }));
 
-// { piece, conversation, text, pasted, drafts }: a change request, with any reference images (pasted, or drafts of this video), to the conversation that made that draft.
+// { piece, conversation, text, pasted, drafts, photo, ai }: a change request, with any reference images (pasted, or drafts of this video), to the conversation that made that draft.
 app.post('/api/thumbs/change', handle((req, res) => {
-  res.json(changeThumbnail(String(req.body?.piece ?? ''), String(req.body?.conversation ?? ''), req.body?.text, undefined, { pasted: req.body?.pasted, drafts: req.body?.drafts, photo: req.body?.photo }).job);
+  res.json(changeThumbnail(String(req.body?.piece ?? ''), String(req.body?.conversation ?? ''), req.body?.text, undefined, { pasted: req.body?.pasted, drafts: req.body?.drafts, photo: req.body?.photo, ai: req.body?.ai }).job);
 }));
 
 // { piece, index }: John chose one of the top 3 pairs (saved as Drafts\Choice.json).

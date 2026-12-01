@@ -193,6 +193,20 @@ describe('change requests', () => {
     expect(fs.readFileSync(path.join(folder, 'Requests.md'), 'utf8')).toContain('## 02 (change request from John)\n\nmake the text bigger');
   });
 
+  it('can switch from ChatGPT to Gemini on a new round using a fresh session and the previous image', async () => {
+    choose();
+    await startThumbnail(LONGFORM, 'codex', fakeMake).finished;
+    const conversation = `${LONGFORM}/Packaging/Drafts/ChatGPT 01`;
+    await changeThumbnail(LONGFORM, conversation, 'try this in Gemini', fakeMake, { ai: 'gemini' }).finished;
+    expect(calls[1].ai).toBe('gemini');
+    expect(calls[1].session).toBeUndefined();
+    expect(calls[1].refs).toEqual([path.join(drafts(), 'ChatGPT 01', '01.png')]);
+    expect(calls[1].photo).toBe(path.join(config.expressionsDir, 'Positive', 'Relief', 'Relief_008.jpg'));
+    const info = JSON.parse(fs.readFileSync(path.join(drafts(), 'ChatGPT 01', 'Conversation.json'), 'utf8'));
+    expect(info.ai).toBe('gemini');
+    expect(info.session).toBe('session-gemini');
+  });
+
   it('sends pasted images and other drafts as references, and keeps them in the References folder', async () => {
     choose();
     await startThumbnail(LONGFORM, 'codex', fakeMake).finished;

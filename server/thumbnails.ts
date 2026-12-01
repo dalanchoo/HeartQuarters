@@ -54,6 +54,7 @@ export interface ChangeRefs {
   pasted?: unknown;
   drafts?: unknown;
   photo?: unknown;
+  ai?: unknown;
 }
 
 /** Conversation.json: which AI, its conversation id, the photo, and the pair it was made for (drafts made before the pair was saved here have none). */
@@ -441,7 +442,9 @@ export function changeThumbnail(piece: string, conversation: string, text: unkno
   if (running?.state === 'working') throw new Error(`${AI_NAMES[running.ai]} is still working on this one.`);
   const info = readConversation(folder);
   if (!info) throw new Error("This draft wasn't made by Make Thumbnail, so there's no conversation to continue. Make a new one.");
-  if (!info.session) throw new Error('The AI gave no conversation to continue. Make a new one.');
+  const targetAi: ImageAi = refs.ai === undefined ? info.ai : parseImageAi(refs.ai);
+  const switchingAi = targetAi !== info.ai;
+  if (!switchingAi && !info.session) throw new Error('The AI gave no conversation to continue. Make a new one.');
   // The photo of John chosen now, when he asked for it to be sent: it becomes the conversation's photo.
   let newPhoto: { name: string; full: string } | null = null;
   if (refs.photo === true) {
@@ -456,12 +459,18 @@ export function changeThumbnail(piece: string, conversation: string, text: unkno
   const previous = info.roundPackaging?.[String(Number(number) - 1).padStart(2, '0')];
   const approved = roundPackagingIn(request);
   const saved = saveReferences(drafts, folder, number, refs);
-  const prompt = changeRequest(request, out, saved, newPhoto?.full, applyRoundPackaging(info.pick ?? null, previous));
+  const previousImage = switchingAi ? newestImage(folder, 0, 1) : null;
+  const runRefs = previousImage ? [previousImage, ...saved] : saved;
+  const switchPhoto = switchingAi && !newPhoto && info.photo ? resolveExpressionPhoto(info.photo) : null;
+  const runPhoto = newPhoto?.full ?? (switchPhoto && fs.existsSync(switchPhoto) ? switchPhoto : undefined);
+  const prompt = changeRequest(request, out, runRefs, newPhoto?.full, applyRoundPackaging(info.pick ?? null, previous));
   appendDiscussionMessages(piece, folder, [{ from: 'john', text: request }]);
-  return runJob(folder, info.ai, async () => {
+  return runJob(folder, targetAi, async () => {
     const work = workFolder(path.basename(folder));
     try {
-      const answer = await make(info.ai, prompt, work, out, { session: info.session, refs: saved, ...(newPhoto ? { photo: newPhoto.full } : {}) });
+      const answer = await make(targetAi, prompt, work, out, switchingAi
+        ? { refs: runRefs, ...(runPhoto ? { photo: runPhoto } : {}) }
+        : { session: info.session, refs: saved, ...(newPhoto ? { photo: newPhoto.full } : {}) });
       const changes = { ...previous, ...roundPackagingIn(answer.reply ?? ''), ...approved };
       const pick = applyRoundPackaging(info.pick ?? null, changes);
       const copied = writable(path.join(folder, out));
@@ -469,17 +478,19 @@ export function changeThumbnail(piece: string, conversation: string, text: unkno
       const refNote = saved.length ? `\n\nReference images: ${saved.map((f) => `${REFERENCES_FOLDER}/${path.basename(f)}`).join(', ')}` : '';
       const photoNote = newPhoto ? `\n\nNew photo: ${newPhoto.name}` : '';
       appendText(path.join(folder, REQUESTS_FILE), `\n## ${number} (change request from John)\n\n${request}${photoNote}${refNote}\n`);
-      if (newPhoto || Object.keys(changes).length) {
+      if (switchingAi || newPhoto || Object.keys(changes).length) {
         writeFile(path.join(folder, CONVERSATION_FILE), JSON.stringify({
           ...info,
+          ai: targetAi,
+          session: switchingAi ? answer.session : info.session,
           photo: newPhoto?.name ?? info.photo,
           roundPackaging: { ...info.roundPackaging, [number]: changes },
         }, null, 2) + '\n');
       }
-      appendDiscussionMessages(piece, folder, [{ from: info.ai, text: answer.reply?.trim() || `Generated round ${number}.` }]);
-      archiveDraftRound(piece, copied, pick, `Draft ${path.basename(folder)}, round ${number}, by ${AI_NAMES[info.ai]}.`);
+      appendDiscussionMessages(piece, folder, [{ from: targetAi, text: answer.reply?.trim() || `Generated round ${number}.` }]);
+      archiveDraftRound(piece, copied, pick, `Draft ${path.basename(folder)}, round ${number}, by ${AI_NAMES[targetAi]}.`);
     } catch (e) {
-      appendDiscussionMessages(piece, folder, [{ from: info.ai, text: e instanceof Error ? e.message : String(e) }]);
+      appendDiscussionMessages(piece, folder, [{ from: targetAi, text: e instanceof Error ? e.message : String(e) }]);
       throw e;
     } finally {
       try { fs.rmSync(work, { recursive: true, force: true }); } catch { /* ignore busy temp cleanup */ }
