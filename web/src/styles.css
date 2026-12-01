@@ -1506,3 +1506,6 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 }
 .chat-compose .chat-default-send:focus-visible { outline-offset: 3px; }
 .chat-attach-actions { display: flex; gap: 0.4rem; }
+/* The AI the conversation is with, among the Send to … buttons of an AI box. */
+.claude-buttons .note-default-send { outline: 2px solid currentColor; outline-offset: 1px; }
+.claude-buttons .ai-send-btn { white-space: nowrap; }

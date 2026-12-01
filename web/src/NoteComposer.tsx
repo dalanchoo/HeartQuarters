@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
-import { filesFromClipboard, formatSize, postFile } from './api';
+import { filesFromClipboard, formatSize, postFile, type AiId } from './api';
 import type { UploadedChatFile } from '../../server/chat';
+
+/** A "Send to …" button. `disabled` is the reason it can't be used; `isDefault` outlines the one the conversation is with. */
+export interface SendTarget {
+  id: AiId;
+  name: string;
+  disabled?: string;
+  title?: string;
+  isDefault?: boolean;
+}
 
 interface Pending {
   id: string;
@@ -25,14 +34,17 @@ export function NoteComposer({
   allowFiles,
   onSend,
   extraButtons,
+  sendTo,
 }: {
   placeholder: string;
   disabled?: boolean;
   rows?: number;
   allowFiles?: boolean;
-  /** `files` are the uploaded files' names, for the server to find. */
-  onSend: (text: string, files: string[]) => void;
+  /** `files` are the uploaded files' names, for the server to find. `ai` is the Send to … button clicked (with `sendTo`). */
+  onSend: (text: string, files: string[], ai?: AiId) => void;
   extraButtons?: React.ReactNode;
+  /** One "Send to …" button per AI instead of a plain Send, like the Chat page. */
+  sendTo?: SendTarget[];
 }) {
   const [note, setNote] = useState('');
   const [pending, setPending] = useState<Pending[]>([]);
@@ -90,13 +102,13 @@ export function NoteComposer({
     if (!disabled) stage(Array.from(e.dataTransfer.files));
   };
 
-  const send = async () => {
+  const send = async (ai?: AiId) => {
     setError(null);
     setUploading(true);
     try {
       const names: string[] = [];
       for (const p of pending) names.push(await uploadFile(p.file));
-      onSend(note, names);
+      onSend(note, names, ai);
       pending.forEach((p) => p.previewUrl && URL.revokeObjectURL(p.previewUrl));
       setPending([]);
       setNote('');
@@ -133,9 +145,23 @@ export function NoteComposer({
         disabled={disabled}
       />
       <div className="claude-buttons">
-        <button disabled={busy || (!note.trim() && !pending.length)} onClick={send}>
-          {uploading ? 'Uploading…' : 'Send'}
-        </button>
+        {sendTo ? (
+          sendTo.map((t) => (
+            <button
+              key={t.id}
+              className={`ai-send-btn ai-send-btn--${t.id}${t.isDefault ? ' note-default-send' : ''}`}
+              disabled={busy || !!t.disabled || (!note.trim() && !pending.length)}
+              title={t.disabled || t.title}
+              onClick={() => void send(t.id)}
+            >
+              {uploading ? 'Uploading…' : `Send to ${t.name}`}
+            </button>
+          ))
+        ) : (
+          <button disabled={busy || (!note.trim() && !pending.length)} onClick={() => void send()}>
+            {uploading ? 'Uploading…' : 'Send'}
+          </button>
+        )}
         {extraButtons}
       </div>
       {error && <p className="error">{error}</p>}

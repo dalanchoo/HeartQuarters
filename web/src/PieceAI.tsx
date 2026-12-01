@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getJson, postJson, type ClaudeRun } from './api';
+import { getJson, postJson, type AiId, type ClaudeRun } from './api';
 
 /** From the engine: whether the button says Generate or Regenerate, and whether it can be used. */
 interface PieceState {
@@ -7,9 +7,31 @@ interface PieceState {
   canGenerate: boolean;
   reason?: string;
 }
-import { AiSelect, aiName, useAiFor } from './AiChoice';
+import { AI_OPTIONS, AiSelect, aiName, useAiFor } from './AiChoice';
+import { useAi } from './AiPicker';
 import { ClaudeChat } from './ClaudeChat';
-import { NoteComposer } from './NoteComposer';
+import { NoteComposer, type SendTarget } from './NoteComposer';
+
+const NO_CAPCUT = "Gemini can't build CapCut projects. Choose Claude or ChatGPT.";
+
+/**
+ * The Send to … buttons under a piece's conversation, like the Chat page's. `withAi`: the AI the conversation is
+ * with, or null before there is one (then the AI chosen above, `chosen`, is outlined). Another AI's button hands the
+ * conversation over to it, for example when one has run out of credits. Gemini can't change a CapCut project.
+ */
+export function pieceSendTargets(withAi: AiId | null, chosen: AiId, installed: (id: AiId) => boolean): SendTarget[] {
+  const current = withAi ?? chosen;
+  return AI_OPTIONS.map(({ id, name }) => ({
+    id,
+    name,
+    disabled: !installed(id) ? `${name} is not installed` : id === 'gemini' ? NO_CAPCUT : undefined,
+    title:
+      withAi && id !== withAi
+        ? `${name} takes over from ${aiName(withAi)}. It will only know what's written in this conversation and in the files.`
+        : undefined,
+    isDefault: id === current,
+  }));
+}
 
 // The AI box at the top of every card on a video's page, the same for the longform and each short: the piece's
 // conversation, Generate / Regenerate and "Write YouTube Metadata". Changes to a piece are notes in the conversation. A standalone short has no longform, so no AI jobs yet.
@@ -38,6 +60,7 @@ export function PieceAI({
   const [error, setError] = useState<string | null>(null);
   // One choice for every card's AI box: Generate, Regenerate and notes all go to it.
   const [ai, setAi] = useAiFor('piece');
+  const { overview } = useAi();
   const name = aiName(ai);
   const query = video ? `video=${encodeURIComponent(video)}&piece=${encodeURIComponent(piece)}` : '';
   const wasBusy = useRef(false);
@@ -99,7 +122,14 @@ export function PieceAI({
         refresh();
       });
   };
-  const noCapCut = ai === 'gemini' ? "Gemini can't build CapCut projects. Choose Claude or ChatGPT." : '';
+  const noCapCut = ai === 'gemini' ? NO_CAPCUT : '';
+  // Like the Chat page: a Send to … button per AI. Sending to another AI hands the conversation over to it (handy
+  // when one runs out of credits), and makes it the AI chosen above.
+  const sendTo = pieceSendTargets(run ? (run.ai ?? 'claude') : null, ai, (id) => overview?.options.find((o) => o.id === id)?.available !== false);
+  const sendNote = (text: string, files: string[], to: AiId = ai) => {
+    setAi(to);
+    act('/api/piece-ai/note', { text, files, ai: to });
+  };
   const generateTitle = !state?.canGenerate
     ? state?.reason
     : noCapCut
@@ -134,7 +164,8 @@ export function PieceAI({
           ai={ai}
           placeholder="What to change, or what you changed yourself in CapCut"
           allowFiles
-          onSend={(text, files) => act('/api/piece-ai/note', { text, files })}
+          sendTo={sendTo}
+          onSend={sendNote}
           onStop={() => act('/api/piece-ai/stop')}
         />
       ) : (
@@ -142,7 +173,8 @@ export function PieceAI({
           rows={2}
           allowFiles
           placeholder={`Ask ${name} to change something in this ${canEdit ? 'longform' : 'short'}`}
-          onSend={(text, files) => act('/api/piece-ai/note', { text, files })}
+          sendTo={sendTo}
+          onSend={sendNote}
         />
       )}
       {state && !state.canGenerate && <p className="muted small-text">{state.reason}</p>}
