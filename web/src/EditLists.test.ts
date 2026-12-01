@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { listSummary } from './EditLists';
+import { FREE_BROLL, listSummary } from './EditLists';
+
+describe('FREE_BROLL', () => {
+  it('links only to the sites themselves, over https', () => {
+    expect(FREE_BROLL.length).toBeGreaterThan(0);
+    for (const s of FREE_BROLL) expect(s.url).toMatch(/^https:\/\/[a-z.]+\//);
+  });
+});
 
 describe('listSummary', () => {
   it('says how many shots or tracks, and when the AI last changed the list', () => {

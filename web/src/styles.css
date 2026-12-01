@@ -233,6 +233,8 @@ body.is-resizing-sidebar { cursor: col-resize; user-select: none; }
 .missing-setting .field-head::before { visibility: hidden; }
 .piece-ai h4 { margin: 0 0 0.4rem; }
 .edit-lists { margin-top: 0.6rem; }
+.edit-lists .free-sources { border-top: 1px solid var(--line); margin-top: 0.5rem; padding-top: 0.3rem; }
+.edit-lists .free-sources p { margin: 0.2rem 0; }
 .edit-lists .markdown { font-size: 0.9rem; line-height: 1.5; }
 .edit-lists .markdown h1, .edit-lists .markdown h2, .edit-lists .markdown h3 { font-size: 1rem; margin: 0.7rem 0 0.3rem; }
 .edit-lists .markdown p, .edit-lists .markdown ol, .edit-lists .markdown ul { margin: 0.3rem 0; }
