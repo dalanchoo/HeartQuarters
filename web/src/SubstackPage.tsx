@@ -585,13 +585,13 @@ const SUBSTACK_CROPS = [
   { ratio: 3 / 2, className: 'crop-archive', label: '3:2 · Public Archive' },
 ];
 
-/** The whole image, with a dotted outline for each shape Substack shows of it. */
-function OutlinedImage({ src, alt }: { src: string; alt: string }) {
+/** The whole image, with an outline (red or green) for each shape Substack shows of it that is ticked. */
+function OutlinedImage({ src, alt, shown }: { src: string; alt: string; shown: string[] }) {
   const [ratio, setRatio] = useState<number | null>(null);
   return (
     <span className="thumb-outlined">
       <img className="thumb-whole" src={src} alt={alt} onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
-      {ratio && SUBSTACK_CROPS.map((c) => {
+      {ratio && SUBSTACK_CROPS.filter((c) => shown.includes(c.className)).map((c) => {
         // The part of this image that has the shape: full height when the image is wider, full width when it is taller.
         const width = ratio > c.ratio ? c.ratio / ratio : 1;
         const height = ratio > c.ratio ? 1 : ratio / c.ratio;
@@ -618,6 +618,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
   const [left, setLeft] = useState('');
   const [right, setRight] = useState<string | null>(null); // null: pick one for me; '': none
   const [whole, setWhole] = useState(false);
+  const [outlines, setOutlines] = useState(SUBSTACK_CROPS.map((c) => c.className)); // which outlines are drawn
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -677,7 +678,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
         <strong>{c.label}</strong>
         <a href={fileUrl(c.root, c.file.path, fileStamp(c.file))} target="_blank" rel="noreferrer" title="Full size">
           {whole
-            ? <OutlinedImage src={thumbUrl(c.root, c.file.path, 480, fileStamp(c.file))} alt={`${c.label} thumbnail`} />
+            ? <OutlinedImage src={thumbUrl(c.root, c.file.path, 480, fileStamp(c.file))} alt={`${c.label} thumbnail`} shown={outlines} />
             : <img className="thumb-crop" src={thumbUrl(c.root, c.file.path, 480, fileStamp(c.file))} alt={`${c.label} thumbnail`} />}
         </a>
         {c.video && (
@@ -697,7 +698,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
       {videos && choices.length === 0 && <p className="muted">No thumbnails yet. Link a video under Related Videos, or import one above.</p>}
       {choices.length > 0 && (
         <>
-          <p className="muted small-text">Substack never stretches an image. It shows the middle of it, cut to each place’s shape: 1.91:1 in your post list and in social previews (Substack recommends 1200 × 630), and 3:2 in the public archive. Show Full Frame outlines both on the whole image. A related video’s newest thumbnail can be used in the selected version: it is cropped to 1200 × 630 and the original is kept in the version’s Thumbnail\Source folder.</p>
+          <p className="muted small-text">Substack never stretches an image. It shows the middle of it, cut to each place’s shape: 1.91:1 in your post list and in social previews (Substack recommends 1200 × 630), and 3:2 in the public archive. Show Full Frame outlines both on the whole image: red for 1.91:1, green for 3:2. A related video’s newest thumbnail can be used in the selected version: it is cropped to 1200 × 630 and the original is kept in the version’s Thumbnail\Source folder.</p>
           <div className="compare-columns">
             <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="Thumbnail First Selection" value={shownLeft} options={keys} label={labelOf} onChange={setLeft} /></div>
             <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Thumbnail Compare With" value={shownRight} options={['', ...keys.filter((k) => k !== shownLeft)]} label={(k) => (k ? labelOf(k) : 'None — View One')} onChange={setRight} /></div>
@@ -705,7 +706,12 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
           <label className="small-text"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> Show Full Frame</label>
           {whole && (
             <p className="small-text crop-legend">
-              {SUBSTACK_CROPS.map((c) => <span key={c.className}><span className={`crop-key ${c.className}`} /> {c.label}</span>)}
+              {SUBSTACK_CROPS.map((c) => (
+                <label key={c.className}>
+                  <input type="checkbox" checked={outlines.includes(c.className)} onChange={(e) => setOutlines(e.target.checked ? [...outlines, c.className] : outlines.filter((n) => n !== c.className))} />
+                  {' '}<span className={`crop-key ${c.className}`} /> {c.label}
+                </label>
+              ))}
             </p>
           )}
           <div className={shownRight ? 'compare-columns' : undefined}>

@@ -1540,9 +1540,9 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .thumb-outlined .thumb-whole { margin: 0; max-width: none; }
 /* Dark edges on both sides of each line, so it shows on a light or a dark image. */
 .crop-outline { position: absolute; box-sizing: border-box; pointer-events: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.6); }
-.crop-wide { border: 2px dashed #fff; }
-.crop-archive { border: 2px dotted #ffd400; }
+.crop-wide { border: 2px solid #e5252a; }
+.crop-archive { border: 2px solid #1fa84a; }
 .crop-legend { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; margin: 0.2rem 0; }
-.crop-key { display: inline-block; width: 1.6rem; height: 0; vertical-align: middle; background: #555; border-width: 0 0 2px; border-style: solid; }
-.crop-key.crop-wide { border-color: #555; border-style: dashed; }
-.crop-key.crop-archive { border-color: #c9a500; border-style: dotted; }
+.crop-key { display: inline-block; width: 1.6rem; height: 0.7rem; vertical-align: middle; border: 2px solid; box-sizing: border-box; }
+.crop-key.crop-wide { border-color: #e5252a; }
+.crop-key.crop-archive { border-color: #1fa84a; }
