@@ -232,6 +232,10 @@ body.is-resizing-sidebar { cursor: col-resize; user-select: none; }
 .missing-setting .field-head { cursor: default; }
 .missing-setting .field-head::before { visibility: hidden; }
 .piece-ai h4 { margin: 0 0 0.4rem; }
+.edit-lists { margin-top: 0.6rem; }
+.edit-lists .markdown { font-size: 0.9rem; line-height: 1.5; }
+.edit-lists .markdown h1, .edit-lists .markdown h2, .edit-lists .markdown h3 { font-size: 1rem; margin: 0.7rem 0 0.3rem; }
+.edit-lists .markdown p, .edit-lists .markdown ol, .edit-lists .markdown ul { margin: 0.3rem 0; }
 .piece-ai-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
 .other-platforms > h4 { margin: 0 0 0.4rem; }
 .section-detail { font-size: 0.9rem; margin-left: 0.4rem; }

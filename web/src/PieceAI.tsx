@@ -11,6 +11,7 @@ import { AI_OPTIONS, AiSelect, aiName, useAiFor } from './AiChoice';
 import { useAi } from './AiPicker';
 import { ClaudeChat } from './ClaudeChat';
 import { NoteComposer, type SendTarget } from './NoteComposer';
+import { EditLists } from './EditLists';
 
 const NO_CAPCUT = "Gemini can't build CapCut projects. Choose Claude or ChatGPT.";
 
@@ -79,8 +80,13 @@ export function PieceAI({
   }, [query]);
 
   const busy = run?.status === 'running' || starting;
+  // Bumped when the AI finishes a turn, so the B-roll and music lists reload (it may have rewritten them).
+  const [listsVersion, setListsVersion] = useState(0);
   useEffect(() => {
-    if (wasBusy.current && !busy) onFinished();
+    if (wasBusy.current && !busy) {
+      onFinished();
+      setListsVersion((v) => v + 1);
+    }
     wasBusy.current = busy;
     if (!busy) return;
     const timer = setInterval(refresh, 2000);
@@ -179,6 +185,7 @@ export function PieceAI({
       )}
       {state && !state.canGenerate && <p className="muted small-text">{state.reason}</p>}
       {error && <p className="error">{error}</p>}
+      {canEdit && <EditLists video={video} version={listsVersion} />}
     </div>
   );
 }

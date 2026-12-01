@@ -106,6 +106,7 @@ import { checkOwnComments } from './youtube-comment.js';
 import { listStoredComments, moderateComment, replyToComment, syncAllChannelComments, syncVideoComments } from './channel-comments.js';
 import { gatherTopicEvidence, listTopicReports, readTopicReport, runTopicResearch, sendResearchMessage, topicCounts } from './channel-research.js';
 import { outsideOverview, runYoutubeScan, saveScanSettings } from './outside-youtube.js';
+import { editLists } from './edit-lists.js';
 
 export const app = express();
 app.use(slowRequestLogger()); // prints a line in this window when a request takes over a second
@@ -690,6 +691,11 @@ app.get('/api/piece-ai', handle((req, res) => {
 // { video, piece, text, ai, files }: a note (files: names from /api/chat/upload, e.g. pasted screenshots), which starts a conversation if the piece has none.
 app.post('/api/piece-ai/note', handle((req, res) => {
   res.json(notePiece(String(req.body?.video ?? ''), String(req.body?.piece ?? ''), req.body?.text, parseAi(req.body?.ai), req.body?.files));
+}));
+
+// ?video=: what the longform-edit skill suggests John adds, the B-roll wish list and the music brief (edit-lists.ts).
+app.get('/api/piece-ai/edit-lists', handle((req, res) => {
+  res.json(editLists(String(req.query.video ?? '')));
 }));
 
 // ?video=&piece=: whether the card's button says Generate or Regenerate, and whether it can be used.
