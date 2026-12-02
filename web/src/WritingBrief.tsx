@@ -161,7 +161,6 @@ function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDra
             </div>
             <p className="top-pick-title">{p.title}</p>
             {p.substack?.subtitle && <p className="small-text">{p.substack.subtitle}</p>}
-            {p.substack && <p className="small-text"><span className="muted">Section:</span> {p.substack.section ?? 'Not recorded'}</p>}
             {writtenForFace(p) && <PackagePhoto photo={photos[i] ?? null} />}
             <details className="yt-section">
               <summary>{writtenForFace(p) ? 'Expression, Concept and Why' : 'Concept and Why'}</summary>
@@ -171,15 +170,15 @@ function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDra
               {p.backedBy.length > 0 && <p className="muted small-text">Backed by {p.backedBy.join(', ')}</p>}
             </details>
             {p.substack && (
-              <details className="small-text">
-                <summary>Search and Social Text, Tags</summary>
-                <p><span className="muted">SEO Title:</span> {p.substack.seoTitle}</p>
-                <p><span className="muted">SEO Description:</span> {p.substack.seoDescription}</p>
-                <p><span className="muted">Social Title:</span> {p.substack.socialTitle}</p>
-                <p><span className="muted">Social Description:</span> {p.substack.socialDescription}</p>
-                <p><span className="muted">Post URL:</span> {p.substack.postUrl}</p>
-                <p><span className="muted">Tags:</span> {p.substack.tags}</p>
-                {p.substack.section && <p><span className="muted">Section:</span> {p.substack.section}</p>}
+              <details className="yt-section">
+                <summary>Metadata <span className="muted">· {p.substack.section ?? 'Section Not Recorded'}</span></summary>
+                <p className="small-text"><span className="muted">Section:</span> {p.substack.section ?? 'Not recorded'}</p>
+                <p className="small-text"><span className="muted">SEO Title:</span> {p.substack.seoTitle}</p>
+                <p className="small-text"><span className="muted">SEO Description:</span> {p.substack.seoDescription}</p>
+                <p className="small-text"><span className="muted">Social Title:</span> {p.substack.socialTitle}</p>
+                <p className="small-text"><span className="muted">Social Description:</span> {p.substack.socialDescription}</p>
+                <p className="small-text"><span className="muted">Post URL:</span> {p.substack.postUrl}</p>
+                <p className="small-text"><span className="muted">Tags:</span> {p.substack.tags}</p>
               </details>
             )}
           </div>

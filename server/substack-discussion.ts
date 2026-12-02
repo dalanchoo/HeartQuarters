@@ -24,7 +24,11 @@ import {
 import { draftText, readWriting, writingFolderDir } from './writing.js';
 
 /** What the AI is told about the draft: its packaging fields. */
-export interface DraftPair { title: string; subtitle: string; section: string; thumbnailText: string; thumbnailIdea: string }
+export interface DraftPair {
+  title: string; subtitle: string; section: string; thumbnailText: string; thumbnailIdea: string;
+  /** The rest of the draft's Substack.md: search and social text, post URL and tags. */
+  seoTitle: string; seoDescription: string; socialTitle: string; socialDescription: string; postUrl: string; tags: string;
+}
 
 const pieceKey = (id: string) => `writing:${id}`;
 
@@ -44,7 +48,7 @@ export function draftPair(id: string, conversation: string): DraftPair | null {
   if (!draft) return null;
   try {
     const fields = parseSubstackAnswer(readText(path.join(versionFolder(id, `${id}/Packaging/${draft}`, 'writing'), 'Substack.md'), 'writing'));
-    return { title: fields.Title ?? '', subtitle: fields.Subtitle ?? '', section: fields.Section ?? '', thumbnailText: fields['Thumbnail Text'] ?? '', thumbnailIdea: fields['Thumbnail Idea'] ?? '' };
+    return { title: fields.Title ?? '', subtitle: fields.Subtitle ?? '', section: fields.Section ?? '', seoTitle: fields['SEO Title'] ?? '', seoDescription: fields['SEO Description'] ?? '', socialTitle: fields['Social Title'] ?? '', socialDescription: fields['Social Description'] ?? '', postUrl: fields['Post URL'] ?? '', tags: fields.Tags ?? '', thumbnailText: fields['Thumbnail Text'] ?? '', thumbnailIdea: fields['Thumbnail Idea'] ?? '' };
   } catch { return null; }
 }
 

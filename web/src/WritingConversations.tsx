@@ -100,8 +100,11 @@ function WritingConversation({ id, conversation, onChange }: { id: string; conve
         <div className="draft-pair">
           <div className="draft-pair-title">{pair.title}</div>
           {pair.subtitle && <div className="muted">{pair.subtitle}</div>}
-          <div className="muted small-text">Section: {pair.section || 'Not Recorded'}</div>
           <div className="muted small-text">Thumbnail Text: {pair.thumbnailText ? pair.thumbnailText.toUpperCase() : 'None'}</div>
+          <details className="yt-section">
+            <summary>Metadata <span className="muted">· {pair.section || 'Section Not Recorded'}</span></summary>
+            {([['Section', pair.section || 'Not recorded'], ['SEO Title', pair.seoTitle], ['SEO Description', pair.seoDescription], ['Social Title', pair.socialTitle], ['Social Description', pair.socialDescription], ['Post URL', pair.postUrl], ['Tags', pair.tags]] as const).filter(([, value]) => value).map(([label, value]) => <p key={label} className="small-text"><span className="muted">{label}:</span> {value}</p>)}
+          </details>
           {pair.thumbnailIdea && (
             <details className="yt-section">
               <summary>Thumbnail Idea</summary>

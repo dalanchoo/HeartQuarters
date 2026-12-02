@@ -305,6 +305,14 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
               <p className="small-text"><span className="muted">Why:</span> {p.why}</p>
               {p.backedBy.length > 0 && <p className="muted small-text">Backed by {p.backedBy.join(', ')}</p>}
             </details>
+            {(p.description || p.tags || p.pinnedComment) && (
+              <details className="yt-section">
+                <summary>Metadata</summary>
+                {p.description && <p className="small-text" style={{ whiteSpace: 'pre-wrap' }}><span className="muted">Description:</span> {p.description}</p>}
+                {p.tags && <p className="small-text"><span className="muted">Tags:</span> {p.tags}</p>}
+                {p.pinnedComment && <p className="small-text" style={{ whiteSpace: 'pre-wrap' }}><span className="muted">Pinned Comment:</span> {p.pinnedComment}</p>}
+              </details>
+            )}
           </div>
         ))}
       </div>
@@ -424,22 +432,28 @@ function WriteBrief({ piece, hasBrief, hasPicks, folder, briefFile, research, on
       </p>
       {source && !running && (
         <>
-          {question && (
-            <details className="research-question">
-              <summary>Question for vidIQ and Ask Studio</summary>
-              <p className="muted small-text">Paste it into vidIQ and into Ask Studio, then paste each answer into its box below.</p>
-              <pre className="lvy-value">{question}</pre>
-              <div className="draft-use">
-                <CopyButton text={question} label="Copy Question" />
-                {research?.videoId && (
-                  <YouTubeOpenLink href={`https://studio.youtube.com/video/${encodeURIComponent(research.videoId)}/edit`} studio />
-                )}
-              </div>
+          <details className="yt-section">
+            <summary>YouTube AIs <span className="muted">vidIQ and Ask Studio</span></summary>
+              {question && (
+                <details className="research-question">
+                  <summary>Question for vidIQ and Ask Studio</summary>
+                  <p className="muted small-text">Paste it into vidIQ and into Ask Studio, then paste each answer into its box below.</p>
+                  <pre className="lvy-value">{question}</pre>
+                  <div className="draft-use">
+                    <CopyButton text={question} label="Copy Question" />
+                    {research?.videoId && (
+                      <YouTubeOpenLink href={`https://studio.youtube.com/video/${encodeURIComponent(research.videoId)}/edit`} studio />
+                    )}
+                  </div>
+                </details>
+              )}
+            <details className="yt-section">
+              <summary>Notes and Answers <span className="muted">{[boxes.notes, boxes.vidiq, boxes.studio].filter((v) => v.trim()).length} of 3 filled in</span></summary>
+              <BriefBox label="Notes for the AIs" value={boxes.notes} onText={(v) => setBox('notes', v)} images={shots.notes} onImages={(i) => setShots({ ...shots, notes: i })} placeholder="Optional: for example what you don't like about the current thumbnail, or which version is on YouTube" />
+              <BriefBox label="vidIQ's answer" value={boxes.vidiq} onText={(v) => setBox('vidiq', v)} images={shots.vidiq} onImages={(i) => setShots({ ...shots, vidiq: i })} placeholder="Paste what vidIQ suggested, such as its title and tag scores" />
+              <BriefBox label="Ask Studio's answer" value={boxes.studio} onText={(v) => setBox('studio', v)} images={shots.studio} onImages={(i) => setShots({ ...shots, studio: i })} placeholder="Paste what Ask Studio suggested" />
             </details>
-          )}
-          <BriefBox label="Notes for the AIs" value={boxes.notes} onText={(v) => setBox('notes', v)} images={shots.notes} onImages={(i) => setShots({ ...shots, notes: i })} placeholder="Optional: for example what you don't like about the current thumbnail, or which version is on YouTube" />
-          <BriefBox label="vidIQ's answer" value={boxes.vidiq} onText={(v) => setBox('vidiq', v)} images={shots.vidiq} onImages={(i) => setShots({ ...shots, vidiq: i })} placeholder="Paste what vidIQ suggested, such as its title and tag scores" />
-          <BriefBox label="Ask Studio's answer" value={boxes.studio} onText={(v) => setBox('studio', v)} images={shots.studio} onImages={(i) => setShots({ ...shots, studio: i })} placeholder="Paste what Ask Studio suggested" />
+          </details>
           <BriefPlanPicker
             value={plan}
             onChange={setPlan}
