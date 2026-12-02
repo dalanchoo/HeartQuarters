@@ -1562,3 +1562,5 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 /* The blur is a share of the picture's width, like the saved image's (30 pixels on 1200). */
 .thumb-fit-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(2.5cqw); transform: scale(1.05); }
 .thumb-fit-fg { position: absolute; left: 0; top: 50%; width: 100%; transform: translateY(-50%); display: block; }
+
+.thumb-empty { display: flex; align-items: center; justify-content: center; max-width: 480px; aspect-ratio: 1200 / 630; margin: 0.25rem 0 0.4rem; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); }

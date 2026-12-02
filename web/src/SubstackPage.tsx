@@ -8,6 +8,7 @@ import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { lockDocs, usePackagingDocs } from './PackagingDoc';
 import { ThumbnailImport } from './ThumbnailImport';
 import { AiSelect, useAiFor } from './AiChoice';
+import { CopyDirectionControls, CopyDirectionFrame, localCopyDirection } from './CopyDirection';
 import { LockSwitch } from './LockSwitch';
 import { PackagingChoice } from './PackagingChoice';
 import { VersionCompare } from './VersionCompare';
@@ -645,9 +646,20 @@ function OutlinedImage({ src, alt, shown, result, offset = 0, onOffset }: { src:
 
 /**
  * Compare Thumbnails: the thumbnails of this writing's versions and of its related videos (each video's newest version
- * with one), one or two at a time, shown the way Substack crops them (1200 × 630, 1.91:1). A video's thumbnail can be
- * used in the selected version: the engine crops it to that size and keeps the original in the version's Source folder.
+ * with one), one or two at a time, shown the way Substack cuts them (1.91:1 and 3:2). It copies like View and Compare
+ * Packaging: with the selected, unlocked version on one side and a video's thumbnail on the other, choose the copy
+ * direction, pick how the picture is saved (fitted whole or cropped, and where), then Apply Changes. The engine keeps
+ * the video's original in the version's Source folder and backs up any thumbnail it replaces.
  */
+interface ThumbnailChoice {
+  key: string;
+  label: string;
+  root: 'writing' | 'projects';
+  /** null for the selected version when it has no thumbnail yet. */
+  file: FileRef | null;
+  video: VideoThumbnail | null;
+}
+
 function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
   id: string;
   versions: WritingDetail['packaging'];
@@ -658,9 +670,10 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
   const [open, setOpen] = useState(false);
   const [videos, setVideos] = useState<VideoThumbnail[] | null>(null);
   const [left, setLeft] = useState('');
-  const [right, setRight] = useState<string | null>(null); // null: pick one for me; '': none
+  const [right, setRight] = useState<string | null>(null); // null: pick one for me; '': nothing
   const [whole, setWhole] = useState(false);
   const [outlines, setOutlines] = useState(SUBSTACK_CROPS.map((c) => c.className)); // which outlines are drawn
+  const [copy, setCopy] = useState(false); // a video's thumbnail is selected to go into the version
   const [mode, setMode] = useState<ThumbnailMode>('fit'); // how a video's thumbnail is saved
   const [offset, setOffset] = useState(0); // how far the picture was dragged down (positive) or up, as a share of the result's height
   const [busy, setBusy] = useState(false);
@@ -678,37 +691,49 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
     return () => { active = false; };
   }, [id, open]);
 
-  const choices = [
-    ...versions.flatMap((v) => {
-      const file = v.covers.find((c) => THUMBNAIL_RE.test(c.name));
-      return file ? [{ key: `version:${v.path}`, label: v.name, root: 'writing' as const, file, video: null }] : [];
+  // The selected version is always there to choose, even with no thumbnail yet; other versions only with one.
+  const current = version ? `version:${version.path}` : '';
+  const choices: ThumbnailChoice[] = [
+    ...versions.flatMap((v): ThumbnailChoice[] => {
+      const file = v.covers.find((c) => THUMBNAIL_RE.test(c.name)) ?? null;
+      return file || v.path === version?.path ? [{ key: `version:${v.path}`, label: v.name, root: 'writing', file, video: null }] : [];
     }),
-    ...(videos ?? []).map((t) => ({ key: `video:${t.file.path}`, label: `${t.label} ${t.version}`, root: 'projects' as const, file: t.file, video: t })),
+    ...(videos ?? []).map((t): ThumbnailChoice => ({ key: `video:${t.file.path}`, label: `${t.label} ${t.version}`, root: 'projects', file: t.file, video: t })),
   ];
   const keys = choices.map((c) => c.key);
-  const current = version ? `version:${version.path}` : '';
-  const first = keys.includes(current) ? current : keys[0] ?? '';
-  const shownLeft = keys.includes(left) ? left : first;
+  const shownLeft = keys.includes(left) ? left : keys.includes(current) ? current : keys[0] ?? '';
   const defaultRight = keys.find((k) => k !== shownLeft && k.startsWith('video:')) ?? '';
   const shownRight = right === null ? defaultRight : keys.includes(right) && right !== shownLeft ? right : '';
   const labelOf = (key: string) => choices.find((c) => c.key === key)?.label ?? key;
+  const leftChoice = choices.find((c) => c.key === shownLeft);
+  const rightChoice = choices.find((c) => c.key === shownRight);
   const currentThumbnail = version?.covers.find((c) => THUMBNAIL_RE.test(c.name));
-  // A new picture or a new way of saving it starts centred again.
-  useEffect(() => { setOffset(0); }, [mode, shownLeft, shownRight]);
 
-  const use = async (t: VideoThumbnail) => {
-    if (!version) return;
-    if (currentThumbnail && !window.confirm(`Replace ${version.name}'s thumbnail with ${t.label} ${t.version}? The old one moves to the version's Thumbnail\\Backups folder.`)) return;
+  // Only the selected version can be copied into, and only from a video's thumbnail on the other side.
+  const targetIsLeft = !!version && shownLeft === current;
+  const targetIsRight = !!version && shownRight === current;
+  const source = targetIsLeft ? rightChoice?.video && rightChoice : targetIsRight ? leftChoice?.video && leftChoice : null;
+  const canCopy = !!source && !locked;
+  const direction = copy && canCopy ? localCopyDirection(true, targetIsRight) : null;
+
+  // A different pair starts with nothing selected, and a new picture or way of saving it starts centred again.
+  useEffect(() => { setCopy(false); setOffset(0); }, [shownLeft, shownRight]);
+  useEffect(() => { setOffset(0); }, [mode]);
+
+  const apply = async () => {
+    if (!version || !source || !source.video || !source.file) return;
     setBusy(true);
     setMessage('');
     setError('');
     try {
       await postJson('/api/writing/packaging/use-video-thumbnail', {
-        id, version: version.path, cover: t.file.path, mode, offset: Math.round(offset * 10000) / 10000,
+        id, version: version.path, cover: source.file.path, mode, offset: Math.round(offset * 10000) / 10000,
         expected: currentThumbnail ? { size: currentThumbnail.size, modified: currentThumbnail.modified } : undefined,
       });
       await onUsed();
-      setMessage(`${version.name} now uses ${t.label} ${t.version}'s thumbnail, ${mode === 'fit' ? 'fitted whole onto 1200 × 800' : 'cropped to 1200 × 630'}.`);
+      setCopy(false);
+      setOffset(0);
+      setMessage(`${version.name} now uses ${source.label}'s thumbnail, ${mode === 'fit' ? 'fitted whole onto 1200 × 800' : 'cropped to 1200 × 630'}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -719,36 +744,22 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
   const column = (key: string) => {
     const c = choices.find((x) => x.key === key);
     if (!c) return <div />;
+    const src = c.file ? thumbUrl(c.root, c.file.path, 480, fileStamp(c.file)) : '';
     return (
       <div>
         <strong>{c.label}</strong>
-        <a href={fileUrl(c.root, c.file.path, fileStamp(c.file))} target="_blank" rel="noreferrer" title="Full size">
-          {whole
-            ? <OutlinedImage src={thumbUrl(c.root, c.file.path, 480, fileStamp(c.file))} alt={`${c.label} thumbnail`} shown={outlines} />
-            : <img className="thumb-crop" src={thumbUrl(c.root, c.file.path, 480, fileStamp(c.file))} alt={`${c.label} thumbnail`} />}
-        </a>
-        {c.video && (
-          <>
-            <div className="versions" role="group" aria-label="Use As">
-              {THUMBNAIL_MODES.map((m) => (
-                <button key={m.id} className={`version small ${mode === m.id ? 'active' : ''}`} onClick={() => setMode(m.id)}>{m.label}</button>
-              ))}
-            </div>
-            <p className="muted small-text" style={{ margin: '0.2rem 0' }}>{THUMBNAIL_MODES.find((m) => m.id === mode)!.hint}</p>
-            <div className="yt-linkbar-row">
-              <strong className="small-text">Result in {version?.name ?? 'the Version'}</strong>
-              <span className="muted small-text">Drag the picture up or down to choose what is cut</span>
-              {offset !== 0 && <button className="small" onClick={() => setOffset(0)}>Reset Position</button>}
-            </div>
-            <OutlinedImage src={thumbUrl(c.root, c.file.path, 480, fileStamp(c.file))} alt={`${c.label} as saved`} shown={outlines} result={mode} offset={offset} onOffset={setOffset} />
-            <button className="small" disabled={busy || locked || !version} title={locked && version ? `Unlock ${version.name} first` : undefined} onClick={() => void use(c.video!)}>
-              {busy ? 'Saving…' : currentThumbnail ? `Replace ${version?.name}'s Thumbnail` : `Use in ${version?.name ?? 'a Version'}`}
-            </button>
-          </>
-        )}
+        {c.file ? (
+          <a href={fileUrl(c.root, c.file.path, fileStamp(c.file))} target="_blank" rel="noreferrer" title="Full size">
+            {whole
+              ? <OutlinedImage src={src} alt={`${c.label} thumbnail`} shown={outlines} />
+              : <img className="thumb-crop" src={src} alt={`${c.label} thumbnail`} />}
+          </a>
+        ) : <div className="thumb-empty">(empty)</div>}
       </div>
     );
   };
+
+  const toggle = () => { setCopy((on) => !on); setMessage(''); };
 
   return (
     <details className="yt-section" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -758,10 +769,10 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
       {videos && choices.length === 0 && <p className="muted">No thumbnails yet. Link a video under Related Videos, or import one above.</p>}
       {choices.length > 0 && (
         <>
-          <p className="muted small-text">Substack never stretches an image. It cuts it to each place’s shape: 1.91:1 in your post list and in social previews (Substack recommends 1200 × 630), and 3:2 in the public archive. Substack chooses which part to keep itself, favoring faces and busy areas, so the boxes show the middle and the real edges can shift a little. The outlines (red and white dashes for 1.91:1, blue and black dashes for 3:2) show on the whole image with Show Full Frame, and on the result below a video’s thumbnail. A related video’s newest thumbnail can be used in the selected version, either cropped to 1.91:1 or fitted whole onto a 3:2 canvas with blurred top and bottom; the original is kept in the version’s Thumbnail\Source folder.</p>
+          <p className="muted small-text">Substack never stretches an image. It cuts it to each place’s shape: 1.91:1 in your post list and in social previews (Substack recommends 1200 × 630), and 3:2 in the public archive. Substack chooses which part to keep itself, favoring faces and busy areas, so the boxes show the middle and the real edges can shift a little. The outlines (red and white dashes for 1.91:1, blue and black dashes for 3:2) show on the whole image with Show Full Frame, and on the result when you copy a video’s thumbnail into the version.</p>
           <div className="compare-columns">
             <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="Thumbnail First Selection" value={shownLeft} options={keys} label={labelOf} onChange={setLeft} /></div>
-            <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Thumbnail Compare With" value={shownRight} options={['', ...keys.filter((k) => k !== shownLeft)]} label={(k) => (k ? labelOf(k) : 'None — View One')} onChange={setRight} /></div>
+            <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Thumbnail Compare With" value={shownRight} options={['', ...keys.filter((k) => k !== shownLeft)]} label={(k) => (k ? labelOf(k) : 'Nothing')} onChange={setRight} /></div>
           </div>
           <label className="small-text"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> Show Full Frame</label>
           <p className="small-text crop-legend">
@@ -772,11 +783,46 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
               </label>
             ))}
           </p>
-          <div className={shownRight ? 'compare-columns' : undefined}>
-            {column(shownLeft)}
-            {shownRight && column(shownRight)}
+          <div className="lvy-row-head">
+            <span className="comparison-label"><strong>Thumbnail</strong>{direction && <span className="comparison-status comparison-waiting">Waiting to Apply</span>}</span>
+            {shownRight && (
+              <span className="comparison-actions">
+                <CopyDirectionControls left={leftChoice?.label ?? 'Left'} right={rightChoice?.label ?? 'Right'} selected={direction} disabled={busy} showCopyRight={targetIsRight} showCopyLeft={targetIsLeft} canCopyRight={canCopy && targetIsRight} canCopyLeft={canCopy && targetIsLeft} copyRight={toggle} copyLeft={toggle} />
+              </span>
+            )}
           </div>
-          {locked && version && <p className="lock-hint">Unlock {version.name} to use a video’s thumbnail in it.</p>}
+          <CopyDirectionFrame left={leftChoice?.label ?? 'Left'} right={rightChoice?.label ?? 'Right'} selected={direction}>
+            <div className={shownRight ? 'compare-columns' : undefined}>
+              {column(shownLeft)}
+              {shownRight && column(shownRight)}
+            </div>
+          </CopyDirectionFrame>
+          {shownRight && source && locked && version && <p className="lock-hint">Unlock {version.name} to copy a video’s thumbnail into it.</p>}
+          {shownRight && !source && <p className="muted small-text">To copy, put the selected version ({version?.name ?? 'a version'}) on one side and a related video’s thumbnail on the other.</p>}
+          <div className={`push-summary${direction ? ' has-changes' : ''}`}>
+            {direction && source && version ? (
+              <>
+                <strong>Apply Changes Will:</strong>
+                <ul>
+                  <li>Use {source.label}’s thumbnail in {version.name}{currentThumbnail ? ` (replaces its current thumbnail; the old one moves to Thumbnail\\Backups)` : ''}</li>
+                </ul>
+                <div className="versions" role="group" aria-label="Save As">
+                  {THUMBNAIL_MODES.map((m) => (
+                    <button key={m.id} className={`version small ${mode === m.id ? 'active' : ''}`} onClick={() => setMode(m.id)}>{m.label}</button>
+                  ))}
+                </div>
+                <p className="muted small-text" style={{ margin: '0.2rem 0' }}>{THUMBNAIL_MODES.find((m) => m.id === mode)!.hint}</p>
+                <div className="yt-linkbar-row">
+                  <strong className="small-text">Result in {version.name}</strong>
+                  <span className="muted small-text">Drag the picture up or down to choose what is cut</span>
+                  {offset !== 0 && <button className="small" onClick={() => setOffset(0)}>Reset Position</button>}
+                </div>
+                {source.file && <OutlinedImage src={thumbUrl(source.root, source.file.path, 480, fileStamp(source.file))} alt={`${source.label} as saved`} shown={outlines} result={mode} offset={offset} onOffset={setOffset} />}
+              </>
+            ) : <span className="muted small-text">No Changes Selected.</span>}
+          </div>
+          <button disabled={!direction || busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Apply Changes'}</button>{' '}
+          <button disabled={!direction || busy} onClick={() => { setCopy(false); setOffset(0); setMessage('Changes discarded.'); }}>Discard Changes</button>
           {message && <p role="status">{message}</p>}
         </>
       )}
@@ -864,7 +910,7 @@ function WritingPackagingCompare({ versions, version, locked, unlocked, onToggle
         <>
           <div className="compare-columns">
             <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="First Selection" value={left} options={order} label={label} onChange={(v) => change('left', v)} /></div>
-            <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Compare With" value={right} options={['', ...order.slice(order.indexOf(left) + 1)]} label={(v) => (v ? label(v) : 'None — View One')} onChange={(v) => change('right', v)} /></div>
+            <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Compare With" value={right} options={['', ...order.slice(order.indexOf(left) + 1)]} label={(v) => (v ? label(v) : 'Nothing')} onChange={(v) => change('right', v)} /></div>
           </div>
           <div className={right ? 'compare-columns compare-names' : 'compare-names'}>
             {shown.map((v) => (

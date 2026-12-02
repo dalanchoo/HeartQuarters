@@ -62,7 +62,7 @@ export function PackagingCompare({ piece, version, doc, locked, unlocked, onTogg
   return <details className="yt-section" open={open} onToggle={e => setOpen(e.currentTarget.open)}><summary>View and Compare Packaging</summary>
     <div className="compare-columns">
       <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="First Selection" value={left} options={leftOptions} label={label} onChange={value => changeSelection('left', value)} /></div>
-      <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Compare With" value={right} options={['', ...rightChoices(left, order)]} label={value => value ? label(value) : 'None — View One'} onChange={value => changeSelection('right', value)} /></div>
+      <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Compare With" value={right} options={['', ...rightChoices(left, order)]} label={value => value ? label(value) : 'Nothing'} onChange={value => changeSelection('right', value)} /></div>
     </div>
     {/* Which side is which, once; every version's column has a Lock/Unlock switch. Unlocking one selects it and locks the others. */}
     <div className={right ? 'compare-columns compare-names' : 'compare-names'}>
