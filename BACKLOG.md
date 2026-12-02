@@ -40,7 +40,8 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   plain crop cut his cheek and the T and D of a 16:9 thumbnail in the 3:2 archive): **Fit Whole Image** (default)
   puts the whole thumbnail, 1200 wide, on a 1200 x 800 canvas with a blurred copy above and below; **Crop to 1.91:1**
   makes 1200 x 630. Copying works like View and Compare Packaging (John, 2026-12-01): the selected unlocked version on
-  one side and a video's thumbnail on the other, No Copy / "V01 ← video" controls above, a big blue box, then "Apply
+  one side and a video's thumbnail on the other, No Copy / "video → V01" controls above (the order is fixed, lower on the left, like Video Projects: related videos'
+  thumbnails first, then drafts, then versions; the video starts on the left and the selected version on the right), a big blue box, then "Apply
   Changes Will:" with the two modes and the draggable result, and Apply Changes / Discard Changes. The empty "Compare
   With" choice now says "Nothing" (also in Video Projects). Notes.md says which mode was used. The Result preview can be dragged up or down (or moved with the arrow
   keys; Reset Position puts it back) to choose what is cut, such as less shirt and more room above the text; a fit can

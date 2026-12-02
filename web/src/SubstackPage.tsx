@@ -695,19 +695,24 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
     return () => { active = false; };
   }, [id, open]);
 
-  // The selected version is always there to choose, even with no thumbnail yet; other versions only with one.
+  // The order is fixed, like View and Compare Packaging: the related videos' thumbnails first (before even any drafts), then
+  // the writing's drafts, then its versions, oldest first. The lower one is always on the left. The selected version is
+  // always there to choose, even with no thumbnail yet; other drafts and versions only with one.
   const current = version ? `version:${version.path}` : '';
   const choices: ThumbnailChoice[] = [
+    ...(videos ?? []).map((t): ThumbnailChoice => ({ key: `video:${t.file.path}`, label: `${t.label} ${t.version}`, root: 'projects', file: t.file, video: t })),
     ...versions.flatMap((v): ThumbnailChoice[] => {
       const file = v.covers.find((c) => THUMBNAIL_RE.test(c.name)) ?? null;
       return file || v.path === version?.path ? [{ key: `version:${v.path}`, label: v.name, root: 'writing', file, video: null }] : [];
     }),
-    ...(videos ?? []).map((t): ThumbnailChoice => ({ key: `video:${t.file.path}`, label: `${t.label} ${t.version}`, root: 'projects', file: t.file, video: t })),
   ];
   const keys = choices.map((c) => c.key);
-  const shownLeft = keys.includes(left) ? left : keys.includes(current) ? current : keys[0] ?? '';
-  const defaultRight = keys.find((k) => k !== shownLeft && k.startsWith('video:')) ?? '';
-  const shownRight = right === null ? defaultRight : keys.includes(right) && right !== shownLeft ? right : '';
+  // A video's thumbnail starts on the left and the selected version on the right: the usual copy.
+  const shownLeft = keys.includes(left) ? left : keys[0] ?? '';
+  const later = keys.slice(keys.indexOf(shownLeft) + 1);
+  const autoRight = later.includes(current) ? current : '';
+  const shownRight = right !== null && (right === '' || later.includes(right)) ? right : autoRight;
+  const leftOptions = keys.filter((_, i) => i < keys.length - 1 || keys.length === 1);
   const labelOf = (key: string) => choices.find((c) => c.key === key)?.label ?? key;
   const leftChoice = choices.find((c) => c.key === shownLeft);
   const rightChoice = choices.find((c) => c.key === shownRight);
@@ -774,8 +779,8 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
         <>
           <p className="muted small-text">Substack never stretches an image. It cuts it to each place’s shape: 1.91:1 in your post list and in social previews (Substack recommends 1200 × 630), and 3:2 in the public archive. Substack chooses which part to keep itself, favoring faces and busy areas, so the boxes show the middle and the real edges can shift a little. The outlines (red and white dashes for 1.91:1, blue and black dashes for 3:2) show on the whole image with Show Full Frame, and on the result when you copy a video’s thumbnail into the version.</p>
           <div className="compare-columns">
-            <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="Thumbnail First Selection" value={shownLeft} options={keys} label={labelOf} onChange={setLeft} /></div>
-            <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Thumbnail Compare With" value={shownRight} options={['', ...keys.filter((k) => k !== shownLeft)]} label={(k) => (k ? labelOf(k) : 'Nothing')} onChange={setRight} /></div>
+            <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="Thumbnail First Selection" value={shownLeft} options={leftOptions} label={labelOf} onChange={(k) => { setLeft(k); setRight(null); }} /></div>
+            <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Thumbnail Compare With" value={shownRight} options={['', ...later]} label={(k) => (k ? labelOf(k) : 'Nothing')} onChange={setRight} /></div>
           </div>
           <label className="small-text"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> Show Full Frame</label>
           <p className="small-text crop-legend">
