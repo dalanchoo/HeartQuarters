@@ -60,7 +60,7 @@ function AssetGroupView({ group }: { group: AssetGroup }) {
   );
 }
 
-function AssetRow({ file, failed }: { file: AssetFile; failed?: boolean }) {
+function AssetRow({ file, note }: { file: AssetFile; note?: string }) {
   return (
     <>
       <div className="export-row" title={file.name}>
@@ -68,22 +68,38 @@ function AssetRow({ file, failed }: { file: AssetFile; failed?: boolean }) {
         <span className="muted">{formatSize(file.size)}</span>
         <button className="small" onClick={() => { void openInExplorer('projects', file.path); }}>Show in Folder</button>
       </div>
-      {failed && <p className="muted asset-failed">This browser can't play this file (some motion graphics have a see-through background). Use Show in Folder to open it.</p>}
+      {note && <p className="muted asset-failed">{note}</p>}
     </>
   );
 }
 
 function AssetVideo({ file }: { file: AssetFile }) {
   const [playing, setPlaying] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const src = fileUrl('projects', file.path, fileStamp(file));
+  // 'original' until the browser can't play the file; then a browser-friendly copy is made (server/video-preview.ts).
+  const [mode, setMode] = useState<'original' | 'making' | 'copy' | 'failed'>('original');
+  const [problem, setProblem] = useState('');
+  const original = fileUrl('projects', file.path, fileStamp(file));
+  const copy = `/api/video-preview?root=projects&path=${encodeURIComponent(file.path)}&v=${encodeURIComponent(fileStamp(file))}`;
+  const src = mode === 'copy' ? copy : original;
+  const makeCopy = () => {
+    if (mode !== 'original') { setMode('failed'); return; }
+    setMode('making');
+    // Asking for the copy waits while it is made, so wait with a header-only request, then play it.
+    fetch(copy, { method: 'HEAD' }).then(
+      (r) => { if (r.ok) setMode('copy'); else { setProblem('A preview could not be made.'); setMode('failed'); } },
+      () => { setProblem('A preview could not be made.'); setMode('failed'); },
+    );
+  };
+  const note = mode === 'making' ? 'Making a preview, because this browser can\'t play the original. This takes a little while the first time.'
+    : mode === 'copy' ? 'This is a smaller preview; see-through parts show as grey. Show in Folder opens the original.'
+    : mode === 'failed' ? `${problem || 'This browser can\'t play this file.'} Use Show in Folder to open it.` : '';
   return (
     <div className="video-preview">
       <div className="video-preview-frame">
-        <video className="inline-video" src={playing ? src : `${src}#t=0.1`} controls={playing} autoPlay={playing} playsInline preload="metadata" onError={() => setFailed(true)} />
-        {!playing && !failed && <button type="button" className="video-preview-play" aria-label={`Play ${file.name}`} onClick={() => setPlaying(true)}><span className="video-preview-play-icon" aria-hidden="true">▶</span></button>}
+        <video key={mode === 'copy' ? 'copy' : 'original'} className="inline-video" src={playing ? src : `${src}#t=0.1`} controls={playing} autoPlay={playing} playsInline preload="metadata" onError={makeCopy} />
+        {!playing && mode !== 'failed' && <button type="button" className="video-preview-play" aria-label={`Play ${file.name}`} onClick={() => setPlaying(true)}><span className="video-preview-play-icon" aria-hidden="true">▶</span></button>}
       </div>
-      <AssetRow file={file} failed={failed} />
+      <AssetRow file={file} note={note} />
     </div>
   );
 }
@@ -93,7 +109,7 @@ function AssetAudio({ file }: { file: AssetFile }) {
   return (
     <div className="video-preview">
       <audio src={fileUrl('projects', file.path, fileStamp(file))} controls preload="metadata" onError={() => setFailed(true)} />
-      <AssetRow file={file} failed={failed} />
+      <AssetRow file={file} note={failed ? "This browser can't play this file. Use Show in Folder to open it." : undefined} />
     </div>
   );
 }

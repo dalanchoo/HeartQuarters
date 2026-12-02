@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { appDir, config, parseRoot, safeResolve } from './config.js';
 import { pieceAssets } from './piece-assets.js';
+import { videoPreview } from './video-preview.js';
 import { listProjects, readProject } from './projects.js';
 import { deleteFolder, manageInfo, renameFolder, openInCapCut } from './manage.js';
 import { createSeries, createVideoFolder, draftsForVideo, listDrafts, parseKind, suggestPrefix } from './create.js';
@@ -377,6 +378,20 @@ app.get('/api/thumb', (req, res) => {
     const width = Math.min(1600, Math.max(120, Number(req.query.w) || 360));
     thumbnail(full, width).then(
       (thumb) => res.set('Cache-Control', req.query.root === 'expressions' ? 'no-cache' : 'max-age=86400').sendFile(thumb),
+      (e) => res.status(500).json({ error: e instanceof Error ? e.message : String(e) }),
+    );
+  } catch (e) {
+    res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+// A browser-friendly MP4 copy of a video the browser can't play (made once with FFmpeg, then cached in data/video-previews).
+// Asking for it makes it first, which can take a while for a long video; it supports seeking like /api/file.
+app.get('/api/video-preview', (req, res) => {
+  try {
+    const full = safeResolve(parseRoot(req.query.root), String(req.query.path ?? ''));
+    videoPreview(full).then(
+      (file) => { sandboxHeaders(res); res.sendFile(file); },
       (e) => res.status(500).json({ error: e instanceof Error ? e.message : String(e) }),
     );
   } catch (e) {
