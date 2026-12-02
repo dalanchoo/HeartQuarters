@@ -5,6 +5,7 @@ import type { SubmissionStatus, WritingSubmission } from '../../server/writing';
 import type { VideoThumbnail } from '../../server/substack-thumbnail';
 import { RelatedProjects } from './RelatedProjects';
 import { WritingAssets } from './WritingAssets';
+import { LocalVsSubstack, PublishChecklist } from './SubstackLive';
 import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { lockDocs, usePackagingDocs } from './PackagingDoc';
 import { ThumbnailImport } from './ThumbnailImport';
@@ -587,6 +588,8 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
       {piece.drafts.length > 0 && <GenerateWritingPackaging id={piece.id} refreshKey={madeImages} onImageChanged={() => { void onChanged(); setMadeImages((n) => n + 1); }} onDrafts={async (first) => { await onChanged(); setMadeImages((n) => n + 1); if (first) { setChosen(first); setUnlocked(null); } }} />}
       <WritingThumbnailCompare id={piece.id} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onUsed={onChanged} sourcesKey={madeImages} />
       {version && <WritingPackagingCompare key={version.path} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onChanged={onChanged} />}
+      {version && !isDraft && <PublishChecklist key={`publish-${version.path}`} id={piece.id} version={version} thumbnail={thumbnail} hasMedia={piece.images.length > 0} />}
+      {version && !isDraft && <LocalVsSubstack key={`live-${version.path}`} id={piece.id} version={version} locked={locked} thumbnail={thumbnail} onChanged={onChanged} />}
     </>
   );
 }

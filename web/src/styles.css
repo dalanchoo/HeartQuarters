@@ -1623,3 +1623,14 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .script-image-choice span { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-attach-actions { align-items: center; }
 .chat-browse { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }
+.publish-checklist { list-style: none; margin: 0.4rem 0; padding: 0; display: grid; gap: 0.5rem; }
+.publish-checklist > li { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.publish-checklist > li input[type="checkbox"] { margin-top: 0.3rem; }
+.checklist-done { opacity: 0.55; }
+.checklist-body { flex: 1; min-width: 0; display: grid; gap: 0.25rem; }
+.checklist-head { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.checklist-value { white-space: pre-wrap; font-size: 0.9rem; padding: 0.3rem 0.5rem; background: var(--soft, #f6f4f4); border-radius: 6px; }
+.checklist-thumb { display: block; max-width: 20rem; width: 100%; border-radius: 6px; }
+.lvs-bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.4rem 0; }
+.lvs-bar .lvy-switch { display: flex; gap: 0.3rem; }
+.comparison-row pre.lvy-value { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.2rem 0; padding: 0.6rem; font: inherit; background: var(--bg); border-radius: 6px; max-height: 240px; overflow-y: auto; }

@@ -1,0 +1,155 @@
+// Comparing a version's Substack.md with the post as it is on Substack. Substack gives a published post's details on its
+// public page (one ordinary request, no login and nothing stored), so HeartQuarters only ever reads. Nothing is sent
+// to Substack: John pastes changes in by hand, and the fields can be copied down from the live post into a version.
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { readText, writable, writeFile } from './safe-files.js';
+import { SUBSTACK_FILE, readWriting, writingFolderDir } from './writing.js';
+
+/** The fields a published post shows on Substack, under the names Substack.md uses. */
+export const LIVE_LABELS = ['Title', 'Subtitle', 'SEO Title', 'SEO Description', 'Social Title', 'Social Description', 'Post URL', 'Tags'] as const;
+export type LiveLabel = (typeof LIVE_LABELS)[number];
+
+export interface LivePost {
+  url: string;
+  fields: Record<LiveLabel, string>;
+  /** The post's picture, as Substack stores it. */
+  cover: string;
+  published: boolean;
+  /** When it was published, as Substack says. */
+  date: string;
+}
+
+export interface LiveComparison {
+  /** The link in "Substack Link.txt", or '' when there is none. */
+  url: string;
+  /** The version's own fields. */
+  local: Record<string, string>;
+  live: LivePost | null;
+  /** Why the live post could not be read. */
+  error?: string;
+}
+
+type Fetcher = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; text: () => Promise<string> }>;
+
+/** The publication's address and the post's slug from a post link such as https://name.substack.com/p/the-slug. */
+export function postParts(link: string): { host: string; slug: string } {
+  let url: URL;
+  try { url = new URL(link.trim()); } catch { throw new Error('The Substack link is not a web address.'); }
+  const slug = /^\/p\/([a-z0-9-]+)\/?$/i.exec(url.pathname)?.[1];
+  if (url.protocol !== 'https:' || !slug) throw new Error('The Substack link should look like https://name.substack.com/p/the-post.');
+  // Only a public website: never this computer or another one on the home network.
+  if (/^(localhost|.*\.local|.*\.internal)$/i.test(url.hostname) || /^[\d.]+$/.test(url.hostname) || url.hostname.includes(':')) throw new Error('The Substack link should be a public Substack address.');
+  return { host: url.host, slug };
+}
+
+const MAX_BYTES = 6_000_000;
+
+/** What Substack's public page says about the post at `link`. */
+export async function readLivePost(link: string, fetcher: Fetcher = fetch as unknown as Fetcher): Promise<LivePost> {
+  const { host, slug } = postParts(link);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  let body: string;
+  try {
+    const res = await fetcher(`https://${host}/api/v1/posts/${slug}`, { headers: { Accept: 'application/json', 'User-Agent': 'HeartQuarters (reads John\'s own published posts)' }, signal: controller.signal });
+    if (res.status === 404) throw new Error('Substack has no post at that link. Check the Substack Link.');
+    if (!res.ok) throw new Error(`Substack answered with an error (${res.status}).`);
+    body = await res.text();
+  } catch (e) {
+    if (e instanceof Error && controller.signal.aborted) throw new Error('Substack did not answer in time.');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (body.length > MAX_BYTES) throw new Error('Substack sent far more than a post.');
+  let data: Record<string, unknown>;
+  try { data = JSON.parse(body) as Record<string, unknown>; } catch { throw new Error('Substack did not send the details of a post.'); }
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const tags = Array.isArray(data.postTags) ? data.postTags.map((t) => text((t as { name?: unknown })?.name)).filter(Boolean) : [];
+  return {
+    url: text(data.canonical_url) || link,
+    fields: {
+      Title: text(data.title),
+      Subtitle: text(data.subtitle),
+      'SEO Title': text(data.search_engine_title),
+      'SEO Description': text(data.search_engine_description),
+      'Social Title': text(data.social_title),
+      'Social Description': text(data.description),
+      'Post URL': text(data.slug),
+      Tags: tags.join(', '),
+    },
+    cover: text(data.cover_image),
+    published: data.is_published === true,
+    date: text(data.post_date),
+  };
+}
+
+// ---- A version's Substack.md ---------------------------------------------------------------------------------------
+
+function versionFile(id: string, version: string): string {
+  const { dir } = writingFolderDir(id);
+  const folder = path.resolve(dir, 'Packaging', version);
+  if (path.dirname(folder) !== path.resolve(dir, 'Packaging') || !/^[A-Za-z0-9 _.-]+$/.test(version)) throw new Error('That is not a packaging version.');
+  return path.join(folder, SUBSTACK_FILE);
+}
+
+/** The "## Label" blocks of a Substack.md, by label. */
+export function readSubstackFields(markdown: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  let current: string | null = null;
+  for (const raw of markdown.replace(/\r\n/g, '\n').split('\n')) {
+    const heading = /^##\s+(.+?)\s*$/.exec(raw);
+    if (heading) { current = heading[1]; out[current] = ''; continue; }
+    if (current && raw.trim()) out[current] = out[current] ? `${out[current]}\n${raw.trim()}` : raw.trim();
+  }
+  return out;
+}
+
+/** `markdown` with the given fields' values replaced (a field it doesn't have is added at the end); everything else stays as it was. */
+export function setSubstackFields(markdown: string, values: Record<string, string>): string {
+  const crlf = markdown.includes('\r\n');
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const out: string[] = [];
+  const done = new Set<string>();
+  for (let i = 0; i < lines.length; i++) {
+    const heading = /^##\s+(.+?)\s*$/.exec(lines[i]);
+    const label = heading && Object.keys(values).find((l) => l.toLowerCase() === heading[1].toLowerCase());
+    if (!label) { out.push(lines[i]); continue; }
+    out.push(lines[i], values[label]);
+    done.add(label);
+    while (i + 1 < lines.length && !/^#{1,2}\s/.test(lines[i + 1])) i++; // the old value
+    if (i + 1 < lines.length) out.push('');
+  }
+  let text = out.join('\n').replace(/\n+$/, '\n');
+  for (const [label, value] of Object.entries(values)) if (!done.has(label)) text += `\n## ${label}\n${value}\n`;
+  return crlf ? text.replace(/\n/g, '\r\n') : text;
+}
+
+/** The version's fields and, when the writing has a Substack link (and `withLive`), the live post's. A post that can't be read is reported, not thrown. */
+export async function compareWithSubstack(id: string, version: string, fetcher?: Fetcher, withLive = true): Promise<LiveComparison> {
+  const file = versionFile(id, version);
+  const local = fs.existsSync(file) ? readSubstackFields(readText(file, 'writing')) : {};
+  const url = readWriting(id).substackUrl ?? '';
+  if (!url || !withLive) return { url, local, live: null };
+  try {
+    return { url, local, live: await readLivePost(url, fetcher) };
+  } catch (e) {
+    return { url, local, live: null, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Copies the live post's values for `labels` into the version's Substack.md. Returns what was written. */
+export async function copyDownFromSubstack(id: string, version: string, labels: unknown, fetcher?: Fetcher): Promise<Record<string, string>> {
+  if (!Array.isArray(labels) || !labels.length || !labels.every((l) => typeof l === 'string' && (LIVE_LABELS as readonly string[]).includes(l))) throw new Error('Choose which fields to copy down.');
+  const file = versionFile(id, version);
+  if (!fs.existsSync(file)) throw new Error(`${version} has no Substack.md.`);
+  const url = readWriting(id).substackUrl;
+  if (!url) throw new Error('Save the Substack Link first.');
+  const live = await readLivePost(url, fetcher);
+  const values: Record<string, string> = {};
+  for (const label of labels as LiveLabel[]) values[label] = live.fields[label];
+  writeFile(writable(file, 'writing'), setSubstackFields(readText(file, 'writing'), values), undefined, 'writing');
+  return values;
+}
