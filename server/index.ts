@@ -17,7 +17,7 @@ import { createWriting, listWriting, newWritingPackagingVersion, readWriting, re
 import { generateSubstackPackaging } from './substack-packaging.js';
 import { parseMode, parseOffset, thumbnailSources, useVideoThumbnail } from './substack-thumbnail.js';
 import { writingImages } from './substack-image.js';
-import { changeDraftImage } from './substack-draft-image.js';
+import { changeDraftImage, makeDraftThumbnail } from './substack-draft-image.js';
 import { packagingBatch, startPackagingBatch } from './substack-batch.js';
 import { readRelatedProjects, relatedWritingCount, setRelatedProject } from './related-projects.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
@@ -570,6 +570,11 @@ app.post('/api/writing/packaging/generate-batch', handle((req, res) => {
 // ?id=: the current or most recent Generate Packaging batch for this writing, or null.
 app.get('/api/writing/packaging/batch', handle((req, res) => {
   res.json(packagingBatch(String(req.query.id ?? '')));
+}));
+
+// { id, draft, ai, photo }: make a thumbnail for a packaging draft that has none (ChatGPT "codex" or Gemini), from the title, thumbnail text and idea in its Substack.md.
+app.post('/api/writing/packaging/draft-thumbnail', handle((req, res) => {
+  res.json(makeDraftThumbnail(String(req.body?.id ?? ''), String(req.body?.draft ?? ''), req.body?.ai, req.body?.photo).job);
 }));
 
 // { id, conversation, text, pasted }: a change request to the conversation that made a draft's thumbnail; its new image replaces the draft's thumbnail.

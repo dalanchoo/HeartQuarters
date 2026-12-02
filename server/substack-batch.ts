@@ -90,7 +90,7 @@ export function startPackagingBatch(id: string, input: { textAi?: unknown; image
       // Each draft is made now, one after another, so the numbers are in order; the thumbnails are then made together.
       const makers: (ImageAi | null)[] = imageAis.length ? imageAis : [null];
       const started = makers.map((ai) => {
-        const note = `Packaging option ${index + 1} of ${options.length} by ${AI_NAMES[textAi]} from the draft on ${day}.${ai ? ` Thumbnail by ${AI_NAMES[ai]}.` : ''}`;
+        const note = `Packaging option ${index + 1} of ${options.length} by ${AI_NAMES[textAi]} from the draft on ${day}.${ai ? ` Thumbnail requested from ${AI_NAMES[ai]}.` : ''}`;
         const saved = saveOptionDraft(id, option, note);
         const entry: PackagingBatchDraft = { draft: saved.name, option: index + 1, title: option.fields.Title, ai, state: ai ? 'making' : 'done' };
         job.drafts.push(entry);

@@ -128,7 +128,7 @@ export function VersionCompare({ versions, version, doc: originalDoc, locked, on
   return <div>
     {(leftData.error || rightData.error) && <p className="error">Could Not Read Version: {leftData.error || rightData.error}</p>}
     {left && !ready && !leftData.error && !rightData.error && <p className="muted">Loading Versions…</p>}
-    {ready && (leftThumb || rightThumb || (generated && (isDraft(left) || isDraft(right)))) && <div className="version-field-compare"><div className="lvy-row-head"><span className="comparison-label"><strong>Thumbnail</strong></span>{right && <span className="comparison-actions"><CopyDirectionControls left={leftVersion?.name ?? 'Left'} right={rightVersion?.name ?? 'Right'} selected={localCopyDirection(selected.includes('Thumbnail'), targetIsRight)} disabled={busy} showCopyRight={targetIsRight} showCopyLeft={targetIsLeft} canCopyRight={!busy && canCopy && targetIsRight && !!sourceThumb} canCopyLeft={!busy && canCopy && targetIsLeft && !!sourceThumb} copyRight={() => toggle('Thumbnail')} copyLeft={() => toggle('Thumbnail')} /></span>}</div><CopyDirectionFrame left={leftVersion?.name ?? 'Left'} right={rightVersion?.name ?? 'Right'} selected={localCopyDirection(selected.includes('Thumbnail'), targetIsRight)}>
+    {ready && <div className="version-field-compare"><div className="lvy-row-head"><span className="comparison-label"><strong>Thumbnail</strong></span>{right && <span className="comparison-actions"><CopyDirectionControls left={leftVersion?.name ?? 'Left'} right={rightVersion?.name ?? 'Right'} selected={localCopyDirection(selected.includes('Thumbnail'), targetIsRight)} disabled={busy} showCopyRight={targetIsRight} showCopyLeft={targetIsLeft} canCopyRight={!busy && canCopy && targetIsRight && !!sourceThumb} canCopyLeft={!busy && canCopy && targetIsLeft && !!sourceThumb} copyRight={() => toggle('Thumbnail')} copyLeft={() => toggle('Thumbnail')} /></span>}</div><CopyDirectionFrame left={leftVersion?.name ?? 'Left'} right={rightVersion?.name ?? 'Right'} selected={localCopyDirection(selected.includes('Thumbnail'), targetIsRight)}>
       <div className={right ? 'compare-columns' : undefined}>{(right ? [leftThumb, rightThumb] : [leftThumb]).map((thumb, i) => {
         const side = i === 0 ? left : right;
         const name = i === 0 ? leftVersion?.name : rightVersion?.name;
@@ -143,7 +143,7 @@ export function VersionCompare({ versions, version, doc: originalDoc, locked, on
             const img = generated!.images.find(item => item.path === path);
             return img ? <img className="draft-thumb-option" src={thumbUrl('projects', img.path, 320, fileStamp(img))} alt={imageTitle(path)} title={imageTitle(path)} /> : path;
           }} /> : <span className="muted small-text">No draft images yet.</span>)}</div>
-          <div>{thumb ? <img className="lvy-thumb" src={thumbUrl(root, thumb.path, 320, fileStamp(thumb))} alt={`${name} thumbnail`} /> : isDraft(side) ? null : '(empty)'}</div></div>;
+          <div>{thumb ? <img className="lvy-thumb" src={thumbUrl(root, thumb.path, 320, fileStamp(thumb))} alt={`${name} thumbnail`} /> : <p className="muted">No Thumbnail</p>}</div></div>;
       })}</div>
     </CopyDirectionFrame></div>}
     {ready && labels.map(label => {

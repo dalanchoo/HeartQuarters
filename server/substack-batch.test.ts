@@ -5,7 +5,7 @@ import { config } from './config';
 import type { MakeImage } from './image-ai';
 import { buildDocx } from './script';
 import { packagingBatch, parseCount, parseImageAis, startPackagingBatch } from './substack-batch';
-import { changeDraftImage } from './substack-draft-image';
+import { changeDraftImage, makeDraftThumbnail } from './substack-draft-image';
 import { packagingImageRequest } from './substack-image';
 import { parseSubstackOptions, substackPrompt } from './substack-packaging';
 import type { Shape } from './substack-thumbnail';
@@ -116,7 +116,7 @@ describe('Generate Packaging, several at once', () => {
     expect(text('D03', 'Substack.md')).toContain('## Title\nWhy Hyperbole Hurts 2');
     expect(text('D01', 'Substack.md')).toContain('## Tags\nCommunication, Relationships'); // tidied
     for (const d of ['D01', 'D02', 'D03', 'D04']) expect(fs.existsSync(packaging(d, 'Thumbnail', 'Thumbnail.png'))).toBe(true);
-    expect(text('D01', 'Notes.md')).toContain('Packaging option 1 of 2 by Claude from the draft on 2026-12-01. Thumbnail by ChatGPT.');
+    expect(text('D01', 'Notes.md')).toContain('Packaging option 1 of 2 by Claude from the draft on 2026-12-01. Thumbnail requested from ChatGPT.');
     expect(text('D01', 'Notes.md')).toContain('Thumbnail from Generated ChatGPT 01 Image 01, cropped to 1200 × 630');
     expect(asked).toHaveLength(4);
     expect(asked[0].prompt).toContain('Why Hyperbole Hurts 1');
@@ -168,5 +168,31 @@ describe('changing a draft’s thumbnail', () => {
     const backups = fs.readdirSync(packaging('D01', 'Thumbnail', 'Backups'));
     expect(backups).toHaveLength(1);
     expect(fs.readFileSync(packaging('D01', 'Thumbnail', 'Backups', backups[0]), 'utf8')).toBe('art-1');
+  });
+});
+
+describe('a draft whose thumbnail never arrived', () => {
+  it('makes one from the title, words and idea in its Substack.md, with the face its last try used', async () => {
+    const failing = startPackagingBatch(ID, { textAi: 'claude', imageAis: ['gemini'], count: 1, photo: 'Calm/Me.jpg' }, { ask: fakeAsk, make: fakeMake('gemini'), shape });
+    await failing.finished;
+    expect(failing.job.drafts[0]).toMatchObject({ draft: 'D01', state: 'failed' });
+    expect(fs.existsSync(packaging('D01', 'Thumbnail', 'Thumbnail.png'))).toBe(false);
+
+    asked.length = 0;
+    const retry = makeDraftThumbnail(ID, 'D01', 'codex', undefined, fakeMake(), shape);
+    await retry.finished;
+    expect(retry.job.state).toBe('done');
+    expect(asked[0].prompt).toContain('Why Hyperbole Hurts 1');
+    expect(asked[0].prompt).toContain('We always work late.');
+    expect(asked[0].photo).toBe(path.join(config.expressionsDir, 'Calm', 'Me.jpg'));
+    expect(fs.existsSync(packaging('D01', 'Thumbnail', 'Thumbnail.png'))).toBe(true);
+  });
+
+  it('needs a real draft with a title, and a known image AI', () => {
+    expect(() => makeDraftThumbnail(ID, 'D09', 'codex', undefined, fakeMake(), shape)).toThrow();
+    expect(() => makeDraftThumbnail(ID, 'V01', 'claude', undefined, fakeMake(), shape)).toThrow(/Choose ChatGPT or Gemini/);
+    fs.mkdirSync(packaging('D05'));
+    fs.writeFileSync(packaging('D05', 'Substack.md'), '## Subtitle\nNo title\n');
+    expect(() => makeDraftThumbnail(ID, 'D05', 'codex', undefined, fakeMake(), shape)).toThrow(/no title/);
   });
 });

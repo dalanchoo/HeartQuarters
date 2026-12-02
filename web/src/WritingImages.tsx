@@ -125,3 +125,58 @@ export function ThumbnailChanges({ id, refreshKey, onChanged }: { id: string; re
     </details>
   );
 }
+
+/**
+ * A packaging draft with no thumbnail: shows that one is being made, or (when it never arrived, because the AI failed
+ * or the engine was restarted while it worked) offers to make one from the title, thumbnail text and idea in the draft.
+ */
+export function DraftThumbnail({ id, draft, onChanged }: { id: string; draft: string; onChanged: () => void }) {
+  const [tries, setTries] = useState<WritingImageDraft[] | null>(null);
+  const [error, setError] = useState('');
+  const was = useRef(false);
+
+  const load = (isActive: () => boolean = () => true) =>
+    getJson<WritingImageDraft[]>(`/api/writing/images?id=${encodeURIComponent(id)}`).then((list) => {
+      if (!isActive()) return;
+      const mine = list.filter((d) => d.draft === draft);
+      const working = mine.some((d) => d.job?.state === 'working');
+      setTries(mine);
+      if (was.current && !working) onChanged(); // its thumbnail is there now, or it failed
+      was.current = working;
+    }, (e: Error) => { if (isActive()) setError(e.message); });
+
+  useEffect(() => {
+    let active = true;
+    void load(() => active);
+    return () => { active = false; };
+  }, [id, draft]);
+  const working = !!tries?.some((d) => d.job?.state === 'working');
+  useEffect(() => {
+    if (!working) return;
+    let active = true;
+    const timer = setInterval(() => void load(() => active), 4000);
+    return () => { active = false; clearInterval(timer); };
+  }, [working, id, draft]);
+
+  const make = (ai: 'codex' | 'gemini') => {
+    setError('');
+    postJson('/api/writing/packaging/draft-thumbnail', { id, draft, ai }).then(() => void load(), (e: Error) => setError(e.message));
+  };
+  const last = tries?.at(-1);
+  const failed = last?.job?.state === 'failed';
+  return (
+    <div>
+      <p className="muted">No thumbnail in {draft} yet.</p>
+      {working && <p className="brief-working small-text">{last?.ai === 'gemini' ? 'Gemini' : 'ChatGPT'} is making the thumbnail…</p>}
+      {failed && last?.job?.error && <p className="error small-text">The last try didn’t finish: {last.job.error}</p>}
+      {!working && tries && tries.length > 0 && !failed && <p className="muted small-text">The picture never arrived, perhaps because HeartQuarters was restarted while it was being made.</p>}
+      {!working && (
+        <div className="thumb-controls">
+          <button className="small" onClick={() => make('codex')}>Make With ChatGPT</button>
+          <button className="small" onClick={() => make('gemini')}>Make With Gemini</button>
+        </div>
+      )}
+      {error && <p className="error small-text" role="alert">{error}</p>}
+    </div>
+  );
+}

@@ -7,7 +7,7 @@ import { RelatedProjects } from './RelatedProjects';
 import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { lockDocs, usePackagingDocs } from './PackagingDoc';
 import { ThumbnailImport } from './ThumbnailImport';
-import { FacePicker, ThumbnailChanges } from './WritingImages';
+import { DraftThumbnail, FacePicker, ThumbnailChanges } from './WritingImages';
 import type { PackagingBatchJob } from '../../server/substack-batch';
 import { AiSelect, aiName, useAiFor } from './AiChoice';
 import { CopyDirectionControls, CopyDirectionFrame, localCopyDirection } from './CopyDirection';
@@ -536,6 +536,8 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
               <a className="cover-main" href={fileUrl('writing', thumbnail.path, fileStamp(thumbnail))} target="_blank" rel="noreferrer" title="Thumbnail (click for full size)">
                 <img src={thumbUrl('writing', thumbnail.path, 640, fileStamp(thumbnail))} alt={`${version!.name} thumbnail`} />
               </a>
+            ) : version && isDraft ? (
+              <DraftThumbnail key={version.path} id={piece.id} draft={version.name} onChanged={() => { void onChanged(); setMadeImages((n) => n + 1); }} />
             ) : (
               <p className="muted">{version ? `No thumbnail in ${version.name}.` : 'No thumbnail yet.'}</p>
             )}
