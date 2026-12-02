@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
-import { checkFields, generateSubstackPackaging, parseSubstackAnswer, slugify, substackMarkdown, substackPrompt } from './substack-packaging';
+import { checkFields, generateSubstackPackaging, parseSubstackAnswer, slugify, substackMarkdown, substackPrompt, substackSkillFile, tidyTags } from './substack-packaging';
 import { buildDocx } from './script';
 import { readWriting } from './writing';
 import { saveVersionNotes } from './metadata';
@@ -131,5 +131,28 @@ describe('generating Substack packaging', () => {
     await expect(generateSubstackPackaging(ID, 'bard', async () => GOOD)).rejects.toThrow(/Choose Claude/);
     fs.mkdirSync(path.join(config.writingDir, 'My Journey', 'Empty', 'Drafts'), { recursive: true });
     await expect(generateSubstackPackaging('My Journey/Empty', 'claude', async () => GOOD)).rejects.toThrow(/no Word draft/);
+  });
+});
+
+describe('tags and the skill', () => {
+  it('puts tags in Title Case, trims them and drops repeats, keeping acronyms', () => {
+    expect(tidyTags('psychedelics , Personal growth,  SDAM, Psychedelics,')).toBe('Psychedelics, Personal Growth, SDAM');
+    expect(checkFields({ Tags: 'integrity , grief' }).fields.Tags).toBe('Integrity, Grief');
+  });
+
+  it('tells the AI to read the substack-packaging skill only when it is in the Drive', () => {
+    const oldSkills = config.skillsDir;
+    config.skillsDir = path.join(tmp, 'Skills');
+    try {
+      expect(substackSkillFile()).toBeNull();
+      expect(substackPrompt('T', 'text', null)).not.toContain('First read the skill');
+      fs.mkdirSync(path.join(config.skillsDir, 'HMF_Skills', 'substack-packaging'), { recursive: true });
+      fs.writeFileSync(path.join(config.skillsDir, 'HMF_Skills', 'substack-packaging', 'SKILL.md'), 'rules');
+      const file = substackSkillFile();
+      expect(file).toBe(path.join(config.skillsDir, 'HMF_Skills', 'substack-packaging', 'SKILL.md'));
+      expect(substackPrompt('T', 'text', file)).toContain(`First read the skill "${file}"`);
+    } finally {
+      config.skillsDir = oldSkills;
+    }
   });
 });
