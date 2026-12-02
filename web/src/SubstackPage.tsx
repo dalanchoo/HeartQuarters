@@ -997,6 +997,10 @@ function WritingPackagingCompare({ versions, version, locked, unlocked, onToggle
   const [right, setRight] = useState('');
   const [dirty, setDirty] = useState(false);
   const [open, setOpen] = useState(false);
+  // Changing the selection loads the versions again, which would shrink the page and move the scroll position, so the
+  // body keeps its height until the new versions are on screen (as in a video's View and Compare Packaging).
+  const [heldHeight, setHeldHeight] = useState<number | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const file = version.docs.find((d) => SUBSTACK_FILE_RE.test(d.name));
   const loaded = usePackagingDocs(file ? [file] : [], 0, 'writing');
   const doc = locked ? lockDocs(loaded)[0] : loaded[0];
@@ -1006,6 +1010,8 @@ function WritingPackagingCompare({ versions, version, locked, unlocked, onToggle
   };
   const change = (side: 'left' | 'right', value: string) => {
     if (dirty && !window.confirm('You have unapplied changes. Discard them and change the comparison?')) return;
+    const height = bodyRef.current?.offsetHeight ?? 0;
+    if (height > 0) setHeldHeight(height);
     setDirty(false);
     if (side === 'left') {
       setLeft(value);
@@ -1032,9 +1038,11 @@ function WritingPackagingCompare({ versions, version, locked, unlocked, onToggle
             ))}
           </div>
           {shown.length > 0 && !shown.some((v) => v.path === unlocked) && <p className="lock-hint">Unlock {shown.map((v) => v.name).join(' or ')} to edit it or copy into it.</p>}
-          {doc ? (
-            <VersionCompare key={`${left}|${right}|${unlocked ?? ''}`} versions={withFile} version={version} doc={doc} locked={locked} onChanged={() => void onChanged()} left={left} right={right} onDirty={setDirty} root="writing" file={SUBSTACK_FILE_RE} />
-          ) : <p className="muted">Loading Version…</p>}
+          <div ref={bodyRef} style={heldHeight ? { minHeight: heldHeight } : undefined}>
+            {doc ? (
+              <VersionCompare key={`${left}|${right}|${unlocked ?? ''}`} versions={withFile} version={version} doc={doc} locked={locked} onChanged={() => void onChanged()} left={left} right={right} onDirty={setDirty} onReady={(ready) => { if (ready) setHeldHeight(null); }} root="writing" file={SUBSTACK_FILE_RE} />
+            ) : <p className="muted">Loading Version…</p>}
+          </div>
         </>
       )}
     </details>
