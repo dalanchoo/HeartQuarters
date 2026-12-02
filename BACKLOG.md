@@ -42,7 +42,7 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   is where you choose what to keep, with every control above it: **Fit Whole Image** (the whole thumbnail, centred on a
   blurred 1200 x 800 canvas, never moved), **Crop to 1.91:1** (drag the original up or down under a fixed 1.91:1 frame, as
   with an account photo, only as far as the picture's spare height allows; it is then centred on the blurred canvas, or
-  saved alone as 1200 x 630 with Blurred Background switched off), Reset Position, Apply Changes and Discard Changes.
+  saved alone as 1200 x 630 with Blurred Background switched off), Reset Position. Apply Changes sits above the version's picture on the right; there is no Discard Changes (No Copy cancels).
   The version's side shows what Apply Changes will make, with the same outlines (John, 2026-12-01: a plain crop cut
   his cheek and the T and D of a 16:9 thumbnail in the 3:2 archive, and a moved picture left unequal blur, so the clear
   part is always centred). There is no separate "Apply Changes Will" box. The empty "Compare With" choice now says

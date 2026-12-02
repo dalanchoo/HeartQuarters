@@ -778,14 +778,17 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
             ))}
             <button className="small" disabled={busy || mode === 'fit' || offset === 0} onClick={centre}>Reset Position</button>
           </div>
-          <div className="thumb-controls">
-            {mode === 'crop' && (
+          {mode === 'crop' && (
+            <div className="thumb-controls">
               <label className="small-text"><input type="checkbox" checked={blur} disabled={busy} onChange={(e) => setBlur(e.target.checked)} /> Blurred Background</label>
-            )}
-            <button disabled={busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Apply Changes'}</button>
-            <button disabled={busy} onClick={() => { setCopy(false); centre(); setMessage('Changes discarded.'); }}>Discard Changes</button>
-          </div>
+            </div>
+          )}
         </>
+      )}
+      {key === targetKey && (
+        <div className="thumb-controls">
+          <button disabled={busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Apply Changes'}</button>
+        </div>
       )}
     </div>
   );
