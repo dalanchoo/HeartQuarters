@@ -103,6 +103,7 @@ describe('fieldChoices', () => {
     expect(fieldChoices('Video language')?.map((c) => c.value)).toEqual(['en-US', 'en-GB', 'en']);
     expect(fieldChoices('Made for kids')?.map((c) => c.value)).toEqual(['Yes', 'No']);
     expect(fieldChoices('altered content')?.map((c) => c.value)).toEqual(['Yes', 'No']);
+    expect(fieldChoices('Section')?.map((c) => c.value)).toEqual(['My Journey', 'My Wisdom', 'My Reflections']);
     expect(fieldChoices('Title')).toBeNull();
   });
 });

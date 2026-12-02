@@ -122,11 +122,12 @@ export function missingTagInOpening(description: string | null | undefined, tags
 
 /**
  * The answers a field allows, when it has a fixed set (shown as a dropdown instead of a text box): the video
- * languages YouTube accepts here, and Yes or No. Null for a field you write freely.
+ * languages YouTube accepts here, Yes or No, and a Substack post's three sections. Null for a field you write freely.
  */
 export function fieldChoices(label: string): { value: string; label: string }[] | null {
   const name = label.trim().toLowerCase();
   if (name === 'video language') return VIDEO_LANGUAGES.map((l) => ({ value: l.value, label: `${l.label} (${l.value})` }));
   if (name === 'made for kids' || name === 'altered content') return [{ value: 'Yes', label: 'Yes' }, { value: 'No', label: 'No' }];
+  if (name === 'section') return ['My Journey', 'My Wisdom', 'My Reflections'].map((section) => ({ value: section, label: section }));
   return null;
 }
