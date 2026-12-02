@@ -7,7 +7,9 @@ import { RelatedProjects } from './RelatedProjects';
 import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { lockDocs, usePackagingDocs } from './PackagingDoc';
 import { ThumbnailImport } from './ThumbnailImport';
-import { AiSelect, useAiFor } from './AiChoice';
+import { FacePicker, ThumbnailChanges } from './WritingImages';
+import type { PackagingBatchJob } from '../../server/substack-batch';
+import { AiSelect, aiName, useAiFor } from './AiChoice';
 import { CopyDirectionControls, CopyDirectionFrame, localCopyDirection } from './CopyDirection';
 import { LockSwitch } from './LockSwitch';
 import { PackagingChoice } from './PackagingChoice';
@@ -456,6 +458,7 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
   const locked = !!version && unlocked !== version.path;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [madeImages, setMadeImages] = useState(0); // goes up when an image finishes, so Compare Thumbnails lists it
   const thumbnail = version?.covers.find((c) => THUMBNAIL_RE.test(c.name));
 
   const run = async (work: () => Promise<void>) => {
@@ -573,8 +576,9 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
         </div>
         {error && <p className="error">{error}</p>}
       </details>
-      <WritingThumbnailCompare id={piece.id} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onUsed={onChanged} />
-      {piece.drafts.length > 0 && <GenerateWritingPackaging id={piece.id} onMade={async (name) => { await onChanged(); setChosen(name); setUnlocked(null); }} />}
+      {piece.drafts.length > 0 && <GenerateWritingPackaging id={piece.id} onDrafts={async (first) => { await onChanged(); setMadeImages((n) => n + 1); if (first) { setChosen(first); setUnlocked(null); } }} />}
+      {piece.drafts.length > 0 && <ThumbnailChanges id={piece.id} refreshKey={madeImages} onChanged={() => { void onChanged(); setMadeImages((n) => n + 1); }} />}
+      <WritingThumbnailCompare id={piece.id} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onUsed={onChanged} sourcesKey={madeImages} />
       {version && <WritingPackagingCompare key={version.path} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onChanged={onChanged} />}
     </>
   );
@@ -661,8 +665,10 @@ interface ThumbnailChoice {
   video: VideoThumbnail | null;
 }
 
-function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onToggleLock, onUsed }: {
+function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onToggleLock, onUsed, sourcesKey }: {
   id: string;
+  /** Changes when an image was made for the writing, so its list of pictures to copy from is read again. */
+  sourcesKey: number;
   versions: WritingDetail['packaging'];
   version: WritingDetail['packaging'][number] | null;
   locked: boolean;
@@ -694,14 +700,14 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
       (e: Error) => { if (active) setError(e.message); },
     );
     return () => { active = false; };
-  }, [id, open]);
+  }, [id, open, sourcesKey]);
 
   // The order is fixed, like View and Compare Packaging: the related videos' thumbnails first (before even any drafts), then
   // the writing's drafts, then its versions, oldest first. The lower one is always on the left. The selected version is
   // always there to choose, even with no thumbnail yet; other drafts and versions only with one.
   const current = version ? `version:${version.path}` : '';
   const choices: ThumbnailChoice[] = [
-    ...(videos ?? []).map((t): ThumbnailChoice => ({ key: `video:${t.file.path}`, label: `${t.label} ${t.version}`, root: 'projects', file: t.file, video: t })),
+    ...(videos ?? []).map((t): ThumbnailChoice => ({ key: `video:${t.file.path}`, label: `${t.label} ${t.version}`, root: t.root, file: t.file, video: t })),
     ...versions.flatMap((v): ThumbnailChoice[] => {
       const file = v.covers.find((c) => THUMBNAIL_RE.test(c.name)) ?? null;
       return file || v.path === version?.path ? [{ key: `version:${v.path}`, label: v.name, root: 'writing', file, video: null }] : [];
@@ -830,10 +836,10 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
 
   return (
     <details className="yt-section" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Compare Thumbnails {videos && <span className="muted section-detail">{videos.length} from related videos</span>}</summary>
+      <summary>Compare Thumbnails {videos && <span className="muted section-detail">{videos.length} to copy from</span>}</summary>
       {error && <p className="error" role="alert">{error}</p>}
       {open && !videos && !error && <p className="muted small-text">Loading…</p>}
-      {videos && choices.length === 0 && <p className="muted">No thumbnails yet. Link a video under Related Videos, or import one above.</p>}
+      {videos && choices.length === 0 && <p className="muted">No thumbnails yet. Link a video under Related Videos, generate one above, or import one.</p>}
       {choices.length > 0 && (
         <>
           <p className="muted small-text">Substack never stretches an image. It cuts it to each place’s shape: 1.91:1 in your post list and in social previews (Substack recommends 1200 × 630), and 3:2 in the public archive. Substack chooses which part to keep itself, favoring faces and busy areas, so the boxes show the middle and the real edges can shift a little. The outlines (red and white dashes for 1.91:1, blue and black dashes for 3:2) show on every thumbnail, and on the result when you copy a video’s thumbnail into the version. The checkboxes below turn each outline on or off.</p>
@@ -874,7 +880,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
             </div>
           </CopyDirectionFrame>
           {shownRight && source && locked && version && <p className="lock-hint">Unlock {version.name} to copy a video’s thumbnail into it.</p>}
-          {shownRight && !source && <p className="muted small-text">To copy, put the selected version ({version?.name ?? 'a version'}) on one side and a related video’s thumbnail on the other.</p>}
+          {shownRight && !source && <p className="muted small-text">To copy, put the selected version ({version?.name ?? 'a version'}) on one side and a related video’s thumbnail, or a generated image, on the other.</p>}
           {message && <p role="status">{message}</p>}
         </>
       )}
@@ -883,39 +889,89 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
 }
 
 /**
- * Generate Packaging: an AI reads the draft and saves the title, subtitle, SEO and social preview text, post URL and
- * tags as a new Draft (D01...), like a video's. Versions stay as they are; compare the draft with them below and copy
- * fields in. The image is imported separately, and the audience, comments and section stay Substack settings.
+ * Generate Packaging, like Video Projects' Make All Drafts: the text AI writes several options (title, subtitle, SEO and
+ * social text, post URL, tags, and the thumbnail text and idea that pair with the title), and each chosen image AI makes
+ * each option's thumbnail. Every option and image AI is a packaging Draft (D01, D02...) holding its Substack.md and its
+ * Thumbnail; the drafts appear as soon as the text is back and the thumbnails arrive as they are made. Versions stay as
+ * they are: compare a draft with them below and copy fields or the thumbnail in. The audience, comments and section stay
+ * Substack settings.
  */
-function GenerateWritingPackaging({ id, onMade }: { id: string; onMade: (name: string, path: string) => Promise<void> }) {
+function GenerateWritingPackaging({ id, onDrafts }: { id: string; onDrafts: (first?: string) => Promise<void> }) {
   const [ai, setAi] = useAiFor('substack-packaging');
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [imageAis, setImageAis] = useState<('codex' | 'gemini')[]>(['codex', 'gemini']);
+  const [count, setCount] = useState(3);
+  const [photo, setPhoto] = useState('');
+  const [job, setJob] = useState<PackagingBatchJob | null>(null);
   const [error, setError] = useState('');
-  const generate = async () => {
-    setBusy(true);
-    setMessage('');
-    setError('');
-    try {
-      const made = await postJson<{ name: string; path: string; warnings: string[] }>('/api/writing/packaging/generate', { id, ai });
-      await onMade(made.name, made.path);
-      setMessage(`Saved as Draft ${made.name}.${made.warnings.length ? ` Check: ${made.warnings.join(' ')}` : ''}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
+  // What the page was last told: how many drafts exist and how many have their thumbnail, so each new draft or
+  // finished thumbnail refreshes the writing once. What was made before this page was opened is not announced.
+  const told = useRef('');
+  const working = job?.state === 'asking' || job?.state === 'making';
+  const progress = (j: PackagingBatchJob | null) => `${j?.drafts.length ?? 0}:${j?.drafts.filter((d) => d.state !== 'making').length ?? 0}`;
+  const apply = (j: PackagingBatchJob | null) => {
+    setJob(j);
+    const now = progress(j);
+    if (now === told.current) return;
+    const first = j && j.drafts.length > 0 && told.current.startsWith('0:') ? j.drafts[0].draft : undefined;
+    told.current = now;
+    void onDrafts(first);
   };
+  const load = (isActive: () => boolean = () => true) =>
+    getJson<PackagingBatchJob | null>(`/api/writing/packaging/batch?id=${encodeURIComponent(id)}`).then((j) => { if (isActive()) apply(j); }, (e: Error) => { if (isActive()) setError(e.message); });
+
+  useEffect(() => {
+    let active = true;
+    void getJson<PackagingBatchJob | null>(`/api/writing/packaging/batch?id=${encodeURIComponent(id)}`).then((j) => { if (active) { setJob(j); told.current = progress(j); } }, () => {});
+    return () => { active = false; };
+  }, [id]);
+  useEffect(() => {
+    if (!working) return;
+    let active = true;
+    const timer = setInterval(() => void load(() => active), 4000);
+    return () => { active = false; clearInterval(timer); };
+  }, [working, id]);
+
+  const generate = () => {
+    setError('');
+    told.current = '0:0';
+    postJson<PackagingBatchJob>('/api/writing/packaging/generate-batch', { id, textAi: ai, imageAis, count, photo }).then(setJob, (e: Error) => setError(e.message));
+  };
+  const toggleAi = (name: 'codex' | 'gemini', on: boolean) => setImageAis((list) => (on ? [...list.filter((a) => a !== name), name] : list.filter((a) => a !== name)));
+  const total = count * Math.max(1, imageAis.length);
+
   return (
     <details className="yt-section">
-      <summary>Generate Packaging</summary>
-      <p className="muted small-text">The AI reads the draft and saves a new Draft (D01, D02…) with a Substack.md: title, subtitle, SEO and social preview text, post URL and tags. It takes a minute or two. A draft is not a version: compare it in View and Compare Packaging and copy the fields you like into an unlocked version.</p>
+      <summary>Generate Packaging {job && <span className="muted section-detail">{job.state === 'asking' || job.state === 'making' ? 'Working…' : `${job.drafts.length} ${job.drafts.length === 1 ? 'draft' : 'drafts'} made`}</span>}</summary>
+      <p className="muted small-text">The text AI reads the draft and writes {count} {count === 1 ? 'option' : 'options'}. Each is a Draft (D01, D02…) with a Substack.md and, if you choose an image AI, a thumbnail made to go with its title. It takes a few minutes. A draft is not a version: compare it in View and Compare Packaging and copy what you like into an unlocked version.</p>
       <div className="yt-linkbar-row">
-        <button disabled={busy} onClick={() => void generate()}>{busy ? 'Generating…' : 'Generate Packaging'}</button>
-        <AiSelect value={ai} onChange={setAi} disabled={busy ? { claude: 'Working…', codex: 'Working…', gemini: 'Working…' } : {}} title="Which AI writes the packaging" />
+        <button disabled={working} onClick={generate}>{working ? 'Generating…' : `Generate ${total} ${total === 1 ? 'Draft' : 'Drafts'}`}</button>
+        <AiSelect value={ai} onChange={setAi} disabled={working ? { claude: 'Working…', codex: 'Working…', gemini: 'Working…' } : {}} title="Which AI writes the packaging text" label="Text By" />
+        <label className="small-text">Options <select value={count} disabled={working} onChange={(e) => setCount(Number(e.target.value))}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
       </div>
-      {message && <p role="status">{message}</p>}
+      <div className="yt-linkbar-row">
+        <span className="small-text">Thumbnails By</span>
+        <label className="small-text"><input type="checkbox" checked={imageAis.includes('codex')} disabled={working} onChange={(e) => toggleAi('codex', e.target.checked)} /> ChatGPT</label>
+        <label className="small-text"><input type="checkbox" checked={imageAis.includes('gemini')} disabled={working} onChange={(e) => toggleAi('gemini', e.target.checked)} /> Gemini</label>
+        {imageAis.length === 0 && <span className="muted small-text">No thumbnails: text only.</span>}
+      </div>
+      {imageAis.length > 0 && <FacePicker value={photo} onChange={setPhoto} />}
       {error && <p className="error" role="alert">{error}</p>}
+      {job && (
+        <div className="small-text">
+          {job.state === 'asking' && <p className="brief-working">{aiName(job.textAi)} is writing {job.count} {job.count === 1 ? 'option' : 'options'}…</p>}
+          {job.state === 'failed' && <p className="error" role="alert">{job.error}</p>}
+          {job.drafts.map((d) => (
+            <p key={d.draft} style={{ margin: '0.15rem 0' }}>
+              <strong>{d.draft}</strong> · Option {d.option} · {d.title}{' '}
+              {d.ai ? (
+                d.state === 'making' ? <span className="muted">{aiName(d.ai)} is making the thumbnail…</span>
+                  : d.state === 'failed' ? <span className="error">{aiName(d.ai)}’s thumbnail didn’t finish: {d.error}</span>
+                    : <span className="muted">Thumbnail by {aiName(d.ai)}</span>
+              ) : <span className="muted">Text only</span>}
+            </p>
+          ))}
+        </div>
+      )}
     </details>
   );
 }

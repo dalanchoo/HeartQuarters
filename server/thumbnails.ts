@@ -13,7 +13,7 @@ import { CHOICE_FILE, DRAFTS_FOLDER, readChoice, type BriefChoice, type BriefPic
 import { appendDiscussionMessages } from './thumbnail-discussion.js';
 import { archiveDraftRound } from './packaging-version.js';
 import { appendText, makeFolder, readText, writable, writeFile } from './safe-files.js';
-import { REFERENCES_FOLDER, imageJob, imageJobs, newestImage, nextConversationName, nextImageName, parseImageAi, runJob, saveReferences, workFolder, makeImage, type ChangeRefs, type ImageAi, type ImageJob, type MakeImage } from './image-ai.js';
+import { CONVERSATION_FILE, REFERENCES_FOLDER, REQUESTS_FILE, imageJob, imageJobs, newestImage, nextConversationName, nextImageName, parseImageAi, runJob, saveReferences, workFolder, makeImage, type ChangeRefs, type ImageAi, type ImageJob, type MakeImage } from './image-ai.js';
 import { applyRoundPackaging, roundNumber, roundPackagingIn, thumbnailIdea, type RoundPackaging } from './round-packaging.js';
 
 // The image engine lives in image-ai.ts; these names are re-exported because other features still import them from here.
@@ -43,8 +43,6 @@ export function readConversation(folder: string): ConversationInfo | null {
   }
 }
 
-const CONVERSATION_FILE = 'Conversation.json';
-const REQUESTS_FILE = 'Requests.md';
 
 function rel(full: string): string {
   return path.relative(config.videoProjectsDir, full).split(path.sep).join('/');

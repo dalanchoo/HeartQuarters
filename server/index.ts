@@ -15,7 +15,10 @@ import { copyPackagingVersion, createFirstPackagingVersion, trashPackagingVersio
 import { copyVersionThumbnail, decodeThumbnail, savePackagingThumbnail } from './thumbnail-files.js';
 import { createWriting, listWriting, newWritingPackagingVersion, readWriting, readWritingDraft, saveSubmissionStatus, saveSubstackLink, saveWritingDraft } from './writing.js';
 import { generateSubstackPackaging } from './substack-packaging.js';
-import { parseMode, parseOffset, relatedVideoThumbnails, useVideoThumbnail } from './substack-thumbnail.js';
+import { parseMode, parseOffset, thumbnailSources, useVideoThumbnail } from './substack-thumbnail.js';
+import { writingImages } from './substack-image.js';
+import { changeDraftImage } from './substack-draft-image.js';
+import { packagingBatch, startPackagingBatch } from './substack-batch.js';
 import { readRelatedProjects, relatedWritingCount, setRelatedProject } from './related-projects.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
@@ -118,6 +121,7 @@ app.use('/api/shorts/retention', express.json({ limit: '40mb' })); // a pasted s
 app.use('/api/packaging/import-thumbnail', express.json({ limit: '3mb' }));
 app.use('/api/expressions/inbox/import', express.json({ limit: '24mb' }));
 app.use('/api/thumbs/change', express.json({ limit: '80mb' })); // up to 4 pasted reference images
+app.use('/api/writing/images/change', express.json({ limit: '80mb' })); // the same, for a writing's image
 app.use('/api/thumbs/discussion', express.json({ limit: '80mb' })); // up to 4 pasted images in a Discuss message
 app.use(['/api/brief/start', '/api/brief/picks'], express.json({ limit: '120mb' })); // screenshots pasted into the brief's boxes
 app.use('/api/script', express.json({ limit: '10mb' })); // long scripts or pasted rich text
@@ -544,11 +548,33 @@ app.post('/api/writing/packaging/generate', handle(async (req, res) => {
 
 // A related video's newest thumbnail, cropped to Substack's 1200 x 630 into one of the writing's versions.
 app.get('/api/writing/video-thumbnails', handle((req, res) => {
-  res.json(relatedVideoThumbnails(String(req.query.id ?? '')));
+  res.json(thumbnailSources(String(req.query.id ?? '')));
 }));
 
 app.post('/api/writing/packaging/use-video-thumbnail', handle(async (req, res) => {
   res.json(await useVideoThumbnail(String(req.body?.id ?? ''), String(req.body?.version ?? ''), String(req.body?.cover ?? ''), req.body?.expected, parseMode(req.body?.mode), parseOffset(req.body?.offset), req.body?.blur !== false));
+}));
+
+// ?id=: the images made for a writing (Make Image), each conversation with its images and any running job.
+app.get('/api/writing/images', handle((req, res) => {
+  res.json(writingImages(String(req.query.id ?? '')));
+}));
+
+// { id, textAi, imageAis, count, photo }: Generate Packaging for a writing, several options at once: the text AI writes
+// `count` options and each chosen image AI ("codex", "gemini", both or none) makes each option's thumbnail. Every option
+// and image AI is a packaging draft (D01...), saved in the background.
+app.post('/api/writing/packaging/generate-batch', handle((req, res) => {
+  res.json(startPackagingBatch(String(req.body?.id ?? ''), { textAi: req.body?.textAi, imageAis: req.body?.imageAis, count: req.body?.count, photo: req.body?.photo }).job);
+}));
+
+// ?id=: the current or most recent Generate Packaging batch for this writing, or null.
+app.get('/api/writing/packaging/batch', handle((req, res) => {
+  res.json(packagingBatch(String(req.query.id ?? '')));
+}));
+
+// { id, conversation, text, pasted }: a change request to the conversation that made a draft's thumbnail; its new image replaces the draft's thumbnail.
+app.post('/api/writing/images/change', handle((req, res) => {
+  res.json(changeDraftImage(String(req.body?.id ?? ''), String(req.body?.conversation ?? ''), req.body?.text, undefined, { pasted: req.body?.pasted }).job);
 }));
 
 app.post('/api/writing/submission/status', handle((req, res) => {

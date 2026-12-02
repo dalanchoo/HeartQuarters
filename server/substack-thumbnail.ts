@@ -17,6 +17,7 @@ import { safeResolve } from './config.js';
 import { versionFolder } from './packaging-version.js';
 import { NOTES_FILE, readProject, type FileRef } from './projects.js';
 import { readRelatedProjects } from './related-projects.js';
+import { writingImages } from './substack-image.js';
 import { appendText, makeFolder, moveFile, readable, readText, writable } from './safe-files.js';
 import { THUMBNAIL_FOLDER } from './thumbnail-files.js';
 import { run } from './use-draft.js';
@@ -71,12 +72,15 @@ export const shapeThumbnail: Shape = async (source, out, mode, offset, blur) => 
 const THUMBNAIL_COVER = /(^|\/)Thumbnail\.(png|jpe?g)$/i;
 const THUMBNAIL_FILE = /^Thumbnail\.(png|jpe?g)$/i;
 
+/** A picture that can become a writing's thumbnail: a related video's thumbnail, or an image made for the writing. */
 export interface VideoThumbnail {
-  /** The video project, e.g. "025 - Searchable Memory". */
+  /** The video project, e.g. "025 - Searchable Memory". Empty for an image made for the writing. */
   video: string;
   label: string;
-  /** The packaging version it comes from, e.g. "V05". */
+  /** The packaging version it comes from, e.g. "V05", or the image, e.g. "Image 02". */
   version: string;
+  /** Where file.path is relative to: the Video Projects folder, or (for a made image) the Writing folder. */
+  root: 'projects' | 'writing';
   file: FileRef;
 }
 
@@ -92,9 +96,25 @@ export function relatedVideoThumbnails(id: string): VideoThumbnail[] {
     }
     const newest = longform?.versions.filter((v) => /^V\d+/i.test(v.name)).findLast((v) => v.covers.some((c) => THUMBNAIL_COVER.test(c.name)));
     const file = newest?.covers.find((c) => THUMBNAIL_COVER.test(c.name));
-    if (newest && file) found.push({ video: link.id, label: link.label, version: newest.name, file });
+    if (newest && file) found.push({ video: link.id, label: link.label, version: newest.name, root: 'projects', file });
   }
   return found;
+}
+
+/** The images made for the writing (see substack-image.ts), each conversation's images. */
+export function generatedThumbnails(id: string): VideoThumbnail[] {
+  return writingImages(id).flatMap((draft) => draft.images.map((file): VideoThumbnail => ({
+    video: '',
+    label: `Generated ${draft.name}`,
+    version: `Image ${path.basename(file.name, path.extname(file.name))}`,
+    root: 'writing',
+    file,
+  })));
+}
+
+/** Everything that can become this writing's thumbnail: its related videos' thumbnails first, then the images made for it. */
+export function thumbnailSources(id: string): VideoThumbnail[] {
+  return [...relatedVideoThumbnails(id), ...generatedThumbnails(id)];
 }
 
 const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -107,10 +127,10 @@ const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1)
 export async function useVideoThumbnail(id: string, version: string, cover: string, expected?: { size: number; modified: number }, mode: ThumbnailMode = 'crop', offset = 0, blur = true, shape: Shape = shapeThumbnail, when = new Date()): Promise<{ path: string; replaced: boolean }> {
   if (expected !== undefined && !(expected && Number.isFinite(expected.size) && Number.isFinite(expected.modified))) throw new Error('Reload before replacing the thumbnail.');
   const moved = mode === 'crop' ? parseOffset(offset) : 0; // a fit stays centred
-  const pick = relatedVideoThumbnails(id).find((t) => t.file.path === cover);
-  if (!pick) throw new Error("Choose a thumbnail from one of this writing's related videos.");
+  const pick = thumbnailSources(id).find((t) => t.file.path === cover);
+  if (!pick) throw new Error("Choose a thumbnail from one of this writing's related videos, or an image made for it.");
   const dir = versionFolder(id, version, 'writing');
-  const source = readable(safeResolve('projects', pick.file.path));
+  const source = readable(safeResolve(pick.root, pick.file.path), pick.root);
   const folder = makeFolder(path.join(dir, THUMBNAIL_FOLDER), 'writing');
   if (fs.lstatSync(folder).isSymbolicLink()) throw new Error('The Thumbnail folder must be a real folder, not a shortcut.');
 

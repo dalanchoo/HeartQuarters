@@ -3,7 +3,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
 import { setRelatedProject } from './related-projects';
-import { parseMode, parseOffset, relatedVideoThumbnails, useVideoThumbnail, type Shape } from './substack-thumbnail';
+import { generatedThumbnails, parseMode, parseOffset, relatedVideoThumbnails, thumbnailSources, useVideoThumbnail, type Shape } from './substack-thumbnail';
 import { makeTree, removeTree } from './testing';
 
 const VIDEO = '023 - SDAM & Grief';
@@ -115,6 +115,18 @@ describe('using a video thumbnail for a writing', () => {
     const backups = fs.readdirSync(packaging('V01', 'Thumbnail', 'Backups'));
     expect(backups).toHaveLength(1);
     expect(fs.readFileSync(packaging('V01', 'Thumbnail', 'Backups', backups[0]), 'utf8')).toBe('hand-made');
+  });
+
+  it('can use an image made for the writing, kept in Source with its own name', async () => {
+    fs.mkdirSync(packaging('Thumbnail Drafts', 'ChatGPT 01'), { recursive: true });
+    fs.writeFileSync(packaging('Thumbnail Drafts', 'ChatGPT 01', '02.png'), 'generated-art');
+    expect(generatedThumbnails(WRITING)).toMatchObject([{ video: '', label: 'Generated ChatGPT 01', version: 'Image 02', root: 'writing' }]);
+    expect(thumbnailSources(WRITING).map((t) => t.root)).toEqual(['projects', 'writing']); // related videos first
+    const generated = thumbnailSources(WRITING)[1].file.path;
+    expect(generated).toBe(`${WRITING}/Packaging/Thumbnail Drafts/ChatGPT 01/02.png`);
+    await useVideoThumbnail(WRITING, version, generated, undefined, 'fit', 0, true, grow, new Date(2026, 11, 1));
+    expect(fs.readFileSync(packaging('V01', 'Thumbnail', 'Source', 'Generated ChatGPT 01 Image 02.png'), 'utf8')).toBe('generated-art');
+    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toContain('Thumbnail from Generated ChatGPT 01 Image 02, whole picture');
   });
 
   it('only writes into a version of this writing', async () => {

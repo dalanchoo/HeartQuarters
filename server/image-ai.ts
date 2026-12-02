@@ -50,6 +50,9 @@ export interface ChangeRefs {
   ai?: unknown;
 }
 
+/** Inside a draft conversation's folder: the AI's conversation id, and what was asked. */
+export const CONVERSATION_FILE = 'Conversation.json';
+export const REQUESTS_FILE = 'Requests.md';
 /** Inside a conversation folder: the reference images John added to his change requests. */
 export const REFERENCES_FOLDER = 'References';
 const MAX_REFS = 4;
@@ -275,13 +278,13 @@ export function saveReferences(drafts: string, folder: string, forImage: string,
     sources.push({ data: fs.readFileSync(full), ext: path.extname(full).toLowerCase() });
   }
   if (!sources.length) return [];
-  const dir = makeFolder(path.join(folder, REFERENCES_FOLDER));
+  const dir = makeFolder(path.join(folder, REFERENCES_FOLDER), root);
   let n = 0;
   return sources.map((r) => {
     let file: string;
     do file = path.join(dir, `${forImage} - ${++n}${r.ext}`);
     while (fs.existsSync(file)); // a retry after a failed request keeps the earlier references
-    writeFile(file, r.data, { flag: 'wx' }); // never over an earlier reference
+    writeFile(file, r.data, { flag: 'wx' }, root); // never over an earlier reference
     return file;
   });
 }

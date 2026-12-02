@@ -27,7 +27,19 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   Title (under 60), SEO Description (50-160), Social Title (under 60), Social Description (under 160), Post URL
   and Tags, with any length problems listed in the draft's Notes. A draft is never a version: it shows first in
   View and Compare Packaging, and John copies fields into an unlocked version. Versions are never changed. Audience,
-  comments, section and delivery stay John's choices in Substack. Thumbnails are imported, not generated.
+  comments, section and delivery stay John's choices in Substack.
+- **Generate Packaging makes the thumbnail too, several drafts at once (John, 2026-12-01).** The thumbnail is made as
+  part of the packaging, so the picture and the title work as a pair, like Video Projects' Make All Drafts. The text AI
+  writes N options (1-5, three by default), each with all the fields plus Thumbnail Text (may be empty) and Thumbnail
+  Idea; every option times each chosen image AI (ChatGPT, Gemini, both or neither) is one packaging draft holding
+  Substack.md and `Thumbnail\Thumbnail.png`. John chooses his face (a starred photo, or No Face) before clicking. Options
+  run one after another, the image AIs together; a failed thumbnail leaves the draft with its text and a note. Each
+  thumbnail is a conversation in `Packaging\Thumbnail Drafts`; Thumbnail Changes sends a change request to it and the new
+  image replaces the draft's thumbnail (the old one goes to Thumbnail\Backups). Words on a thumbnail are fine when they
+  carry the idea (a speech bubble), short and in the middle, never repeating the title. The AI reads the
+  `substack-packaging` skill in the Drive (Title Case; tags Title Case, trimmed; all posts free and open to comments).
+  The image engine is `server/image-ai.ts`, shared with Make Thumbnail. Not done yet: the related videos' titles,
+  thumbnail words and transcripts as context, photo ranking, a Discuss chat.
 - **A writing can use a related video's thumbnail (2026-12-01).** Compare Thumbnails (on the Substack page, after
   Versions) shows the writing's version thumbnails and each related Longform's newest version that has one, one or
   two at a time, always as the whole image (John, 2026-12-01: there is no Show Full Frame switch) with outlines of
