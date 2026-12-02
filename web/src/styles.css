@@ -285,7 +285,8 @@ body.is-resizing-sidebar { cursor: col-resize; user-select: none; }
 .thumbnail-import label { display: block; margin: 0.4rem 0; }
 .thumbnail-import input { max-width: 100%; font: inherit; }
 .cover-main { display: block; width: 100%; }
-.cover-main img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; display: block;
+/* A writing's thumbnail is shown whole, in its own shape (a Substack thumbnail may be 3:2, 1.91:1 or other), never cropped. */
+.cover-main img { width: 100%; height: auto; max-height: 24rem; object-fit: contain; border-radius: 6px; display: block;
                   border: 1px solid var(--line); background: var(--bg); }
 .cover-extra img { width: 76px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; display: block;
                    border: 1px solid var(--line); }
