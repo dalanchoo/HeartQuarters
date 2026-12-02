@@ -530,8 +530,8 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
         <div className="piece-body">
           <div className="piece-media">
             {thumbnail ? (
-              <a className="cover-main" href={fileUrl('writing', thumbnail.path)} target="_blank" rel="noreferrer" title="Thumbnail (click for full size)">
-                <img src={thumbUrl('writing', thumbnail.path, 640)} alt={`${version!.name} thumbnail`} />
+              <a className="cover-main" href={fileUrl('writing', thumbnail.path, fileStamp(thumbnail))} target="_blank" rel="noreferrer" title="Thumbnail (click for full size)">
+                <img src={thumbUrl('writing', thumbnail.path, 640, fileStamp(thumbnail))} alt={`${version!.name} thumbnail`} />
               </a>
             ) : (
               <p className="muted">{version ? `No thumbnail in ${version.name}.` : 'No thumbnail yet.'}</p>
