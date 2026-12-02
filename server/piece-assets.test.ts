@@ -11,6 +11,8 @@ let original: string;
 
 beforeEach(() => {
   root = makeTree({
+    [`${P}/Raw/Take 3 Part 1.mp4`]: 'v',
+    [`${P}/Raw/Backup/Take 1 Video.mp4`]: 'v',
     [`${P}/B-Roll/Philosopher/Philosopher 1.mp4`]: 'v',
     [`${P}/B-Roll/Philosopher/notes.docx`]: 'x',
     [`${P}/B-Roll/Reminisce 1.mp4`]: 'v',
@@ -33,10 +35,14 @@ afterEach(() => {
 describe('pieceAssets', () => {
   it('lists each group that has files, with names relative to the group folder', () => {
     const groups = pieceAssets(P);
-    expect(groups.map((g) => g.id)).toEqual(['broll', 'graded', 'motion', 'audio', 'transcripts']);
-    expect(groups[0].files.map((f) => f.name)).toEqual(['Philosopher/Philosopher 1.mp4', 'Reminisce 1.mp4']); // not the .docx
-    expect(groups[0].files[0].path).toBe(`${P}/B-Roll/Philosopher/Philosopher 1.mp4`);
+    expect(groups.map((g) => g.id)).toEqual(['raw', 'broll', 'graded', 'motion', 'audio', 'transcripts']);
+    expect(groups[1].files.map((f) => f.name)).toEqual(['Philosopher/Philosopher 1.mp4', 'Reminisce 1.mp4']); // not the .docx
+    expect(groups[1].files[0].path).toBe(`${P}/B-Roll/Philosopher/Philosopher 1.mp4`);
     expect(groups.find((g) => g.id === 'audio')).toMatchObject({ kind: 'audio' });
+  });
+
+  it('lists the raw takes, naming the ones in the Backup folder by it', () => {
+    expect(pieceAssets(P)[0].files.map((f) => f.name)).toEqual(['Backup/Take 1 Video.mp4', 'Take 3 Part 1.mp4']);
   });
 
   it('names a transcript by its folder, and leaves out files that are not text', () => {

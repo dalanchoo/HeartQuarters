@@ -28,7 +28,7 @@ export function AssetsSection({ piece }: { piece: string }) {
       <summary>Assets{total !== undefined && <span className="muted">  {total} files</span>}</summary>
       {error && <p className="error">{error}</p>}
       {opened && !groups && !error && <p className="muted">Looking…</p>}
-      {groups?.length === 0 && <p className="muted">No B-Roll, audio, motion graphics or transcripts in this video's folder yet.</p>}
+      {groups?.length === 0 && <p className="muted">No raw takes, B-Roll, audio, motion graphics or transcripts in this video's folder yet.</p>}
       {groups?.map((g) => <AssetGroupView key={g.id} group={g} />)}
     </details>
   );

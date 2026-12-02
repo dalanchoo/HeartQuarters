@@ -1,4 +1,4 @@
-// The media of a video project that HeartQuarters can show and play: its B-Roll, graded B-Roll, motion graphics,
+// The media of a video project that HeartQuarters can show and play: its raw takes, B-Roll, graded B-Roll, motion graphics,
 // backgrounds, audio and transcripts. Read only; nothing here changes the Drive.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +17,7 @@ const MAX_DEPTH = 3;
 
 /** Where each group lives inside a piece's folder (the first folders that exist are used; "B Roll" is an older spelling). */
 const GROUPS: { id: string; title: string; kind: AssetKind; folders: string[] }[] = [
+  { id: 'raw', title: 'Raw Takes', kind: 'video', folders: ['Raw'] },
   { id: 'broll', title: 'B-Roll', kind: 'video', folders: ['B-Roll', 'B Roll'] },
   { id: 'graded', title: 'B-Roll Graded', kind: 'video', folders: ['Intermediate/B-Roll Graded'] },
   { id: 'motion', title: 'Motion Graphics', kind: 'video', folders: ['Intermediate/Motion Graphics'] },
