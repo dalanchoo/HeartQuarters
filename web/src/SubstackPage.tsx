@@ -675,7 +675,11 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
   const [outlines, setOutlines] = useState(SUBSTACK_CROPS.map((c) => c.className)); // which outlines are drawn
   const [copy, setCopy] = useState(false); // a video's thumbnail is selected to go into the version
   const [mode, setMode] = useState<ThumbnailMode>('fit'); // how a video's thumbnail is saved
-  const [offset, setOffset] = useState(0); // how far the picture was dragged down (positive) or up, as a share of the result's height
+  // How far the picture was dragged down (positive) or up, as a share of the result's height. Each way of saving keeps its own, so switching back and forth loses nothing.
+  const [offsets, setOffsets] = useState<Record<ThumbnailMode, number>>({ fit: 0, crop: 0 });
+  const offset = offsets[mode];
+  const setOffset = (value: number) => setOffsets((all) => ({ ...all, [mode]: value }));
+  const centre = () => setOffsets({ fit: 0, crop: 0 });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -716,9 +720,8 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
   const canCopy = !!source && !locked;
   const direction = copy && canCopy ? localCopyDirection(true, targetIsRight) : null;
 
-  // A different pair starts with nothing selected, and a new picture or way of saving it starts centred again.
-  useEffect(() => { setCopy(false); setOffset(0); }, [shownLeft, shownRight]);
-  useEffect(() => { setOffset(0); }, [mode]);
+  // A different pair starts with nothing selected and both ways of saving centred again.
+  useEffect(() => { setCopy(false); setOffsets({ fit: 0, crop: 0 }); }, [shownLeft, shownRight]);
 
   const apply = async () => {
     if (!version || !source || !source.video || !source.file) return;
@@ -732,7 +735,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
       });
       await onUsed();
       setCopy(false);
-      setOffset(0);
+      centre();
       setMessage(`${version.name} now uses ${source.label}'s thumbnail, ${mode === 'fit' ? 'fitted whole onto 1200 × 800' : 'cropped to 1200 × 630'}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -822,7 +825,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
             ) : <span className="muted small-text">No Changes Selected.</span>}
           </div>
           <button disabled={!direction || busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Apply Changes'}</button>{' '}
-          <button disabled={!direction || busy} onClick={() => { setCopy(false); setOffset(0); setMessage('Changes discarded.'); }}>Discard Changes</button>
+          <button disabled={!direction || busy} onClick={() => { setCopy(false); centre(); setMessage('Changes discarded.'); }}>Discard Changes</button>
           {message && <p role="status">{message}</p>}
         </>
       )}
