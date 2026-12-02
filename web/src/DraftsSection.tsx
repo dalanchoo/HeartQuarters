@@ -293,15 +293,18 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
       <div className="top-picks-grid">
         {picks.map((p, i) => (
           <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}`}>
-            <div className="top-pick-actions"><button className="small" disabled={busy || chosen === i} onClick={() => choose(i)}> {chosen === i ? 'Choosing Photo Below' : 'Choose Photo'} </button> <button className="small" disabled={batchWorking || !selectedAis.length} onClick={() => makeAll([i])} title="Picks the #1 photo for this pair and makes its drafts with the checked AIs">Make {selectedAis.length || 1} {selectedAis.length === 1 ? 'Draft' : 'Drafts'} From This</button></div>
+            <div className="top-pick-actions"><button className="small" disabled={busy || chosen === i} onClick={() => choose(i)}> {chosen === i ? 'Choosing Photo' : 'Choose Photo'} </button> <button className="small" disabled={batchWorking || !selectedAis.length} onClick={() => makeAll([i])} title="Picks the #1 photo for this pair and makes its drafts with the checked AIs">Make {selectedAis.length || 1} {selectedAis.length === 1 ? 'Draft' : 'Drafts'}</button></div>
             <div className="top-pick-text">
               <ThumbnailWords text={p.thumbnailText} accent={p.accent} />
             </div>
             <p className="top-pick-title">{p.title}</p>
-            <p className="small-text"><span className="muted">Expression:</span> {p.expression}</p>
-            <p className="small-text"><span className="muted">Visual Concept:</span> {p.background}</p>
-            <p className="small-text">{p.why}</p>
-            {p.backedBy.length > 0 && <p className="muted small-text">Backed by {p.backedBy.join(', ')}</p>}
+            <details className="yt-section">
+              <summary>Expression, Concept and Why</summary>
+              <p className="small-text"><span className="muted">Expression:</span> {p.expression}</p>
+              <p className="small-text"><span className="muted">Visual Concept:</span> {p.background}</p>
+              <p className="small-text"><span className="muted">Why:</span> {p.why}</p>
+              {p.backedBy.length > 0 && <p className="muted small-text">Backed by {p.backedBy.join(', ')}</p>}
+            </details>
           </div>
         ))}
       </div>

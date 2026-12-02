@@ -1592,3 +1592,7 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .section-choice > span { margin-bottom: 0.4rem; }
 .section-choice-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.2rem; }
 .section-choice-row > .muted { max-width: 46rem; line-height: 1.5; }
+/* A package card keeps its title and words in view; the concept and reasoning fold away. */
+.top-pick > .yt-section { margin: 0.4rem 0; padding: 0.3rem 0.6rem; }
+/* Space above each part inside a card's folded concept: Expression, Visual Concept, Why and Backed by. */
+.top-pick > .yt-section > p { margin: 0.7rem 0 0; }

@@ -155,17 +155,21 @@ function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDra
         {picks.map((p, i) => (
           <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}${outOfDate(p) ? ' out-of-date' : ''}`}>
             {outOfDate(p) && <p className="error small-text">Out of date: written for a post {writtenForFace(p) ? 'with your face on the thumbnail' : 'with no face on the thumbnail'}, but this post is now {section}.</p>}
-            <div className="top-pick-actions">{writtenForFace(p) && <button className="small" disabled={busy || chosen === i} onClick={() => onChoose(i)}>{chosen === i ? 'Choosing Photo Below' : 'Choose Photo'}</button>} <button className="small" disabled={m.working || outOfDate(p)} onClick={() => m.make([i])} title="Makes only this package's drafts, with the checked AIs">{`Make ${perPackage} ${perPackage === 1 ? 'Draft' : 'Drafts'} From This`}</button></div>
+            <div className="top-pick-actions">{writtenForFace(p) && <button className="small" disabled={busy || chosen === i} onClick={() => onChoose(i)}>{chosen === i ? 'Choosing Photo' : 'Choose Photo'}</button>} <button className="small" disabled={m.working || outOfDate(p)} onClick={() => m.make([i])} title="Makes only this package's drafts, with the checked AIs">{`Make ${perPackage} ${perPackage === 1 ? 'Draft' : 'Drafts'}`}</button></div>
             <div className="top-pick-text">
               {p.thumbnailText ? <ThumbnailWords text={p.thumbnailText} accent={p.accent} /> : <span className="muted small-text">No words on the thumbnail</span>}
             </div>
             <p className="top-pick-title">{p.title}</p>
             {p.substack?.subtitle && <p className="small-text">{p.substack.subtitle}</p>}
             {p.substack && <p className="small-text"><span className="muted">Section:</span> {p.substack.section ?? 'Not recorded'}</p>}
-            {writtenForFace(p) && <p className="small-text"><span className="muted">Expression:</span> {p.expression}</p>}
             {writtenForFace(p) && <PackagePhoto photo={photos[i] ?? null} />}
-            <p className="small-text"><span className="muted">Visual Concept:</span> {p.background}</p>
-            <p className="small-text">{p.why}</p>
+            <details className="yt-section">
+              <summary>{writtenForFace(p) ? 'Expression, Concept and Why' : 'Concept and Why'}</summary>
+              {writtenForFace(p) && <p className="small-text"><span className="muted">Expression:</span> {p.expression}</p>}
+              <p className="small-text"><span className="muted">Visual Concept:</span> {p.background}</p>
+              <p className="small-text"><span className="muted">Why:</span> {p.why}</p>
+              {p.backedBy.length > 0 && <p className="muted small-text">Backed by {p.backedBy.join(', ')}</p>}
+            </details>
             {p.substack && (
               <details className="small-text">
                 <summary>Search and Social Text, Tags</summary>
@@ -178,7 +182,6 @@ function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDra
                 {p.substack.section && <p><span className="muted">Section:</span> {p.substack.section}</p>}
               </details>
             )}
-            {p.backedBy.length > 0 && <p className="muted small-text">Backed by {p.backedBy.join(', ')}</p>}
           </div>
         ))}
       </div>
