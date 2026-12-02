@@ -62,7 +62,9 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   (`web/src/PhotoPicker.tsx`, shared with the video's; `server/substack-photo-ranking.ts`, which reuses
   `photo-ranking.ts` with a `RankingPlace`). John's pick per package is `PackagingDraftsPackage Photos.json`; Make
   Drafts uses a package's pick, else its top-ranked photo (ranked then, in parallel), and a package with no suitable
-  photo gets its drafts without a thumbnail. Not built: Shot List "Generate a Look" for a writing. Next: related
+  photo gets its drafts without a thumbnail. Section is also a package field (John, 2026-12-02): each top 3 package carries
+  `substack.section` and each draft's Substack.md has a `## Section` field, both filled in by HeartQuarters from John's
+  choice, never by the AIs; the "written for another kind of post" check reads it from the packages. Not built: Shot List "Generate a Look" for a writing. Next: related
   videos' titles, thumbnail words and stats as context for the brief.
 - **A writing can use a related video's thumbnail (2026-12-01).** Compare Thumbnails (on the Substack page, after
   Versions) shows the writing's version thumbnails and each related Longform's newest version that has one, one or

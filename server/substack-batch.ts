@@ -93,7 +93,7 @@ export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; ph
 
   const finished = (async () => {
     for (const [index, pick] of picks.entries()) {
-      const option = packageFromPick(pick);
+      const option = packageFromPick(pick, sectionOf(input.section, id));
       // Each draft is made now, one after another, so the numbers are in order; the thumbnails are then made together.
       const makers: (ImageAi | null)[] = imageAis.length ? imageAis : [null];
       const started = makers.map((ai) => {

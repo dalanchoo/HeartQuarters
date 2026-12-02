@@ -117,7 +117,7 @@ describe('Write Brief for a writing', () => {
 
     const saved = JSON.parse(fs.readFileSync(drafts('Picks.json'), 'utf8')).picks;
     expect(saved).toHaveLength(3);
-    expect(saved[0].substack).toEqual({ subtitle: 'A claim that grows.', seoTitle: 'Hyperbole 1', seoDescription: 'How exaggeration turns a small moment into a fight.', socialTitle: 'Hyperbole 1', socialDescription: 'Always and never start fights.', postUrl: 'hyperbole-1', tags: 'Communication, Relationships' });
+    expect(saved[0].substack).toEqual({ subtitle: 'A claim that grows.', seoTitle: 'Hyperbole 1', seoDescription: 'How exaggeration turns a small moment into a fight.', socialTitle: 'Hyperbole 1', socialDescription: 'Always and never start fights.', postUrl: 'hyperbole-1', tags: 'Communication, Relationships', section: 'My Wisdom' });
     expect(saved[1].thumbnailText).toBe(''); // a package may have no words on its thumbnail
     expect(asked.some((a) => /vidiq/i.test(a.prompt))).toBe(false);
     expect(fs.existsSync(path.join(root, 'Writing', ID, 'Packaging', 'Drafts', 'notes.txt'))).toBe(false); // notes go to the AIs, not the folder

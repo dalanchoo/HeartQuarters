@@ -153,10 +153,19 @@ describe('Make Drafts from the top 3', () => {
 
   it('refuses top 3 that were written for a post with or without John’s face when the section now says the other', () => {
     savePicks(1);
-    fs.writeFileSync(packaging('Drafts', 'Section.json'), JSON.stringify({ section: 'My Journey' }));
+    const writtenFor = (section: string) => fs.writeFileSync(packaging('Drafts', 'Picks.json'), JSON.stringify({ picks: [{ ...pick(1), substack: { ...pick(1).substack, section } }] }));
+    writtenFor('My Journey');
     expect(() => startDraftsFromPicks(ID, { imageAis: [], section: 'My Wisdom' }, { make: fakeMake(), shape })).toThrow(/written for a My Journey post/);
-    fs.writeFileSync(packaging('Drafts', 'Section.json'), JSON.stringify({ section: 'My Reflections' }));
+    writtenFor('My Reflections');
     expect(() => startDraftsFromPicks(ID, { imageAis: [], section: 'My Wisdom' }, { make: fakeMake(), shape })).not.toThrow(); // both without his face
+  });
+
+  it('records the section in each draft’s Substack.md, as John chose it', async () => {
+    savePicks(1);
+    await startDraftsFromPicks(ID, { imageAis: [], section: 'My Reflections' }, { make: fakeMake(), shape }).finished;
+    expect(text('D01', 'Substack.md')).toContain('## Section\nMy Reflections');
+    expect(packageFromPick(pick(1), 'My Journey').fields.Section).toBe('My Journey');
+    expect(packageFromPick(pick(1)).fields.Section).toBe('');
   });
 
   it('needs the top 3 first', () => {

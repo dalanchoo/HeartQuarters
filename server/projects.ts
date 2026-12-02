@@ -86,7 +86,10 @@ export interface BriefPick {
 
 /** The Substack.md fields a pick carries besides its title: Subtitle, SEO and social text, Post URL and Tags. */
 export const SUBSTACK_PACKAGE_KEYS = ['subtitle', 'seoTitle', 'seoDescription', 'socialTitle', 'socialDescription', 'postUrl', 'tags'] as const;
-export type SubstackPackage = Record<(typeof SUBSTACK_PACKAGE_KEYS)[number], string>;
+export type SubstackPackage = Record<(typeof SUBSTACK_PACKAGE_KEYS)[number], string> & {
+  /** The section the package was written for (HeartQuarters records it; the AIs don't choose it). Older top 3 have none. */
+  section?: string;
+};
 
 /** Packaging\Drafts: the brainstorming before a version is made. Not a version itself. */
 export interface Drafts {
@@ -153,7 +156,7 @@ export function parsePicks(data: unknown): BriefPick[] | null {
     ...(text(p?.description) ? { description: text(p?.description) } : {}),
     ...(text(p?.tags) ? { tags: text(p?.tags) } : {}),
     ...(text(p?.pinnedComment) ? { pinnedComment: text(p?.pinnedComment) } : {}),
-    ...(p?.substack && typeof p.substack === 'object' ? { substack: Object.fromEntries(SUBSTACK_PACKAGE_KEYS.map((k) => [k, text((p.substack as Record<string, unknown>)[k])])) as SubstackPackage } : {}),
+    ...(p?.substack && typeof p.substack === 'object' ? { substack: { ...(Object.fromEntries(SUBSTACK_PACKAGE_KEYS.map((k) => [k, text((p.substack as Record<string, unknown>)[k])])) as SubstackPackage), ...(text((p.substack as Record<string, unknown>).section) ? { section: text((p.substack as Record<string, unknown>).section) } : {}) } } : {}),
   }));
   // A Substack pick may have no words on its thumbnail; a video's pair always does.
   return picks.every((p) => p.title && (p.thumbnailText || p.substack)) ? picks : null;

@@ -161,6 +161,7 @@ function TopPackages({ id, section, madeFor, picks, photos, chosen, busy, onChoo
                 <p><span className="muted">Social Description:</span> {p.substack.socialDescription}</p>
                 <p><span className="muted">Post URL:</span> {p.substack.postUrl}</p>
                 <p><span className="muted">Tags:</span> {p.substack.tags}</p>
+                {p.substack.section && <p><span className="muted">Section:</span> {p.substack.section}</p>}
               </details>
             )}
             {p.backedBy.length > 0 && <p className="muted small-text">Backed by {p.backedBy.join(', ')}</p>}

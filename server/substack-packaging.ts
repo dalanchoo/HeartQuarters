@@ -1,8 +1,8 @@
 // "Generate Packaging" for a Substack writing: an AI reads the writing's draft and answers with the post's packaging
 // (title, subtitle, SEO and social preview text, post URL, tags). HeartQuarters saves the answer as a DRAFT (Packaging\D01,
 // D02...), like a video's drafts: it is never a version until John copies its fields into an unlocked one in View and
-// Compare Packaging. The AI only answers; it never touches a file. Audience, comments, section and delivery stay John's
-// choices in Substack, and the image is imported separately.
+// Compare Packaging. The AI only answers; it never touches a file. Audience, comments and delivery stay John's
+// choices in Substack, and the image is imported separately. The section is recorded as a field (Make Drafts fills it in).
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +21,8 @@ export const SUBSTACK_FIELDS = [
   { label: 'Social Description', max: 160 },
   { label: 'Post URL', max: 80 },
   { label: 'Tags', max: 200 },
+  // The section the post goes in. HeartQuarters fills it from John's choice; the AIs are not asked for it.
+  { label: 'Section', max: 30, optional: true, byApp: true },
   // The picture that goes with the title (see substack-batch.ts). Both may be blank: a thumbnail without words is fine.
   { label: 'Thumbnail Text', max: 40, optional: true },
   { label: 'Thumbnail Idea', max: 700, optional: true },
@@ -39,7 +41,7 @@ export function substackSkillFile(): string | null {
 
 export function substackPrompt(title: string, draft: string, skill: string | null = null, options: { count?: number; face?: boolean } = {}): string {
   const count = Math.max(1, Math.floor(options.count ?? 1));
-  const fields = SUBSTACK_FIELDS.map((f) => `- ${f.label}${'min' in f ? ` (${f.min}-${f.max} characters)` : ` (up to ${f.max} characters)`}${'optional' in f ? ', may be left empty' : ''}`).join('\n');
+  const fields = SUBSTACK_FIELDS.filter((f) => !('byApp' in f)).map((f) => `- ${f.label}${'min' in f ? ` (${f.min}-${f.max} characters)` : ` (up to ${f.max} characters)`}${'optional' in f ? ', may be left empty' : ''}`).join('\n');
   return [
     `Write the Substack packaging for the Heart Mind Fusion post "${title}". The post's full text is below.`,
     ...(count > 1 ? [`Give ${count} different options. Start each with a heading "# Option 1", "# Option 2" and so on, followed by all of the fields below. The options must differ in angle (what the title promises and what the picture shows), not only in wording.`] : []),
