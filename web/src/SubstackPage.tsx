@@ -8,7 +8,7 @@ import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { lockDocs, usePackagingDocs } from './PackagingDoc';
 import { ThumbnailImport } from './ThumbnailImport';
 import { NoThumbnail } from './NoThumbnail';
-import { WritingBrief } from './WritingBrief';
+import { BriefLinks, WritingBrief } from './WritingBrief';
 import { DraftThumbnail, FacePicker, ThumbnailChanges } from './WritingImages';
 import { AiSelect, aiName, useAiFor } from './AiChoice';
 import { CopyDirectionControls, CopyDirectionFrame, localCopyDirection } from './CopyDirection';
@@ -899,14 +899,16 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
  */
 function GenerateWritingPackaging({ id, onDrafts }: { id: string; onDrafts: (first?: string) => Promise<void> }) {
   const [briefOpen, setBriefOpen] = useState(false);
+  const [changes, setChanges] = useState(0); // a new brief was written: the links below read it again
   return (
     <details className="yt-section">
       <summary>Generate Packaging</summary>
       <p className="muted small-text">The AIs write a brief from the draft and pick the top 3 packages: a title and a thumbnail that work as a pair, with the subtitle, search and social text and tags. Make Drafts then turns each package into a Draft (D01, D02…) with its Substack.md and a thumbnail. A draft is not a version: compare it in View and Compare Packaging and copy what you like into an unlocked version.</p>
       <details className="brief-area" open={briefOpen} onToggle={(e) => setBriefOpen(e.currentTarget.open)}>
         <summary>Brief, Top 3 and Make Drafts</summary>
-        {briefOpen && <WritingBrief id={id} onChanged={() => void onDrafts()} onDrafts={onDrafts} />}
+        {briefOpen && <WritingBrief id={id} onChanged={() => { setChanges((n) => n + 1); void onDrafts(); }} onDrafts={onDrafts} />}
       </details>
+      <BriefLinks key={`${id}:${changes}`} id={id} />
     </details>
   );
 }

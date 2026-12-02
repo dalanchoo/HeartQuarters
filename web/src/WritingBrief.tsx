@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { PackagingBatchJob } from '../../server/substack-batch';
 import type { WritingBrief as WritingBriefState } from '../../server/substack-brief';
 import type { BriefJob, BriefPick } from './api';
-import { getJson, postJson } from './api';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { getJson, getText, openInExplorer, postJson } from './api';
 import { aiName, useRemembered } from './AiChoice';
 import { FacePicker } from './WritingImages';
 import { BriefBox, BriefPlanPicker, DEFAULT_WRITING_SLOTS, STATE_WORDS, ThumbnailWords, briefPlan, isBriefSlots, useRevokePreviews, type BriefSlots, type Pasted } from './BriefParts';
@@ -215,5 +217,38 @@ function MakeDrafts({ id, count, onDrafts }: { id: string; count: number; onDraf
         </ul>
       )}
     </div>
+  );
+}
+
+/** Open Drafts Folder and Show Full Brief, always visible under the Generate Packaging heading like a video's. */
+export function BriefLinks({ id }: { id: string }) {
+  const [brief, setBrief] = useState<WritingBriefState['brief']>(null);
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    getJson<WritingBriefState>(`/api/writing/brief?id=${encodeURIComponent(id)}`).then((r) => { if (active) setBrief(r.brief); }, () => {});
+    return () => { active = false; };
+  }, [id]);
+  useEffect(() => {
+    setText(null); setError('');
+    if (!open || !brief) return;
+    let active = true;
+    getText('writing', brief.path).then((t) => { if (active) setText(t.replace(/^﻿/, '')); }, (e: Error) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [open, brief?.path, brief?.size, brief?.modified]);
+  return (
+    <>
+      <div className="drafts-top">
+        <button className="small" onClick={() => void openInExplorer('writing', `${id}/Packaging/Drafts`)}>Open Drafts Folder</button>
+        {brief && (
+          <div className="draft-text">
+            <button className="small" onClick={() => setOpen(!open)}>{open ? 'Hide Full Brief' : 'Show Full Brief'}</button>
+            {open && (error ? <p className="error">{error}</p> : text === null ? <p className="muted small-text">Loading…</p> : <div className="markdown draft-md"><Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown></div>)}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
