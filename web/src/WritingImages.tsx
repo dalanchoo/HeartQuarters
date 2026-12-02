@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { WritingImageDraft } from '../../server/substack-image';
+import { NoThumbnail } from './NoThumbnail';
 import { fileStamp, fileUrl, getJson, postJson, thumbUrl } from './api';
 
 /**
@@ -166,7 +167,7 @@ export function DraftThumbnail({ id, draft, onChanged }: { id: string; draft: st
   const failed = last?.job?.state === 'failed';
   return (
     <div>
-      <p className="muted">No thumbnail in {draft} yet.</p>
+      <NoThumbnail ratio="1200 / 630" />
       {working && <p className="brief-working small-text">{last?.ai === 'gemini' ? 'Gemini' : 'ChatGPT'} is making the thumbnail…</p>}
       {failed && last?.job?.error && <p className="error small-text">The last try didn’t finish: {last.job.error}</p>}
       {!working && tries && tries.length > 0 && !failed && <p className="muted small-text">The picture never arrived, perhaps because HeartQuarters was restarted while it was being made.</p>}

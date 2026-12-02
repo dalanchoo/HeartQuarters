@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { NoThumbnail } from './NoThumbnail';
 import { fileStamp, getText, postJson, thumbUrl, type FileRef, type PackagingVersion, type RootId } from './api';
 import type { LoadedDoc } from './PackagingDoc';
 import { parseFields, sortTags, undoFieldEdit } from './packaging';
@@ -143,7 +144,7 @@ export function VersionCompare({ versions, version, doc: originalDoc, locked, on
             const img = generated!.images.find(item => item.path === path);
             return img ? <img className="draft-thumb-option" src={thumbUrl('projects', img.path, 320, fileStamp(img))} alt={imageTitle(path)} title={imageTitle(path)} /> : path;
           }} /> : <span className="muted small-text">No draft images yet.</span>)}</div>
-          <div>{thumb ? <img className="lvy-thumb" src={thumbUrl(root, thumb.path, 320, fileStamp(thumb))} alt={`${name} thumbnail`} /> : <p className="muted">No Thumbnail</p>}</div></div>;
+          <div>{thumb ? <img className="lvy-thumb" src={thumbUrl(root, thumb.path, 320, fileStamp(thumb))} alt={`${name} thumbnail`} /> : <NoThumbnail ratio={root === 'writing' ? '1200 / 630' : '16 / 9'} width={420} />}</div></div>;
       })}</div>
     </CopyDirectionFrame></div>}
     {ready && labels.map(label => {

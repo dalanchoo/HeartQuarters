@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { NoThumbnail } from './NoThumbnail';
 import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -881,12 +882,7 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece
           <img src={thumbUrl('projects', current.path, 640)} alt={`${conversation.name}, ${current.name}`} />
         </a>
       ) : (
-        <div className="draft-no-thumb">
-          <span className="video-preview-placeholder">
-            <span aria-hidden="true">▧</span>
-            <span>No thumbnail</span>
-          </span>
-        </div>
+        <NoThumbnail />
       )}
       {rounds.length > 1 && (
         <div className="draft-rounds">

@@ -7,6 +7,7 @@ import { RelatedProjects } from './RelatedProjects';
 import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { lockDocs, usePackagingDocs } from './PackagingDoc';
 import { ThumbnailImport } from './ThumbnailImport';
+import { NoThumbnail } from './NoThumbnail';
 import { DraftThumbnail, FacePicker, ThumbnailChanges } from './WritingImages';
 import type { PackagingBatchJob } from '../../server/substack-batch';
 import { AiSelect, aiName, useAiFor } from './AiChoice';
@@ -539,7 +540,7 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
             ) : version && isDraft ? (
               <DraftThumbnail key={version.path} id={piece.id} draft={version.name} onChanged={() => { void onChanged(); setMadeImages((n) => n + 1); }} />
             ) : (
-              <p className="muted">{version ? `No thumbnail in ${version.name}.` : 'No thumbnail yet.'}</p>
+              <NoThumbnail ratio="1200 / 630" />
             )}
             <div className="versions piece-actions">
               <button className="small" onClick={() => openInExplorer('writing', piece.id)}>Open Writing Folder</button>
@@ -828,7 +829,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
           <a href={fileUrl(c.root, c.file.path, fileStamp(c.file))} target="_blank" rel="noreferrer" title="Full size">
             <OutlinedImage src={picture(c.file, c.root)} alt={`${c.label} thumbnail`} shown={outlines} />
           </a>
-        ) : <div className="thumb-empty">(empty)</div>}
+        ) : <NoThumbnail ratio="1200 / 630" width={480} />}
       </div>
     );
   };

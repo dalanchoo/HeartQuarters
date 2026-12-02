@@ -862,7 +862,7 @@ textarea[readonly]:focus { outline: none; }
 /* Each draft: the title and thumbnail text it was made for, and the Use buttons. */
 .draft-pair { margin: 0.4rem 0; }
 .draft-pair-title { font-weight: 600; }
-.draft-no-thumb { width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; margin-bottom: 0.4rem; }
+.draft-no-thumb, .no-thumbnail { width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; margin-bottom: 0.4rem; }
 .thumbnail-chat { display: flex; flex-direction: column; gap: 0.45rem; margin: 0.4rem 0; }
 .thumbnail-chat-log { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem; padding-right: 0.2rem; }
 .thumbnail-chat textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
