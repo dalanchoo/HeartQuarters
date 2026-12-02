@@ -573,7 +573,7 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
         </div>
         {error && <p className="error">{error}</p>}
       </details>
-      <WritingThumbnailCompare id={piece.id} versions={versions} version={version} locked={locked} onUsed={onChanged} />
+      <WritingThumbnailCompare id={piece.id} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onUsed={onChanged} />
       {piece.drafts.length > 0 && <GenerateWritingPackaging id={piece.id} onMade={async (name) => { await onChanged(); setChosen(name); setUnlocked(null); }} />}
       {version && <WritingPackagingCompare key={version.path} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onChanged={onChanged} />}
     </>
@@ -661,11 +661,13 @@ interface ThumbnailChoice {
   video: VideoThumbnail | null;
 }
 
-function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
+function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onToggleLock, onUsed }: {
   id: string;
   versions: WritingDetail['packaging'];
   version: WritingDetail['packaging'][number] | null;
   locked: boolean;
+  unlocked: string | null;
+  onToggleLock: (path: string) => void;
   onUsed: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -802,6 +804,15 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
           <div className="compare-columns">
             <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="Thumbnail First Selection" value={shownLeft} options={leftOptions} label={labelOf} onChange={(k) => { setLeft(k); setRight(null); }} /></div>
             <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Thumbnail Compare With" value={shownRight} options={['', ...later]} label={(k) => (k ? labelOf(k) : 'Nothing')} onChange={setRight} /></div>
+          </div>
+          {/* The name of each side, with a lock switch under a version's, like View and Compare Packaging. */}
+          <div className={shownRight ? 'compare-columns compare-names' : 'compare-names'}>
+            {[leftChoice, shownRight ? rightChoice : undefined].flatMap((c) => (c ? [c] : [])).map((c) => (
+              <div key={c.key} className="compare-name">
+                <strong>{c.label}</strong>
+                {!c.video && <LockSwitch locked={unlocked !== c.key.slice('version:'.length)} name={c.label} onToggle={() => onToggleLock(c.key.slice('version:'.length))} />}
+              </div>
+            ))}
           </div>
           <p className="small-text crop-legend">
             {SUBSTACK_CROPS.map((c) => (
