@@ -1534,8 +1534,7 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .claude-buttons .ai-send-btn { white-space: nowrap; }
 
 /* Compare Thumbnails on a writing: images shown as Substack crops a social preview (1200 x 630), or whole. */
-.thumb-crop, .thumb-whole { display: block; width: 100%; max-width: 480px; margin: 0.25rem 0 0.4rem; border: 1px solid var(--line); border-radius: 6px; }
-.thumb-crop { aspect-ratio: 1200 / 630; object-fit: cover; }
+.thumb-whole { display: block; width: 100%; max-width: 480px; margin: 0.25rem 0 0.4rem; border: 1px solid var(--line); border-radius: 6px; }
 .thumb-outlined { position: relative; display: block; max-width: 480px; margin: 0.25rem 0 0.4rem; }
 .thumb-outlined .thumb-whole { margin: 0; max-width: none; }
 /* Dark edges on both sides of each line, so it shows on a light or a dark image. */

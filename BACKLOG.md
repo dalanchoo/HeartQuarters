@@ -30,8 +30,8 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   comments, section and delivery stay John's choices in Substack. Thumbnails are imported, not generated.
 - **A writing can use a related video's thumbnail (2026-12-01).** Compare Thumbnails (on the Substack page, after
   Versions) shows the writing's version thumbnails and each related Longform's newest version that has one, one or
-  two at a time, cropped as Substack shows a social preview (1200 x 630, 1.91:1). Show Full Frame shows the whole
-  image with dotted outlines of what Substack shows of it: 1.91:1 in the post list and social previews, 3:2 in the
+  two at a time, always as the whole image (John, 2026-12-01: there is no Show Full Frame switch) with outlines of
+  what Substack shows of it, each switched on or off by a checkbox: 1.91:1 in the post list and social previews, 3:2 in the
   public archive (measured from John's screenshots). Substack never stretches an image, but its image server crops
   with content-aware gravity (`c_fill,g_auto` in its image URLs), so the real crop can sit a little off the middle;
   the boxes are drawn centred and are approximate. The outlines alternate two colours so they show on any picture

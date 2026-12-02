@@ -672,7 +672,6 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
   const [videos, setVideos] = useState<VideoThumbnail[] | null>(null);
   const [left, setLeft] = useState('');
   const [right, setRight] = useState<string | null>(null); // null: pick one for me; '': nothing
-  const [whole, setWhole] = useState(false);
   const [outlines, setOutlines] = useState(SUBSTACK_CROPS.map((c) => c.className)); // which outlines are drawn
   const [copy, setCopy] = useState(false); // a video's thumbnail is selected to go into the version
   const [mode, setMode] = useState<ThumbnailMode>('fit'); // how a video's thumbnail is saved
@@ -782,9 +781,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
         <strong>{c.label}</strong>
         {c.file ? (
           <a href={fileUrl(c.root, c.file.path, fileStamp(c.file))} target="_blank" rel="noreferrer" title="Full size">
-            {whole
-              ? <OutlinedImage src={src} alt={`${c.label} thumbnail`} shown={outlines} />
-              : <img className="thumb-crop" src={src} alt={`${c.label} thumbnail`} />}
+            <OutlinedImage src={src} alt={`${c.label} thumbnail`} shown={outlines} />
           </a>
         ) : <div className="thumb-empty">(empty)</div>}
       </div>
@@ -801,12 +798,11 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
       {videos && choices.length === 0 && <p className="muted">No thumbnails yet. Link a video under Related Videos, or import one above.</p>}
       {choices.length > 0 && (
         <>
-          <p className="muted small-text">Substack never stretches an image. It cuts it to each place’s shape: 1.91:1 in your post list and in social previews (Substack recommends 1200 × 630), and 3:2 in the public archive. Substack chooses which part to keep itself, favoring faces and busy areas, so the boxes show the middle and the real edges can shift a little. The outlines (red and white dashes for 1.91:1, blue and black dashes for 3:2) show on the whole image with Show Full Frame, and on the result when you copy a video’s thumbnail into the version.</p>
+          <p className="muted small-text">Substack never stretches an image. It cuts it to each place’s shape: 1.91:1 in your post list and in social previews (Substack recommends 1200 × 630), and 3:2 in the public archive. Substack chooses which part to keep itself, favoring faces and busy areas, so the boxes show the middle and the real edges can shift a little. The outlines (red and white dashes for 1.91:1, blue and black dashes for 3:2) show on every thumbnail, and on the result when you copy a video’s thumbnail into the version. The checkboxes below turn each outline on or off.</p>
           <div className="compare-columns">
             <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="Thumbnail First Selection" value={shownLeft} options={leftOptions} label={labelOf} onChange={(k) => { setLeft(k); setRight(null); }} /></div>
             <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Thumbnail Compare With" value={shownRight} options={['', ...later]} label={(k) => (k ? labelOf(k) : 'Nothing')} onChange={setRight} /></div>
           </div>
-          <label className="small-text"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> Show Full Frame</label>
           <p className="small-text crop-legend">
             {SUBSTACK_CROPS.map((c) => (
               <label key={c.className}>
