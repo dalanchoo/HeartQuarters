@@ -1,26 +1,26 @@
-// Generate Packaging for a Substack writing, like Video Projects' Make All Drafts: one text AI writes several packaging
-// options (title, subtitle, SEO and social text, tags, and the thumbnail text and idea that pair with the title), and for
-// each option every chosen image AI (ChatGPT, Gemini, or both) makes the thumbnail. Each option and image AI is one packaging
-// DRAFT (Packaging\D01, D02...) holding Substack.md and its Thumbnail, saved as soon as the text is back, so the drafts
-// appear at once and their thumbnails arrive as they are made. Options run one at a time, the image AIs together, so
-// neither is hit with several image requests at once. A thumbnail that fails leaves its draft with the text and a note.
-// Nothing here is a version: John compares drafts with his versions and copies what he likes into an unlocked one.
+// Make Drafts for a Substack writing, like Video Projects' Make All Drafts: for each of the brief's top 3 packages
+// (substack-brief.ts) and every chosen image AI (ChatGPT, Gemini, or both), one packaging DRAFT (Packaging\D01, D02...)
+// holding Substack.md (the package's title, subtitle, SEO and social text, post URL, tags, thumbnail text and idea) and
+// its Thumbnail, made by the image AI from that title, text and idea. The drafts are saved at once and their thumbnails
+// arrive as they are made. Packages run one at a time, the image AIs together, so neither is hit with several image
+// requests at once. A thumbnail that fails leaves its draft with the text and a note. Nothing here is a version: John
+// compares drafts with his versions and copies what he likes into an unlocked one.
 import path from 'node:path';
-import { AI_NAMES, parseAi, type AiId } from './ai.js';
-import type { AskAi } from './brief.js';
+import { AI_NAMES } from './ai.js';
 import { versionFolder } from './packaging-version.js';
 import { makeImage, type ImageAi, type MakeImage } from './image-ai.js';
 import { NOTES_FILE } from './projects.js';
 import { appendText } from './safe-files.js';
 import { installDraftThumbnail } from './substack-draft-image.js';
 import { packagingImageRequest, startWritingImage } from './substack-image.js';
-import { askForOptions, saveOptionDraft } from './substack-packaging.js';
+import { packageFromPick, readWritingBrief } from './substack-brief.js';
+import { saveOptionDraft } from './substack-packaging.js';
 import { shapeThumbnail, type Shape } from './substack-thumbnail.js';
-import { askAi } from './brief.js';
 
 export interface PackagingBatchDraft {
   /** The packaging draft, e.g. "D01". */
   draft: string;
+  /** Which of the top 3 packages it is made from, from 1. */
   option: number;
   title: string;
   /** The AI making its thumbnail, or null when only the text was asked for. */
@@ -31,19 +31,17 @@ export interface PackagingBatchDraft {
 
 export interface PackagingBatchJob {
   id: string;
-  textAi: AiId;
   imageAis: ImageAi[];
-  count: number;
-  state: 'asking' | 'making' | 'done' | 'failed';
+  state: 'making' | 'done' | 'failed';
   drafts: PackagingBatchDraft[];
   error?: string;
 }
 
-export interface PackagingBatchDeps { ask?: AskAi; make?: MakeImage; shape?: Shape; now?: Date }
+export interface PackagingBatchDeps { make?: MakeImage; shape?: Shape; now?: Date }
 
 const jobs = new Map<string, PackagingBatchJob>();
 
-/** The current or most recent packaging batch for a writing, or null. */
+/** The current or most recent batch for a writing, or null. */
 export function packagingBatch(id: string): PackagingBatchJob | null {
   return jobs.get(id) ?? null;
 }
@@ -55,42 +53,32 @@ export function parseImageAis(value: unknown): ImageAi[] {
   return [...new Set(value.filter((v): v is ImageAi => v === 'codex' || v === 'gemini'))];
 }
 
-/** How many options to ask for: 1 to 5, three by default (like the top 3 pairs for a video). */
-export function parseCount(value: unknown): number {
-  if (value === undefined) return 3;
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < 1 || n > 5) throw new Error('Ask for 1 to 5 options.');
-  return n;
-}
-
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * Starts the batch in the background. \`photo\`: an expressions-library photo of John's face for the thumbnails, or none.
- * \`finished\` settles when every draft is done.
+ * Starts making the drafts in the background. `photo`: an expressions-library photo of John's face for the thumbnails, or
+ * none. `finished` settles when every draft is done.
  */
-export function startPackagingBatch(id: string, input: { textAi?: unknown; imageAis?: unknown; count?: unknown; photo?: unknown }, deps: PackagingBatchDeps = {}): { job: PackagingBatchJob; finished: Promise<void> } {
-  if (jobs.get(id)?.state === 'asking' || jobs.get(id)?.state === 'making') throw new Error('Packaging is already being generated for this writing.');
-  const textAi = parseAi(input.textAi);
+export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; photo?: unknown }, deps: PackagingBatchDeps = {}): { job: PackagingBatchJob; finished: Promise<void> } {
+  if (jobs.get(id)?.state === 'making') throw new Error('Drafts are already being made for this writing.');
   const imageAis = parseImageAis(input.imageAis);
-  const count = parseCount(input.count);
   const photo = typeof input.photo === 'string' ? input.photo : '';
-  const ask = deps.ask ?? askAi;
+  const picks = readWritingBrief(id).picks;
+  if (!picks?.length) throw new Error('Write the brief and pick the top 3 first.');
   const make = deps.make ?? makeImage;
   const shape = deps.shape ?? shapeThumbnail;
   const now = deps.now ?? new Date();
   const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const job: PackagingBatchJob = { id, textAi, imageAis, count, state: 'asking', drafts: [] };
+  const job: PackagingBatchJob = { id, imageAis, state: 'making', drafts: [] };
   jobs.set(id, job);
 
   const finished = (async () => {
-    const { options } = await askForOptions(id, textAi, count, ask, !!photo && imageAis.length > 0);
-    job.state = 'making';
-    for (const [index, option] of options.entries()) {
+    for (const [index, pick] of picks.entries()) {
+      const option = packageFromPick(pick);
       // Each draft is made now, one after another, so the numbers are in order; the thumbnails are then made together.
       const makers: (ImageAi | null)[] = imageAis.length ? imageAis : [null];
       const started = makers.map((ai) => {
-        const note = `Packaging option ${index + 1} of ${options.length} by ${AI_NAMES[textAi]} from the draft on ${day}.${ai ? ` Thumbnail requested from ${AI_NAMES[ai]}.` : ''}`;
+        const note = `Package ${index + 1} of ${picks.length} from the brief's top 3, on ${day}.${ai ? ` Thumbnail requested from ${AI_NAMES[ai]}.` : ''}`;
         const saved = saveOptionDraft(id, option, note);
         const entry: PackagingBatchDraft = { draft: saved.name, option: index + 1, title: option.fields.Title, ai, state: ai ? 'making' : 'done' };
         job.drafts.push(entry);
@@ -101,7 +89,7 @@ export function startPackagingBatch(id: string, input: { textAi?: unknown; image
         try {
           const { job: imageJob, finished: thumbnailDone } = startWritingImage(id, ai, photo, make, {
             draft: entry.draft,
-            request: (title, text, hasPhoto, out) => packagingImageRequest(option.fields, text, hasPhoto, out),
+            request: (_title, text, hasPhoto, out) => packagingImageRequest(option.fields, text, hasPhoto, out),
             onImage: ({ image }) => installDraftThumbnail(id, entry.draft, image, shape, now),
           });
           await thumbnailDone; // never rejects: a failure is recorded on the job

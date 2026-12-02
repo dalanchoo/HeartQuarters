@@ -18,7 +18,8 @@ import { generateSubstackPackaging } from './substack-packaging.js';
 import { parseMode, parseOffset, thumbnailSources, useVideoThumbnail } from './substack-thumbnail.js';
 import { writingImages } from './substack-image.js';
 import { changeDraftImage, makeDraftThumbnail } from './substack-draft-image.js';
-import { packagingBatch, startPackagingBatch } from './substack-batch.js';
+import { packagingBatch, startDraftsFromPicks } from './substack-batch.js';
+import { readWritingBrief, substackSubject } from './substack-brief.js';
 import { readRelatedProjects, relatedWritingCount, setRelatedProject } from './related-projects.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
@@ -123,7 +124,7 @@ app.use('/api/expressions/inbox/import', express.json({ limit: '24mb' }));
 app.use('/api/thumbs/change', express.json({ limit: '80mb' })); // up to 4 pasted reference images
 app.use('/api/writing/images/change', express.json({ limit: '80mb' })); // the same, for a writing's image
 app.use('/api/thumbs/discussion', express.json({ limit: '80mb' })); // up to 4 pasted images in a Discuss message
-app.use(['/api/brief/start', '/api/brief/picks'], express.json({ limit: '120mb' })); // screenshots pasted into the brief's boxes
+app.use(['/api/brief/start', '/api/brief/picks', '/api/writing/brief/start', '/api/writing/brief/picks'], express.json({ limit: '120mb' })); // screenshots pasted into the brief's boxes
 app.use('/api/script', express.json({ limit: '10mb' })); // long scripts or pasted rich text
 app.use('/api/chat/send', express.json({ limit: '50mb' })); // unlimited pasted text in full-screen Chat
 app.use(express.json());
@@ -555,16 +556,46 @@ app.post('/api/writing/packaging/use-video-thumbnail', handle(async (req, res) =
   res.json(await useVideoThumbnail(String(req.body?.id ?? ''), String(req.body?.version ?? ''), String(req.body?.cover ?? ''), req.body?.expected, parseMode(req.body?.mode), parseOffset(req.body?.offset), req.body?.blur !== false));
 }));
 
+// ?id=: a writing's brief like a video's: what it would be made from, the job, Brief.md, the top 3 and the choice.
+app.get('/api/writing/brief', handle((req, res) => {
+  res.json(readWritingBrief(String(req.query.id ?? '')));
+}));
+
+// { id, notes, plan }: the plan's first AI writes the packaging brief from the post, the others review it, then its picker picks the top 3 packages, in the background. (No vidIQ: a writing has none.)
+app.post('/api/writing/brief/start', async (req, res) => {
+  try {
+    const plan = parseBriefPlan(req.body?.plan);
+    const { job } = await startBrief(substackSubject(String(req.body?.id ?? '')), String(req.body?.notes ?? ''), undefined, req.body?.images, { ...plan, steps: plan.steps.map((s) => ({ ...s, vidiq: false })) });
+    res.json(job);
+  } catch (e) {
+    res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+// { id, notes, picker }: only the last step, the picker AI choosing the top 3 packages again, on the brief that's already there.
+app.post('/api/writing/brief/picks', async (req, res) => {
+  try {
+    const { job } = await startPicks(substackSubject(String(req.body?.id ?? '')), String(req.body?.notes ?? ''), undefined, req.body?.images, parseAi(req.body?.picker ?? 'claude'));
+    res.json(job);
+  } catch (e) {
+    res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+// { id, index }: John chose one of the top 3 packages (saved as Choice.json).
+app.post('/api/writing/brief/choose', handle((req, res) => {
+  res.json(chooseBriefPick(substackSubject(String(req.body?.id ?? '')), req.body?.index));
+}));
+
 // ?id=: the images made for a writing (Make Image), each conversation with its images and any running job.
 app.get('/api/writing/images', handle((req, res) => {
   res.json(writingImages(String(req.query.id ?? '')));
 }));
 
-// { id, textAi, imageAis, count, photo }: Generate Packaging for a writing, several options at once: the text AI writes
-// `count` options and each chosen image AI ("codex", "gemini", both or none) makes each option's thumbnail. Every option
-// and image AI is a packaging draft (D01...), saved in the background.
-app.post('/api/writing/packaging/generate-batch', handle((req, res) => {
-  res.json(startPackagingBatch(String(req.body?.id ?? ''), { textAi: req.body?.textAi, imageAis: req.body?.imageAis, count: req.body?.count, photo: req.body?.photo }).job);
+// { id, imageAis, photo }: Make Drafts from the writing's top 3 packages: each package and each chosen image AI ("codex",
+// "gemini", both or neither) is a packaging draft (D01...) with its text and thumbnail, saved in the background.
+app.post('/api/writing/packaging/make-drafts', handle((req, res) => {
+  res.json(startDraftsFromPicks(String(req.body?.id ?? ''), { imageAis: req.body?.imageAis, photo: req.body?.photo }).job);
 }));
 
 // ?id=: the current or most recent Generate Packaging batch for this writing, or null.

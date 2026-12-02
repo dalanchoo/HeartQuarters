@@ -8,8 +8,8 @@ import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { lockDocs, usePackagingDocs } from './PackagingDoc';
 import { ThumbnailImport } from './ThumbnailImport';
 import { NoThumbnail } from './NoThumbnail';
+import { WritingBrief } from './WritingBrief';
 import { DraftThumbnail, FacePicker, ThumbnailChanges } from './WritingImages';
-import type { PackagingBatchJob } from '../../server/substack-batch';
 import { AiSelect, aiName, useAiFor } from './AiChoice';
 import { CopyDirectionControls, CopyDirectionFrame, localCopyDirection } from './CopyDirection';
 import { LockSwitch } from './LockSwitch';
@@ -892,89 +892,21 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
 }
 
 /**
- * Generate Packaging, like Video Projects' Make All Drafts: the text AI writes several options (title, subtitle, SEO and
- * social text, post URL, tags, and the thumbnail text and idea that pair with the title), and each chosen image AI makes
- * each option's thumbnail. Every option and image AI is a packaging Draft (D01, D02...) holding its Substack.md and its
- * Thumbnail; the drafts appear as soon as the text is back and the thumbnails arrive as they are made. Versions stay as
- * they are: compare a draft with them below and copy fields or the thumbnail in. The audience, comments and section stay
- * Substack settings.
+ * Generate Packaging, like Video Projects': Write Brief, the top 3 packages, and Make Drafts. Each package and each chosen
+ * image AI is a packaging Draft (D01, D02...) holding its Substack.md and its Thumbnail; the drafts appear at once and the
+ * thumbnails arrive as they are made. Versions stay as they are: compare a draft with them below and copy fields or the
+ * thumbnail in. The audience, comments and section stay Substack settings.
  */
 function GenerateWritingPackaging({ id, onDrafts }: { id: string; onDrafts: (first?: string) => Promise<void> }) {
-  const [ai, setAi] = useAiFor('substack-packaging');
-  const [imageAis, setImageAis] = useState<('codex' | 'gemini')[]>(['codex', 'gemini']);
-  const [count, setCount] = useState(3);
-  const [photo, setPhoto] = useState('');
-  const [job, setJob] = useState<PackagingBatchJob | null>(null);
-  const [error, setError] = useState('');
-  // What the page was last told: how many drafts exist and how many have their thumbnail, so each new draft or
-  // finished thumbnail refreshes the writing once. What was made before this page was opened is not announced.
-  const told = useRef('');
-  const working = job?.state === 'asking' || job?.state === 'making';
-  const progress = (j: PackagingBatchJob | null) => `${j?.drafts.length ?? 0}:${j?.drafts.filter((d) => d.state !== 'making').length ?? 0}`;
-  const apply = (j: PackagingBatchJob | null) => {
-    setJob(j);
-    const now = progress(j);
-    if (now === told.current) return;
-    const first = j && j.drafts.length > 0 && told.current.startsWith('0:') ? j.drafts[0].draft : undefined;
-    told.current = now;
-    void onDrafts(first);
-  };
-  const load = (isActive: () => boolean = () => true) =>
-    getJson<PackagingBatchJob | null>(`/api/writing/packaging/batch?id=${encodeURIComponent(id)}`).then((j) => { if (isActive()) apply(j); }, (e: Error) => { if (isActive()) setError(e.message); });
-
-  useEffect(() => {
-    let active = true;
-    void getJson<PackagingBatchJob | null>(`/api/writing/packaging/batch?id=${encodeURIComponent(id)}`).then((j) => { if (active) { setJob(j); told.current = progress(j); } }, () => {});
-    return () => { active = false; };
-  }, [id]);
-  useEffect(() => {
-    if (!working) return;
-    let active = true;
-    const timer = setInterval(() => void load(() => active), 4000);
-    return () => { active = false; clearInterval(timer); };
-  }, [working, id]);
-
-  const generate = () => {
-    setError('');
-    told.current = '0:0';
-    postJson<PackagingBatchJob>('/api/writing/packaging/generate-batch', { id, textAi: ai, imageAis, count, photo }).then(setJob, (e: Error) => setError(e.message));
-  };
-  const toggleAi = (name: 'codex' | 'gemini', on: boolean) => setImageAis((list) => (on ? [...list.filter((a) => a !== name), name] : list.filter((a) => a !== name)));
-  const total = count * Math.max(1, imageAis.length);
-
+  const [briefOpen, setBriefOpen] = useState(false);
   return (
     <details className="yt-section">
-      <summary>Generate Packaging {job && <span className="muted section-detail">{job.state === 'asking' || job.state === 'making' ? 'Working…' : `${job.drafts.length} ${job.drafts.length === 1 ? 'draft' : 'drafts'} made`}</span>}</summary>
-      <p className="muted small-text">The text AI reads the draft and writes {count} {count === 1 ? 'option' : 'options'}. Each is a Draft (D01, D02…) with a Substack.md and, if you choose an image AI, a thumbnail made to go with its title. It takes a few minutes. A draft is not a version: compare it in View and Compare Packaging and copy what you like into an unlocked version.</p>
-      <div className="yt-linkbar-row">
-        <button disabled={working} onClick={generate}>{working ? 'Generating…' : `Generate ${total} ${total === 1 ? 'Draft' : 'Drafts'}`}</button>
-        <AiSelect value={ai} onChange={setAi} disabled={working ? { claude: 'Working…', codex: 'Working…', gemini: 'Working…' } : {}} title="Which AI writes the packaging text" label="Text By" />
-        <label className="small-text">Options <select value={count} disabled={working} onChange={(e) => setCount(Number(e.target.value))}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
-      </div>
-      <div className="yt-linkbar-row">
-        <span className="small-text">Thumbnails By</span>
-        <label className="small-text"><input type="checkbox" checked={imageAis.includes('codex')} disabled={working} onChange={(e) => toggleAi('codex', e.target.checked)} /> ChatGPT</label>
-        <label className="small-text"><input type="checkbox" checked={imageAis.includes('gemini')} disabled={working} onChange={(e) => toggleAi('gemini', e.target.checked)} /> Gemini</label>
-        {imageAis.length === 0 && <span className="muted small-text">No thumbnails: text only.</span>}
-      </div>
-      {imageAis.length > 0 && <FacePicker value={photo} onChange={setPhoto} />}
-      {error && <p className="error" role="alert">{error}</p>}
-      {job && (
-        <div className="small-text">
-          {job.state === 'asking' && <p className="brief-working">{aiName(job.textAi)} is writing {job.count} {job.count === 1 ? 'option' : 'options'}…</p>}
-          {job.state === 'failed' && <p className="error" role="alert">{job.error}</p>}
-          {job.drafts.map((d) => (
-            <p key={d.draft} style={{ margin: '0.15rem 0' }}>
-              <strong>{d.draft}</strong> · Option {d.option} · {d.title}{' '}
-              {d.ai ? (
-                d.state === 'making' ? <span className="muted">{aiName(d.ai)} is making the thumbnail…</span>
-                  : d.state === 'failed' ? <span className="error">{aiName(d.ai)}’s thumbnail didn’t finish: {d.error}</span>
-                    : <span className="muted">Thumbnail by {aiName(d.ai)}</span>
-              ) : <span className="muted">Text only</span>}
-            </p>
-          ))}
-        </div>
-      )}
+      <summary>Generate Packaging</summary>
+      <p className="muted small-text">The AIs write a brief from the draft and pick the top 3 packages: a title and a thumbnail that work as a pair, with the subtitle, search and social text and tags. Make Drafts then turns each package into a Draft (D01, D02…) with its Substack.md and a thumbnail. A draft is not a version: compare it in View and Compare Packaging and copy what you like into an unlocked version.</p>
+      <details className="brief-area" open={briefOpen} onToggle={(e) => setBriefOpen(e.currentTarget.open)}>
+        <summary>Brief, Top 3 and Make Drafts</summary>
+        {briefOpen && <WritingBrief id={id} onChanged={() => void onDrafts()} onDrafts={onDrafts} />}
+      </details>
     </details>
   );
 }

@@ -80,7 +80,13 @@ export interface BriefPick {
   description?: string;
   tags?: string;
   pinnedComment?: string;
+  /** A Substack writing's package for this pick (see substack-brief.ts); the title and thumbnail fields above are its other half. */
+  substack?: SubstackPackage;
 }
+
+/** The Substack.md fields a pick carries besides its title: Subtitle, SEO and social text, Post URL and Tags. */
+export const SUBSTACK_PACKAGE_KEYS = ['subtitle', 'seoTitle', 'seoDescription', 'socialTitle', 'socialDescription', 'postUrl', 'tags'] as const;
+export type SubstackPackage = Record<(typeof SUBSTACK_PACKAGE_KEYS)[number], string>;
 
 /** Packaging\Drafts: the brainstorming before a version is made. Not a version itself. */
 export interface Drafts {
@@ -147,8 +153,10 @@ export function parsePicks(data: unknown): BriefPick[] | null {
     ...(text(p?.description) ? { description: text(p?.description) } : {}),
     ...(text(p?.tags) ? { tags: text(p?.tags) } : {}),
     ...(text(p?.pinnedComment) ? { pinnedComment: text(p?.pinnedComment) } : {}),
+    ...(p?.substack && typeof p.substack === 'object' ? { substack: Object.fromEntries(SUBSTACK_PACKAGE_KEYS.map((k) => [k, text((p.substack as Record<string, unknown>)[k])])) as SubstackPackage } : {}),
   }));
-  return picks.every((p) => p.title && p.thumbnailText) ? picks : null;
+  // A Substack pick may have no words on its thumbnail; a video's pair always does.
+  return picks.every((p) => p.title && (p.thumbnailText || p.substack)) ? picks : null;
 }
 
 /** The scratchpad folder for thumbnail and title drafts, inside Packaging. */

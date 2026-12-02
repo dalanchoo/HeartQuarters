@@ -13,7 +13,7 @@ import path from 'node:path';
 import mammoth from 'mammoth';
 import { AI_NAMES, CLAUDE_VIDIQ_ENV, CLAUDE_VIDIQ_TOOLS, CODEX_STANDARD_TIER, aiCommand, aiModelArgs, codexVidiq, geminiAnswer, geminiStdin, geminiVidiqAllow, isAiId, runAiProcess, type AiId } from './ai.js';
 import { stageLongformThumbnails, thumbnailComparisonNote } from './brief-thumbnail-comparison.js';
-import { appDir, config, safeResolve } from './config.js';
+import { appDir, config, safeResolve, type RootId } from './config.js';
 import { THUMBNAIL_PHOTO_ATTRIBUTES } from './expression-attribute-vocabulary.js';
 import { CHOICE_FILE, DRAFTS_FOLDER, PICKS_FILE, parsePicks, readChoice, readPicks, type BriefChoice, type BriefPick } from './projects.js';
 import { decodeReference, isShort } from './thumbnails.js';
@@ -22,8 +22,9 @@ import { expressionShotSuggestions } from './expression-shot-suggestions.js';
 import { appendText, makeFolder, moveFile, readable, readText, writable, writeFile } from './safe-files.js';
 
 export interface BriefSource {
-  kind: 'transcript' | 'script';
-  /** Relative to the Video Projects folder, with forward slashes. */
+  /** A video's transcript or script; a writing's post (its newest Word draft). */
+  kind: 'transcript' | 'script' | 'post';
+  /** Relative to the Video Projects folder (a writing's: the Writing folder), with forward slashes. */
   path: string;
 }
 
@@ -76,6 +77,38 @@ export interface BriefJob {
   /** After the picks: how many of the brief's expressions became new Shot List looks and how many joined one. */
   shotList?: { added: number; merged: number; error?: string };
 }
+
+/**
+ * What the brief steps need to know about the thing they write a brief for: a video (videoSubject, below) or a Substack
+ * writing (substack-brief.ts). The steps (writer, reviewers, picker), the saved files and the jobs are the same for both.
+ */
+export interface BriefSubject {
+  /** The piece's id, e.g. "022 - Worth Telling Them/Longform" or "My Wisdom/SDAM & Grief". */
+  piece: string;
+  /** What it is called in messages. */
+  noun: 'video' | 'writing';
+  /** The folder its paths are in. */
+  root: RootId;
+  /** Packaging\Drafts, absolute and checked: where Brief.md, Picks.json, Choice.json and Research live. */
+  drafts: string;
+  /** Which file or text the brief is made from, or null when there is none yet (checked at once, before anything waits). */
+  findSource(): BriefSource | null;
+  /** That source as text. `timings` is a timed subtitle file to copy into the work folder as well. */
+  readSource(): Promise<{ text: string; timings?: string }>;
+  noSourceMessage: string;
+  /** Anything else for the AIs to compare with, staged in the work folder: images and a note about them. */
+  stage(work: string): { images: string[]; comparison: string };
+  writerPrompt(source: BriefSource, hasNotes: boolean, today: string, comparison: string, vidiq: boolean): string;
+  reviewerPrompt(name: string, source: BriefSource, hasNotes: boolean, comparison: string, vidiq: boolean): string;
+  picksPrompt(hasNotes: boolean, comparison: string): string;
+  /** The top 3 in the picker's answer, checked: throws when one is missing something it needs. */
+  picks(answer: string): BriefPick[];
+  /** After the picks are saved (a video's expressions join the Shot List). A failure here never fails the brief. */
+  afterPicks?(job: BriefJob, picker: BriefStep, ask: AskAi, work: string): Promise<void>;
+}
+
+/** The key a subject's job is kept under: a video's is its id; a writing's has "writing:" before it, so the two can't meet. */
+const jobKey = (subject: BriefSubject) => (subject.root === 'writing' ? `writing:${subject.piece}` : subject.piece);
 
 /**
  * Asks one AI one question in `cwd` and gives back its answer. Real AIs in askAi; tests pass a fake. `images` are
@@ -159,12 +192,6 @@ export async function briefSourceText(piece: string): Promise<(BriefSource & { t
   return found ? { kind: found.kind, path: rel(found.full), text: (await readSource(found.full)).trim() } : null;
 }
 
-/** Provide timestamps only when there is one unambiguous timed subtitle file for this piece. */
-function copySourceTimings(pieceDir: string, work: string): void {
-  const subs = path.join(pieceDir, 'Subtitles'); const files = filesIn(subs).filter(f => /\.(srt|vtt)$/i.test(f));
-  if (files.length === 1) fs.copyFileSync(readable(path.join(subs, files[0])), path.join(work, `source-timings${path.extname(files[0]).toLowerCase()}`));
-}
-
 // ---- What each AI is asked -----------------------------------------------------------------------------
 
 function skillFile(name: string): string {
@@ -185,7 +212,7 @@ export const ACCURACY_RULE = 'Accuracy is a hard rule. Every claim the title and
 
 export const THUMBNAIL_EXPRESSION_GUIDANCE = 'Choose a natural expression that fits the story. Avoid a strongly negative look when a more inviting expression also fits. Anger can fit a story about being consumed by rage. For a story about swinging between anger and joy, favor joy when it fits the concept and let the words or supporting image convey the contrast.';
 
-const THUMBNAIL_CONCEPT_GUIDANCE = 'Give each thumbnail concept one supporting visual that helps tell this specific story, such as a prop, a recognizable setting, or a simple symbol. It should be recognizable at phone size and add meaning alongside John and the words. Describe where the portrait, supporting visual, and words sit, which element draws the eye first, and how the elements relate.';
+export const THUMBNAIL_CONCEPT_GUIDANCE = 'Give each thumbnail concept one supporting visual that helps tell this specific story, such as a prop, a recognizable setting, or a simple symbol. It should be recognizable at phone size and add meaning alongside John and the words. Describe where the portrait, supporting visual, and words sit, which element draws the eye first, and how the elements relate.';
 
 const READ_SKILLS = () =>
   `First read the skills "${skillFile('channel-basics')}" and "${skillFile('thumbnails-and-titles')}" (they say Claude where they mean any AI).`;
@@ -317,8 +344,8 @@ export const askAi: AskAi = async (ai, prompt, cwd, images = [], vidiq = false) 
 
 const jobs = new Map<string, BriefJob>();
 
-export function getBrief(piece: string): BriefJob | null {
-  return jobs.get(piece) ?? null;
+export function getBrief(piece: string | BriefSubject): BriefJob | null {
+  return jobs.get(typeof piece === 'string' ? piece : jobKey(piece)) ?? null;
 }
 
 function stamp(d: Date): string {
@@ -327,13 +354,14 @@ function stamp(d: Date): string {
 }
 
 /** Renames an existing Brief.md (or Picks.json) to "Brief - <date time>.md", never over another file. Returns the new name. */
-function keepOld(drafts: string, fileName: string, when: Date): string | undefined {
+function keepOld(subject: BriefSubject, fileName: string, when: Date): string | undefined {
+  const drafts = subject.drafts;
   const file = path.join(drafts, fileName);
   if (!fs.existsSync(file)) return undefined;
   const { name: base, ext } = path.parse(fileName);
   let name = `${base} - ${stamp(when)}${ext}`;
   for (let n = 2; fs.existsSync(path.join(drafts, name)); n++) name = `${base} - ${stamp(when)} (${n})${ext}`;
-  moveFile(file, path.join(drafts, name));
+  moveFile(file, path.join(drafts, name), subject.root);
   return name;
 }
 
@@ -350,7 +378,7 @@ export function expressionCategories(root = config.expressionsDir): string[] {
   return dirs(root).flatMap((c) => dirs(path.join(root, c)).map((s) => `${c} > ${s}`));
 }
 
-const CATEGORIES_NOTE = () => {
+export const CATEGORIES_NOTE = () => {
   const list = expressionCategories();
   return list.length ? `For expressions, use these categories from John's library. Choose the best fit for the idea. Photos tagged with an expression may be filed in other categories: ${list.join('; ')}.` : '';
 };
@@ -397,14 +425,13 @@ export function picksFromAnswer(answer: string): BriefPick[] {
   return picks;
 }
 
-/** The last step: the summary AI picks the top 3 pairs, saved as Picks.json (an earlier one is kept, renamed). */
-async function runPicks(step: BriefStep, ask: AskAi, work: string, hasNotes: boolean, drafts: string, when: Date, shots: string[], comparison: string): Promise<void> {
+/** The last step: the summary AI picks the top 3, saved as Picks.json (an earlier one is kept, renamed). */
+async function runPicks(subject: BriefSubject, step: BriefStep, ask: AskAi, work: string, hasNotes: boolean, when: Date, shots: string[], comparison: string): Promise<void> {
   step.state = 'working';
   try {
-    const picks = picksFromAnswer(await ask(step.ai, picksPrompt(hasNotes, comparison), work, shots));
-    if (picks.some(p => !p.description || !p.tags || !p.pinnedComment)) throw new Error('The generated package is missing a description, tags or pinned comment. Try Pick Top 3 Again.');
-    keepOld(drafts, PICKS_FILE, when);
-    writeFile(path.join(drafts, PICKS_FILE), JSON.stringify({ picks }, null, 2) + '\n');
+    const picks = subject.picks(await ask(step.ai, subject.picksPrompt(hasNotes, comparison), work, shots));
+    keepOld(subject, PICKS_FILE, when);
+    writeFile(path.join(subject.drafts, PICKS_FILE), JSON.stringify({ picks }, null, 2) + '\n', undefined, subject.root);
     step.state = 'done';
   } catch (e) {
     step.state = 'failed';
@@ -428,6 +455,43 @@ async function addToShotList(job: BriefJob, picker: BriefStep, ask: AskAi, work:
     job.shotList = { added: 0, merged: 0, error: `The expressions weren't added to the Shot List: ${e instanceof Error ? e.message : String(e)}` };
   }
 }
+
+/** A video as the subject of a brief: the transcript or script, the vidIQ and thumbnail comparison notes, the Shot List. */
+export function videoSubject(piece: string): BriefSubject {
+  const dir = pieceFolder(piece);
+  const drafts = path.join(dir, 'Packaging', DRAFTS_FOLDER);
+  const found = () => findSource(dir);
+  return {
+    piece,
+    noun: 'video',
+    root: 'projects',
+    drafts,
+    noSourceMessage: 'There is no transcript in Subtitles and no script (a file with "script" in its name) to make the brief from.',
+    findSource: () => { const f = found(); return f ? { kind: f.kind, path: rel(f.full) } : null; },
+    readSource: async () => {
+      const f = found();
+      if (!f) throw new Error('The source is gone.');
+      const subs = path.join(dir, 'Subtitles');
+      const timed = f.kind === 'transcript' ? filesIn(subs).filter((n) => /\.(srt|vtt)$/i.test(n)) : [];
+      return { text: await readSource(f.full), ...(timed.length === 1 ? { timings: path.join(subs, timed[0]) } : {}) };
+    },
+    stage: (work) => {
+      if (isShort(piece)) return { images: [], comparison: '' };
+      const thumbnails = stageLongformThumbnails(piece, work);
+      return { images: thumbnails.images, comparison: thumbnails.context };
+    },
+    writerPrompt: (source, hasNotes, today, comparison, vidiq) => writerPrompt(piece, source, hasNotes, today, comparison, vidiq),
+    reviewerPrompt: (name, source, hasNotes, comparison, vidiq) => reviewerPrompt(name, source, hasNotes, piece, comparison, vidiq),
+    picksPrompt: (hasNotes, comparison) => picksPrompt(hasNotes, comparison),
+    picks: (answer) => {
+      const picks = picksFromAnswer(answer);
+      if (picks.some((p) => !p.description || !p.tags || !p.pinnedComment)) throw new Error('The generated package is missing a description, tags or pinned comment. Try Pick Top 3 Again.');
+      return picks;
+    },
+    afterPicks: (job, picker, ask, work) => addToShotList(job, picker, ask, work, drafts),
+  };
+}
+
 // ---- Screenshots John pasted into the brief's boxes ------------------------------------------------------------
 
 /** Which box an image was pasted into, as it's named for the AIs and in its file name. */
@@ -442,7 +506,7 @@ export interface SavedShot { box: ResearchBox; file: string }
  * Saves the pasted screenshots in Packaging\Drafts\Research\<date time>\ ("vidIQ 1.png", "Ask Studio 1.png"...), as
  * a record of what the brief was based on, and copies them into the AIs' work folder. Returns the work copies.
  */
-export function saveResearchImages(drafts: string, work: string, images: ResearchImages | undefined, when: Date): SavedShot[] {
+export function saveResearchImages(drafts: string, work: string, images: ResearchImages | undefined, when: Date, root: RootId = 'projects'): SavedShot[] {
   const lists = (Object.keys(RESEARCH_BOXES) as ResearchBox[]).map((box) => ({ box, list: Array.isArray(images?.[box]) ? (images![box] as unknown[]) : [] }));
   const count = lists.reduce((n, l) => n + l.list.length, 0);
   if (!count) return [];
@@ -450,12 +514,12 @@ export function saveResearchImages(drafts: string, work: string, images: Researc
   const decoded = lists.map((l) => ({ box: l.box, images: l.list.map(decodeReference) })); // all checked before anything is written
   let record = path.join(drafts, 'Research', stamp(when));
   for (let n = 2; fs.existsSync(record); n++) record = path.join(drafts, 'Research', `${stamp(when)} (${n})`);
-  makeFolder(record);
+  makeFolder(record, root);
   fs.mkdirSync(path.join(work, 'research'), { recursive: true });
   return decoded.flatMap(({ box, images: list }) =>
     list.map((img, i) => {
       const name = `${RESEARCH_BOXES[box]} ${i + 1}${img.ext}`;
-      writeFile(path.join(record, name), img.data, { flag: 'wx' });
+      writeFile(path.join(record, name), img.data, { flag: 'wx' }, root);
       const file = path.join(work, 'research', name);
       fs.writeFileSync(file, img.data);
       return { box, file };
@@ -481,9 +545,9 @@ export function notesWithImages(notes: string, shots: SavedShot[]): string {
 }
 
 /** A fresh folder in the app's data where the AIs work, with copies of what they read. */
-function workFolder(piece: string): string {
+function workFolder(key: string): string {
   const workRoot = process.env.VITEST ? path.join(os.tmpdir(), 'hq-brief-tests') : path.join(appDir, 'data', 'briefs');
-  const work = path.join(workRoot, createHash('sha1').update(piece).digest('hex').slice(0, 12));
+  const work = path.join(workRoot, createHash('sha1').update(key).digest('hex').slice(0, 12));
   fs.rmSync(work, { recursive: true, force: true });
   fs.mkdirSync(work, { recursive: true });
   return work;
@@ -497,56 +561,60 @@ export function noteWhoTookPart(brief: string, steps: BriefStep[]): string {
   return brief.replace(/^(Made from:.*?)(?:\s*By:.*)?$/m, (_, start: string) => `${start} ${by}`);
 }
 
-/**
- * Starts the brief for one piece (e.g. "022 - Worth Telling Them/Longform"). Returns the job at once; `finished`
- * settles when all the AIs are done. `notes` is what John typed or pasted for the AIs, if anything.
- */
-export async function startBrief(piece: string, rawNotes: string, ask: AskAi = askAi, images?: ResearchImages, plan: BriefPlan = DEFAULT_BRIEF_PLAN): Promise<{ job: BriefJob; finished: Promise<void> }> {
-  if (jobs.get(piece)?.status === 'running') throw new Error('A brief is already being written for this video.');
-  const dir = pieceFolder(piece);
-  const found = findSource(dir);
-  if (!found) throw new Error('There is no transcript in Subtitles and no script (a file with "script" in its name) to make the brief from.');
-  const source: BriefSource = { kind: found.kind, path: rel(found.full) };
+/** The work folder's copy of the source, and of its timings, for the AIs to read. */
+async function copySource(subject: BriefSubject, work: string): Promise<void> {
+  const { text, timings } = await subject.readSource();
+  fs.writeFileSync(path.join(work, 'source.txt'), text);
+  if (timings) fs.copyFileSync(readable(timings), path.join(work, `source-timings${path.extname(timings).toLowerCase()}`));
+}
 
-  // The job is registered before anything waits, so a second click can't start another brief for this video meanwhile.
+/**
+ * Starts the brief for one piece: a video (its id, e.g. "022 - Worth Telling Them/Longform") or any BriefSubject.
+ * Returns the job at once; `finished` settles when all the AIs are done. `notes` is what John typed or pasted for the AIs.
+ */
+export async function startBrief(piece: string | BriefSubject, rawNotes: string, ask: AskAi = askAi, images?: ResearchImages, plan: BriefPlan = DEFAULT_BRIEF_PLAN): Promise<{ job: BriefJob; finished: Promise<void> }> {
+  const subject = typeof piece === 'string' ? videoSubject(piece) : piece;
+  const key = jobKey(subject);
+  if (jobs.get(key)?.status === 'running') throw new Error(`A brief is already being written for this ${subject.noun}.`);
+  const source = subject.findSource();
+  if (!source) throw new Error(subject.noSourceMessage);
+  const drafts = subject.drafts;
+
+  // The job is registered before anything waits, so a second click can't start another brief for this piece meanwhile.
   const step = (ai: AiId, role: BriefStep['role'], vidiq = false): BriefStep => ({ ai, name: AI_NAMES[ai], role, vidiq, state: 'waiting' });
   const job: BriefJob = {
-    piece,
+    piece: subject.piece,
     status: 'running',
     source,
     steps: [...plan.steps.map((s, i) => step(s.ai, i === 0 ? 'writes' : 'reviews', s.vidiq)), step(plan.picker, 'picks')],
     startedAt: new Date().toISOString(),
   };
-  const before = jobs.get(piece);
-  jobs.set(piece, job);
+  const before = jobs.get(key);
+  jobs.set(key, job);
 
   let work: string;
   let shots: string[];
   let notes: string;
   let comparison = '';
   try {
-    writable(path.join(dir, 'Packaging', DRAFTS_FOLDER, BRIEF_FILE));
-    work = workFolder(piece);
-    fs.writeFileSync(path.join(work, 'source.txt'), await readSource(found.full));
-    if (found.kind === 'transcript') copySourceTimings(dir, work);
-    const saved = saveResearchImages(path.join(dir, 'Packaging', DRAFTS_FOLDER), work, images, new Date());
+    writable(path.join(drafts, BRIEF_FILE), subject.root);
+    work = workFolder(key);
+    await copySource(subject, work);
+    const saved = saveResearchImages(drafts, work, images, new Date(), subject.root);
     shots = saved.map((s) => s.file);
-    if (!isShort(piece)) {
-      const thumbnails = stageLongformThumbnails(piece, work);
-      comparison = thumbnails.context;
-      shots.push(...thumbnails.images);
-    }
+    const staged = subject.stage(work);
+    comparison = staged.comparison;
+    shots.push(...staged.images);
     notes = notesWithImages(rawNotes, saved);
     if (notes.trim()) fs.writeFileSync(path.join(work, 'notes.txt'), notes.trim() + '\n');
   } catch (e) {
-    // Getting ready failed: the video is free again, showing whatever brief job it had before.
-    if (before) jobs.set(piece, before);
-    else jobs.delete(piece);
+    // Getting ready failed: the piece is free again, showing whatever brief job it had before.
+    if (before) jobs.set(key, before);
+    else jobs.delete(key);
     throw e;
   }
 
   const finished = (async () => {
-    const drafts = path.join(dir, 'Packaging', DRAFTS_FOLDER);
     const brief = path.join(drafts, BRIEF_FILE);
     const [writer, ...rest] = job.steps;
     const reviewers = rest.filter((s) => s.role === 'reviews');
@@ -554,10 +622,10 @@ export async function startBrief(piece: string, rawNotes: string, ask: AskAi = a
     const when = new Date();
     try {
       writer.state = 'working';
-      const text = fromHeading(await ask(writer.ai, writerPrompt(piece, source, !!notes.trim(), stamp(new Date()).slice(0, 10), comparison, !!writer.vidiq), work, shots, !!writer.vidiq), /^# Brief:/m, writer.name);
-      makeFolder(drafts);
-      job.kept = keepOld(drafts, BRIEF_FILE, when);
-      writeFile(brief, text + '\n');
+      const text = fromHeading(await ask(writer.ai, subject.writerPrompt(source, !!notes.trim(), stamp(new Date()).slice(0, 10), comparison, !!writer.vidiq), work, shots, !!writer.vidiq), /^# Brief:/m, writer.name);
+      makeFolder(drafts, subject.root);
+      job.kept = keepOld(subject, BRIEF_FILE, when);
+      writeFile(brief, text + '\n', undefined, subject.root);
       fs.writeFileSync(path.join(work, 'brief.md'), text + '\n');
       writer.state = 'done';
     } catch (e) {
@@ -571,8 +639,8 @@ export async function startBrief(piece: string, rawNotes: string, ask: AskAi = a
     for (const r of reviewers) {
       r.state = 'working';
       try {
-        const review = fromHeading(await ask(r.ai, reviewerPrompt(r.name, source, !!notes.trim(), piece, comparison, !!r.vidiq), work, shots, !!r.vidiq), new RegExp(`^## Review: ${r.name}`, 'm'), r.name);
-        appendText(brief, `\n${review}\n`);
+        const review = fromHeading(await ask(r.ai, subject.reviewerPrompt(r.name, source, !!notes.trim(), comparison, !!r.vidiq), work, shots, !!r.vidiq), new RegExp(`^## Review: ${r.name}`, 'm'), r.name);
+        appendText(brief, `\n${review}\n`, subject.root);
         fs.appendFileSync(path.join(work, 'brief.md'), `\n${review}\n`);
         r.state = 'done';
       } catch (e) {
@@ -580,9 +648,9 @@ export async function startBrief(piece: string, rawNotes: string, ask: AskAi = a
         r.error = e instanceof Error ? e.message : String(e);
       }
     }
-    writeFile(brief, noteWhoTookPart(readText(brief), job.steps));
-    await runPicks(picker, ask, work, !!notes.trim(), drafts, when, shots, comparison);
-    await addToShotList(job, picker, ask, work, drafts);
+    writeFile(brief, noteWhoTookPart(readText(brief, subject.root), job.steps), undefined, subject.root);
+    await runPicks(subject, picker, ask, work, !!notes.trim(), when, shots, comparison);
+    if (picker.state === 'done') await subject.afterPicks?.(job, picker, ask, work);
     job.status = 'done';
   })().catch((e) => {
     job.status = 'failed';
@@ -592,47 +660,45 @@ export async function startBrief(piece: string, rawNotes: string, ask: AskAi = a
 }
 
 /** Pick Top 3 for a brief written before there were picks (or again): only the last step, on the Brief.md there. */
-export async function startPicks(piece: string, rawNotes: string, ask: AskAi = askAi, images?: ResearchImages, picker: AiId = 'claude'): Promise<{ job: BriefJob; finished: Promise<void> }> {
-  if (jobs.get(piece)?.status === 'running') throw new Error('A brief is already being written for this video.');
-  const dir = pieceFolder(piece);
-  const drafts = path.join(dir, 'Packaging', DRAFTS_FOLDER);
+export async function startPicks(piece: string | BriefSubject, rawNotes: string, ask: AskAi = askAi, images?: ResearchImages, picker: AiId = 'claude'): Promise<{ job: BriefJob; finished: Promise<void> }> {
+  const subject = typeof piece === 'string' ? videoSubject(piece) : piece;
+  const key = jobKey(subject);
+  if (jobs.get(key)?.status === 'running') throw new Error(`A brief is already being written for this ${subject.noun}.`);
+  const drafts = subject.drafts;
   const brief = path.join(drafts, BRIEF_FILE);
   if (!fs.existsSync(brief)) throw new Error('There is no Brief.md to pick from yet. Write the brief first.');
-  const found = findSource(dir);
+  const found = subject.findSource();
   const job: BriefJob = {
-    piece,
+    piece: subject.piece,
     status: 'running',
-    source: found ? { kind: found.kind, path: rel(found.full) } : { kind: 'transcript', path: '' },
+    source: found ?? { kind: 'transcript', path: '' },
     steps: [{ ai: picker, name: AI_NAMES[picker], role: 'picks', state: 'waiting' }],
     startedAt: new Date().toISOString(),
   };
-  const before = jobs.get(piece);
-  jobs.set(piece, job);
+  const before = jobs.get(key);
+  jobs.set(key, job);
   let work: string;
   let notes: string;
   let shots: string[];
   let comparison = '';
   try {
-    work = workFolder(piece);
-    fs.copyFileSync(readable(brief), path.join(work, 'brief.md'));
-    if (found) fs.writeFileSync(path.join(work, 'source.txt'), await readSource(found.full));
-    if (found?.kind === 'transcript') copySourceTimings(dir, work);
-    const saved = saveResearchImages(drafts, work, images, new Date());
+    work = workFolder(key);
+    fs.copyFileSync(readable(brief, subject.root), path.join(work, 'brief.md'));
+    if (found) await copySource(subject, work);
+    const saved = saveResearchImages(drafts, work, images, new Date(), subject.root);
     shots = saved.map((s) => s.file);
-    if (!isShort(piece)) {
-      const thumbnails = stageLongformThumbnails(piece, work);
-      comparison = thumbnails.context;
-      shots.push(...thumbnails.images);
-    }
+    const staged = subject.stage(work);
+    comparison = staged.comparison;
+    shots.push(...staged.images);
     notes = notesWithImages(rawNotes, saved);
     if (notes.trim()) fs.writeFileSync(path.join(work, 'notes.txt'), notes.trim() + '\n');
   } catch (e) {
-    if (before) jobs.set(piece, before);
-    else jobs.delete(piece);
+    if (before) jobs.set(key, before);
+    else jobs.delete(key);
     throw e;
   }
-  const finished = runPicks(job.steps[0], ask, work, !!notes.trim(), drafts, new Date(), shots, comparison).then(async () => {
-    await addToShotList(job, job.steps[0], ask, work, drafts);
+  const finished = runPicks(subject, job.steps[0], ask, work, !!notes.trim(), new Date(), shots, comparison).then(async () => {
+    if (job.steps[0].state === 'done') await subject.afterPicks?.(job, job.steps[0], ask, work);
     if (job.steps[0].state === 'done') {
       job.status = 'done';
     } else {
@@ -648,25 +714,25 @@ export async function startPicks(piece: string, rawNotes: string, ask: AskAi = a
 const IMAGE_RE = /\.(png|jpe?g|webp)$/i;
 
 /** Choose: saves which of the top 3 John chose as Choice.json, with no photo yet. Choosing again replaces it. */
-export function chooseBriefPick(piece: string, index: unknown): BriefChoice {
-  const drafts = path.join(pieceFolder(piece), 'Packaging', DRAFTS_FOLDER);
-  const picks = readPicks(path.join(drafts, PICKS_FILE));
+export function chooseBriefPick(piece: string | BriefSubject, index: unknown): BriefChoice {
+  const subject = typeof piece === 'string' ? videoSubject(piece) : piece;
+  const picks = readPicks(path.join(subject.drafts, PICKS_FILE));
   if (!picks) throw new Error('There are no top 3 picks to choose from yet.');
   if (typeof index !== 'number' || !Number.isInteger(index) || !picks[index]) throw new Error('That pick is not one of the top 3.');
   const choice: BriefChoice = { pick: picks[index], index, photo: null };
-  writeFile(path.join(drafts, CHOICE_FILE), JSON.stringify(choice, null, 2) + '\n');
+  writeFile(path.join(subject.drafts, CHOICE_FILE), JSON.stringify(choice, null, 2) + '\n', undefined, subject.root);
   return choice;
 }
 
 /** Picks the expressions-library photo for the chosen pair. The photo must be an image inside the library. */
-export function chooseBriefPhoto(piece: string, photo: unknown): BriefChoice {
-  const drafts = path.join(pieceFolder(piece), 'Packaging', DRAFTS_FOLDER);
-  const choice = readChoice(path.join(drafts, CHOICE_FILE));
+export function chooseBriefPhoto(piece: string | BriefSubject, photo: unknown): BriefChoice {
+  const subject = typeof piece === 'string' ? videoSubject(piece) : piece;
+  const choice = readChoice(path.join(subject.drafts, CHOICE_FILE));
   if (!choice) throw new Error('Choose one of the top 3 first.');
   const rel = String(photo ?? '');
   const full = safeResolve('expressions', rel);
   if (!IMAGE_RE.test(rel) || !fs.existsSync(full) || !fs.statSync(full).isFile()) throw new Error("That photo isn't in the expressions library.");
   choice.photo = rel.replace(/\\/g, '/');
-  writeFile(path.join(drafts, CHOICE_FILE), JSON.stringify(choice, null, 2) + '\n');
+  writeFile(path.join(subject.drafts, CHOICE_FILE), JSON.stringify(choice, null, 2) + '\n', undefined, subject.root);
   return choice;
 }

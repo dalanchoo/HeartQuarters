@@ -40,6 +40,17 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   `substack-packaging` skill in the Drive (Title Case; tags Title Case, trimmed; all posts free and open to comments).
   The image engine is `server/image-ai.ts`, shared with Make Thumbnail. Not done yet: the related videos' titles,
   thumbnail words and transcripts as context, photo ranking, a Discuss chat.
+- **Generate Packaging is being rebuilt to match Video Projects' (John, 2026-12-01).** Same stages: Write Brief (a
+  writer, up to two reviewers, a picker, notes with pasted screenshots) -> Top 3 packages -> Pick the Photo -> Make
+  Thumbnail / Make All Drafts -> a conversation per draft; no vidIQ or Ask Studio (a writing has neither). Step 1
+  done: the brief, picks and choice code in `server/brief.ts` works on any `BriefSubject` (`videoSubject`, and
+  `substackSubject` in `server/substack-brief.ts`), a writing's files are `Packaging\Drafts\Brief.md`, `Picks.json`
+  (each pick carries a `substack` package: subtitle, SEO and social text, post URL, tags) and `Choice.json`; the screen
+  has "Brief, Top 3 and Make Drafts" inside Generate Packaging, sharing `web/src/BriefParts.tsx` with the video's.
+  Step 3 done (John, 2026-12-01): Make Drafts turns each of the top 3 packages times each ticked image AI into a
+  draft with its Substack.md and thumbnail (`server/substack-batch.ts`, `startDraftsFromPicks`); it replaced the
+  one-click "Generate N Drafts". The face is chosen once (a starred photo, or No Face). Next: photo ranking and the
+  picker per package (step 2), the change box under each draft's thumbnail (replacing Thumbnail Changes), Discuss.
 - **A writing can use a related video's thumbnail (2026-12-01).** Compare Thumbnails (on the Substack page, after
   Versions) shows the writing's version thumbnails and each related Longform's newest version that has one, one or
   two at a time, always as the whole image (John, 2026-12-01: there is no Show Full Frame switch) with outlines of

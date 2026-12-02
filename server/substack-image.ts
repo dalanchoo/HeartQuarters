@@ -32,7 +32,7 @@ function draftsFolder(id: string): string {
 // ---- What the AI is asked ---------------------------------------------------------------------------------
 
 /** The rules for a Substack picture (kept here until they move into a skill in John's Drive). */
-const IMAGE_RULES = [
+export const IMAGE_RULES = [
   '- Format: landscape 1.91:1 (1200 × 630 or larger), PNG. Substack shows the picture in two crops, 1.91:1 and 3:2, and some previews are even cut square, so keep everything important, words included, in the middle of the frame and let the edges be background that can be cut.',
   '- It is seen small, in an inbox or a feed, next to the post title. It must be recognizable at that size: one clear subject, uncluttered, strong contrast.',
   '- Words are welcome when they are the point, such as a line of dialogue in a speech bubble that shows the idea at a glance. Keep them short (a few words each), large and in the middle of the frame. Never repeat the post title, which is shown beside the picture.',
