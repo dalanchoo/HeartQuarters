@@ -6,7 +6,7 @@ import { buildExpressionIndex, parseTags, type Tag } from './expressions.js';
 import { expressionPrompt, imageFormat, type Options } from './expression-generation.js';
 import { readLikenessReferences } from './expression-references.js';
 import { readShotList, type ExpressionShot } from './expression-shot-list.js';
-import { makeImage, type ImageAi, type MakeImage } from './thumbnails.js';
+import { makeImage, type ImageAi, type MakeImage } from './image-ai.js';
 import { writeFileSafely } from './files.js';
 import { writable } from './safe-files.js';
 import { addGeneratedImageToInbox, copyAiImageToInbox } from './expression-inbox.js';

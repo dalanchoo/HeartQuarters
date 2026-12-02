@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { config, isInside, safeResolve } from './config.js';
 import { buildExpressionIndex, clearExpressionIndex, EXPRESSION_INBOX, findExpressionPhoto } from './expressions.js';
 import { isAiExpression } from './expression-origin.js';
-import { decodeReference, makeImage, type ImageAi, type MakeImage } from './thumbnails.js';
+import { decodeReference, makeImage, type ImageAi, type MakeImage } from './image-ai.js';
 import { writeFileSafely } from './files.js';
 
 const IMAGE = /\.(png|jpe?g|webp)$/i;

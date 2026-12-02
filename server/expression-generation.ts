@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { appDir, safeResolve } from './config.js';
 import { buildExpressionIndex, clearExpressionIndex } from './expressions.js';
-import { geminiImageArgs, makeImage, type ImageAi, type MakeImage } from './thumbnails.js';
+import { geminiImageArgs, makeImage, type ImageAi, type MakeImage } from './image-ai.js';
 import { writeFileSafely } from './files.js';
 import { addGeneratedImageToInbox } from './expression-inbox.js';
 import { generationLines } from './expression-generation-record.js';

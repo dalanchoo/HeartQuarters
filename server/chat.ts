@@ -19,7 +19,7 @@ import {
 import { config, isInside, safeResolve } from './config.js';
 import { linkedPieces, linkedReportText, linkedSubstackText, linkedTranscript } from './chat-linked-content.js';
 import { makeFolder, readable, readText, writable, writeFile } from './safe-files.js';
-import { sessionFrom } from './thumbnails.js';
+import { sessionFrom } from './image-ai.js';
 
 export const CHAT_DIR = '_HeartQuarters/Chat';
 export const CHAT_THREADS_DIR = '_HeartQuarters/Chat/Threads';
