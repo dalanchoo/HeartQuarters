@@ -158,6 +158,13 @@ export function useYoutubeLink(piece: Piece, longformProject?: string, enabled =
   };
 }
 
+function uploadingStatusText(job: UploadJob): string {
+  if (job.phase === 'waiting-thumbnail') return 'Video uploaded. Waiting for YouTube to finish processing before sending its thumbnail… Please keep HeartQuarters running.';
+  if (job.total > 0 && job.sent >= job.total) return 'Video uploaded (100%). Finishing settings on YouTube… Please keep HeartQuarters running.';
+  const pct = job.total > 0 ? Math.round((job.sent / job.total) * 100) : 0;
+  return `Uploading ${pct}%… Please keep HeartQuarters running.`;
+}
+
 /** On the card's status line: the channel, the linked video, and the buttons that change the link. */
 export function YouTubeLinkBar({ piece, link }: { piece: Piece; link: YoutubeLink }) {
   const { status, jobs, job, channel, busy, action } = link;
@@ -263,9 +270,7 @@ export function YouTubeLinkBar({ piece, link }: { piece: Piece; link: YoutubeLin
           )}
           {new Set(completed.map((j) => j.videoId)).size > 1 && <p className="error">More than one YouTube video was linked to this project before. Check the link above before pushing changes.</p>}
           {job?.status === 'uploading' && (
-            <p className="small-text">
-              {job.phase === 'waiting-thumbnail' ? 'Video uploaded. Waiting for YouTube to finish processing before sending its thumbnail…' : `Uploading ${Math.round((job.sent / job.total) * 100)}%…`} Please keep HeartQuarters running.
-            </p>
+            <p className="small-text">{uploadingStatusText(job)}</p>
           )}
           {job?.status === 'failed' && (
             <p className="error">
@@ -509,6 +514,8 @@ export function LocalVsYouTube({ piece, doc: originalDoc, covers, version, link,
       return '';
     }
   };
+  const hasTitle = Boolean(safeLocalValue('Title').trim());
+  const uploadingJob = link.job?.status === 'uploading' ? link.job : link.jobs?.find((j) => j.status === 'uploading');
   const pending = [
     ...staged.map((k) => (k === 'Thumbnail' ? `Thumbnail: ${localThumb?.name ?? ''}` : k === 'Captions' ? `Captions: ${subtitle.split('/').pop()}` : k === 'Description' || k === 'Tags' ? `${k}: the local file's` : `${k}: "${safeLocalValue(k)}"`)),
     ...(data && privacy !== data.video.privacy ? [`Visibility: ${data.video.privacy} → ${privacy}`] : []),
@@ -651,8 +658,13 @@ export function LocalVsYouTube({ piece, doc: originalDoc, covers, version, link,
           {linked && !data && (loading ? ' · Reading from YouTube…' : ` · Looking at YouTube reads it (${units(readVideoCost(quota))}).`)}
         </span>
       </div>
-      {!linked && <div className="upload-hint" role="note"><strong>Not on YouTube Yet: Upload It First</strong><p><b>Upload to YouTube</b>, just below, sends everything in this version (title, description, tags and settings) together with the video. After that, you can copy single fields across here. If it's already on YouTube, link it in the YouTube section at the top of this card instead.</p></div>}
-      {!linked && link.status?.connected && link.job?.status !== 'uploading' && (dirty ? <p className="muted small-text">Apply or discard your changes before uploading.</p> : <NewUpload piece={piece} version={version} doc={originalDoc} covers={covers} link={link} longform={longform} localThumb={localThumb} subtitles={subtitles} />)}
+      {!linked && (
+        <div className="upload-hint" role="note">
+          <strong>{uploadingJob ? 'Uploading to YouTube' : 'Not on YouTube Yet'}</strong>
+          <p>{uploadingJob ? uploadingStatusText(uploadingJob) : hasTitle ? <>Use <b>Upload to YouTube</b> below to upload this version, or link an existing video at the top of this card.</> : 'Enter a title so you can upload.'}</p>
+        </div>
+      )}
+      {!linked && !uploadingJob && link.status?.connected && (dirty ? <p className="muted small-text">Apply or discard your changes before uploading.</p> : <NewUpload piece={piece} version={version} doc={originalDoc} covers={covers} link={link} longform={longform} localThumb={localThumb} subtitles={subtitles} />)}
       {doc.error && <p className="error">{doc.error}</p>}
       {doc.text === null && !doc.error && <p className="muted">Loading…</p>}
       {/* Which side is which, once, instead of on every field. */}
@@ -837,6 +849,7 @@ export function LocalVsYouTube({ piece, doc: originalDoc, covers, version, link,
       </div>
       <button disabled={busy || !dirty || (!!pending.length && (out || !data || !link.status?.captionAccess)) || (!!(draft.pending || fromYoutube.length || youtubeThumbnail || youtubeCaptions) && !!originalDoc.locked)} onClick={() => void applyChanges()}>Apply Changes</button>{' '}
       <button disabled={busy || !dirty} onClick={() => { draft.discard(); setFromYoutube([]); setYoutubeThumbnail(false); setYoutubeCaptions(false); setStaged([]); localBaseline.current = null; if (data) { setPrivacy(data.video.privacy); setPlaylists(data.selected); } setMessage('Changes discarded.'); }}>Discard Changes</button>{pending.length > 0 && <span className="muted small-text"> {units(pushCost)}</span>}
+      {!linked && !uploadingJob && !hasTitle && <p className="muted small-text">Not on YouTube Yet. Enter a title so you can upload.</p>}
       {error && <p className="error apply-result" role="alert">{plainYoutubeError(error, quota)}</p>}
       {message && <p className="picked-label small-text" role="status">{message}</p>}
     </div>
