@@ -1556,5 +1556,9 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 /* The result of using a video's thumbnail: cropped to 1.91:1, or fitted whole onto a 3:2 canvas with a blurred copy behind it. */
 .thumb-result { width: 100%; overflow: hidden; border-radius: 6px; border: 1px solid var(--line); background: #000; }
 .thumb-result-crop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-.thumb-fit-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(14px); transform: scale(1.15); }
+.thumb-result { container-type: inline-size; }
+.thumb-movable { cursor: grab; touch-action: none; user-select: none; }
+.thumb-movable:active { cursor: grabbing; }
+/* The blur is a share of the picture's width, like the saved image's (30 pixels on 1200). */
+.thumb-fit-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(2.5cqw); transform: scale(1.05); }
 .thumb-fit-fg { position: absolute; left: 0; top: 50%; width: 100%; transform: translateY(-50%); display: block; }

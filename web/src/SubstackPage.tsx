@@ -592,17 +592,47 @@ const THUMBNAIL_MODES = [
 ] as const;
 type ThumbnailMode = (typeof THUMBNAIL_MODES)[number]['id'];
 
+/** How far a fitted picture can be dragged up or down, as a share of the saved image's height (MAX_OFFSET in server/substack-thumbnail.ts). */
+const MAX_OFFSET = 0.2;
+
 /**
- * An image with an outline (red or green) for each shape Substack shows of it that is ticked. By default it is the whole
- * image; with `result` it is the image as it would be saved: cropped to 1.91:1, or fitted whole onto a 3:2 canvas.
+ * An image with an outline for each shape Substack shows of it that is ticked. By default it is the whole image; with
+ * `result` it is the image as it would be saved: cropped to 1.91:1, or fitted whole onto a 3:2 canvas. A result can be
+ * dragged up or down (or moved with the arrow keys) to choose what is cut: `offset` is how far the picture has moved
+ * down (positive) or up, as a share of the result's height.
  */
-function OutlinedImage({ src, alt, shown, result }: { src: string; alt: string; shown: string[]; result?: ThumbnailMode }) {
+function OutlinedImage({ src, alt, shown, result, offset = 0, onOffset }: { src: string; alt: string; shown: string[]; result?: ThumbnailMode; offset?: number; onOffset?: (offset: number) => void }) {
   const [natural, setNatural] = useState<number | null>(null);
+  const drag = useRef<{ y: number; start: number } | null>(null);
   const ratio = result === 'crop' ? SUBSTACK_CROPS[0].ratio : result === 'fit' ? 3 / 2 : natural;
+  // A crop can only move as far as the picture's spare height: the picture is that much taller than the frame.
+  const spare = result === 'crop' && natural ? Math.max(0, SUBSTACK_CROPS[0].ratio / natural - 1) : 0;
+  const limit = result === 'crop' ? spare / 2 : result === 'fit' ? MAX_OFFSET : 0;
+  const move = (next: number) => onOffset?.(Math.max(-limit, Math.min(limit, next)));
+  const movable = !!result && !!onOffset && limit > 0;
   return (
-    <span className={result ? 'thumb-outlined thumb-result' : 'thumb-outlined'} style={result ? { aspectRatio: String(ratio) } : undefined}>
-      {result === 'fit' && <img className="thumb-fit-bg" src={src} alt="" aria-hidden="true" />}
-      <img className={result === 'crop' ? 'thumb-result-crop' : result === 'fit' ? 'thumb-fit-fg' : 'thumb-whole'} src={src} alt={alt} onLoad={(e) => setNatural(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
+    <span
+      className={result ? `thumb-outlined thumb-result${movable ? ' thumb-movable' : ''}` : 'thumb-outlined'}
+      style={result ? { aspectRatio: String(ratio) } : undefined}
+      tabIndex={movable ? 0 : undefined}
+      title={movable ? 'Drag up or down to move the picture' : undefined}
+      onPointerDown={movable ? (e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { y: e.clientY, start: offset }; } : undefined}
+      onPointerMove={movable ? (e) => { if (drag.current) move(drag.current.start + (e.clientY - drag.current.y) / e.currentTarget.getBoundingClientRect().height); } : undefined}
+      onPointerUp={movable ? () => { drag.current = null; } : undefined}
+      onPointerCancel={movable ? () => { drag.current = null; } : undefined}
+      onKeyDown={movable ? (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(offset + (e.key === 'ArrowDown' ? 0.01 : -0.01)); }
+      } : undefined}
+    >
+      {result === 'fit' && <img className="thumb-fit-bg" src={src} alt="" aria-hidden="true" draggable={false} />}
+      <img
+        className={result === 'crop' ? 'thumb-result-crop' : result === 'fit' ? 'thumb-fit-fg' : 'thumb-whole'}
+        src={src}
+        alt={alt}
+        draggable={false}
+        style={result === 'crop' ? { objectPosition: `50% ${(spare > 0 ? 0.5 - offset / spare : 0.5) * 100}%` } : result === 'fit' ? { top: `${(0.5 + offset) * 100}%` } : undefined}
+        onLoad={(e) => setNatural(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+      />
       {ratio && SUBSTACK_CROPS.filter((c) => shown.includes(c.className)).map((c) => {
         // The part of this image that has the shape: full height when the image is wider, full width when it is taller.
         const width = ratio > c.ratio ? c.ratio / ratio : 1;
@@ -632,6 +662,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
   const [whole, setWhole] = useState(false);
   const [outlines, setOutlines] = useState(SUBSTACK_CROPS.map((c) => c.className)); // which outlines are drawn
   const [mode, setMode] = useState<ThumbnailMode>('fit'); // how a video's thumbnail is saved
+  const [offset, setOffset] = useState(0); // how far the picture was dragged down (positive) or up, as a share of the result's height
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -662,6 +693,8 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
   const shownRight = right === null ? defaultRight : keys.includes(right) && right !== shownLeft ? right : '';
   const labelOf = (key: string) => choices.find((c) => c.key === key)?.label ?? key;
   const currentThumbnail = version?.covers.find((c) => THUMBNAIL_RE.test(c.name));
+  // A new picture or a new way of saving it starts centred again.
+  useEffect(() => { setOffset(0); }, [mode, shownLeft, shownRight]);
 
   const use = async (t: VideoThumbnail) => {
     if (!version) return;
@@ -671,7 +704,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
     setError('');
     try {
       await postJson('/api/writing/packaging/use-video-thumbnail', {
-        id, version: version.path, cover: t.file.path, mode,
+        id, version: version.path, cover: t.file.path, mode, offset: Math.round(offset * 10000) / 10000,
         expected: currentThumbnail ? { size: currentThumbnail.size, modified: currentThumbnail.modified } : undefined,
       });
       await onUsed();
@@ -702,8 +735,12 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
               ))}
             </div>
             <p className="muted small-text" style={{ margin: '0.2rem 0' }}>{THUMBNAIL_MODES.find((m) => m.id === mode)!.hint}</p>
-            <strong className="small-text">Result in {version?.name ?? 'the Version'}</strong>
-            <OutlinedImage src={thumbUrl(c.root, c.file.path, 480, fileStamp(c.file))} alt={`${c.label} as saved`} shown={outlines} result={mode} />
+            <div className="yt-linkbar-row">
+              <strong className="small-text">Result in {version?.name ?? 'the Version'}</strong>
+              <span className="muted small-text">Drag the picture up or down to choose what is cut</span>
+              {offset !== 0 && <button className="small" onClick={() => setOffset(0)}>Reset Position</button>}
+            </div>
+            <OutlinedImage src={thumbUrl(c.root, c.file.path, 480, fileStamp(c.file))} alt={`${c.label} as saved`} shown={outlines} result={mode} offset={offset} onOffset={setOffset} />
             <button className="small" disabled={busy || locked || !version} title={locked && version ? `Unlock ${version.name} first` : undefined} onClick={() => void use(c.video!)}>
               {busy ? 'Saving…' : currentThumbnail ? `Replace ${version?.name}'s Thumbnail` : `Use in ${version?.name ?? 'a Version'}`}
             </button>

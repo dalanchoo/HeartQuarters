@@ -18,7 +18,7 @@ import { NOTES_FILE, readProject, type FileRef } from './projects.js';
 import { readRelatedProjects } from './related-projects.js';
 import { appendText, makeFolder, moveFile, readable, readText, writable } from './safe-files.js';
 import { THUMBNAIL_FOLDER } from './thumbnail-files.js';
-import { enlarge, run } from './use-draft.js';
+import { run } from './use-draft.js';
 
 /** Substack's recommended social preview size, and the 3:2 canvas a whole thumbnail is fitted onto. */
 export const SUBSTACK_THUMBNAIL = { width: 1200, height: 630 } as const;
@@ -32,15 +32,34 @@ export function parseMode(value: unknown): ThumbnailMode {
   throw new Error('Choose Crop to 1.91:1 or Fit Whole Image.');
 }
 
-/** Makes `out` from `source` in the shape `mode` says. Tests pass a fake. */
-export type Shape = (source: string, out: string, mode: ThumbnailMode) => Promise<void>;
+/** How far the picture can be dragged up or down, as a share of the saved image's height. (A crop can only move as far as its spare picture allows.) */
+export const MAX_OFFSET = 0.2;
+
+/** The drag John did: how far the picture moved down (positive) or up (negative), as a share of the image's height. */
+export function parseOffset(value: unknown): number {
+  if (value === undefined || value === null) return 0;
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('The picture position must be a number.');
+  return Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, value));
+}
+
+/** Makes `out` from `source` in the shape `mode` says, with the picture moved `offset` (see parseOffset). Tests pass a fake. */
+export type Shape = (source: string, out: string, mode: ThumbnailMode, offset: number) => Promise<void>;
 
 /** The real shaping, with ffmpeg. */
-export const shapeThumbnail: Shape = async (source, out, mode) => {
-  if (mode === 'crop') return enlarge(source, out, SUBSTACK_THUMBNAIL.width, SUBSTACK_THUMBNAIL.height);
+export const shapeThumbnail: Shape = async (source, out, mode, offset) => {
+  if (mode === 'crop') {
+    // Scaled to fill the frame, then the frame is cut out of it: centred sideways, and moved up or down within the spare height.
+    const { width: w, height: h } = SUBSTACK_THUMBNAIL;
+    const dy = Math.round(offset * h);
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', source, '-vf',
+      `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h}:'(iw-ow)/2':'min(max((ih-oh)/2-(${dy}),0),ih-oh)'`,
+      '-frames:v', '1', out]);
+    return;
+  }
   const { width: w, height: h } = SUBSTACK_FIT;
+  const dy = Math.round(offset * h);
   await run('ffmpeg', ['-v', 'error', '-y', '-i', source, '-filter_complex',
-    `[0:v]split=2[a][b];[b]scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},gblur=sigma=30[bg];[a]scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`,
+    `[0:v]split=2[a][b];[b]scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},gblur=sigma=30[bg];[a]scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2+(${dy})`,
     '-frames:v', '1', out]);
 };
 
@@ -80,7 +99,7 @@ const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1)
  * fitted (`mode`), and saves it as the thumbnail of one of the writing's versions or drafts. A thumbnail already there is only replaced when the page
  * says what it looked like (`expected`), and it moves to Thumbnail\Backups first.
  */
-export async function useVideoThumbnail(id: string, version: string, cover: string, expected?: { size: number; modified: number }, mode: ThumbnailMode = 'crop', shape: Shape = shapeThumbnail, when = new Date()): Promise<{ path: string; replaced: boolean }> {
+export async function useVideoThumbnail(id: string, version: string, cover: string, expected?: { size: number; modified: number }, mode: ThumbnailMode = 'crop', offset = 0, shape: Shape = shapeThumbnail, when = new Date()): Promise<{ path: string; replaced: boolean }> {
   if (expected !== undefined && !(expected && Number.isFinite(expected.size) && Number.isFinite(expected.modified))) throw new Error('Reload before replacing the thumbnail.');
   const pick = relatedVideoThumbnails(id).find((t) => t.file.path === cover);
   if (!pick) throw new Error("Choose a thumbnail from one of this writing's related videos.");
@@ -103,7 +122,7 @@ export async function useVideoThumbnail(id: string, version: string, cover: stri
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'hq-substack-thumb-'));
   try {
     const cropped = path.join(work, 'Thumbnail.png');
-    await shape(source, cropped, mode);
+    await shape(source, cropped, mode, parseOffset(offset));
     if (!fs.existsSync(cropped)) throw new Error("The thumbnail couldn't be resized.");
     const dest = writable(path.join(folder, 'Thumbnail.png'), 'writing');
 
@@ -132,6 +151,8 @@ export async function useVideoThumbnail(id: string, version: string, cover: stri
   const how = mode === 'crop'
     ? `cropped to ${SUBSTACK_THUMBNAIL.width} × ${SUBSTACK_THUMBNAIL.height}`
     : `fitted whole onto ${SUBSTACK_FIT.width} × ${SUBSTACK_FIT.height} with blurred edges`;
-  appendText(notes, `${had ? '\n' : ''}Thumbnail from ${pick.label} ${pick.version}, ${how} on ${today(when)}.\n`, 'writing');
+  const moved = Math.round(Math.abs(offset) * 100);
+  const where = moved > 0 ? `, moved ${offset > 0 ? 'down' : 'up'} ${moved}%` : '';
+  appendText(notes, `${had ? '\n' : ''}Thumbnail from ${pick.label} ${pick.version}, ${how}${where} on ${today(when)}.\n`, 'writing');
   return { path: path.relative(safeResolve('writing', ''), path.join(folder, 'Thumbnail.png')).split(path.sep).join('/'), replaced: !!old };
 }

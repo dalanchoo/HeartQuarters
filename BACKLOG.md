@@ -39,7 +39,9 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   "Use in Vxx" has two modes, previewed under the video's thumbnail with the same outlines (John, 2026-12-01: a
   plain crop cut his cheek and the T and D of a 16:9 thumbnail in the 3:2 archive): **Fit Whole Image** (default)
   puts the whole thumbnail, 1200 wide, on a 1200 x 800 canvas with a blurred copy above and below; **Crop to 1.91:1**
-  makes 1200 x 630. Notes.md says which was used. "Use in Vxx" crops the video's thumbnail to 1200 x 630 into the selected, unlocked version; the original
+  makes 1200 x 630. Notes.md says which was used. The Result preview can be dragged up or down (or moved with the arrow
+  keys; Reset Position puts it back) to choose what is cut, such as less shirt and more room above the text; a fit can
+  move up to 20% of its height, a crop only as far as its spare picture. The engine applies the same move. "Use in Vxx" crops the video's thumbnail to 1200 x 630 into the selected, unlocked version; the original
   goes to `Thumbnail\Source`, a replaced thumbnail to `Thumbnail\Backups`, and Notes.md gets a line.
 - **AI conversations on a video's cards are kept (2026-11-30).** They're saved in `data/conversations.json` and
   survive page reloads and engine restarts; only Clear Conversation forgets one. This replaces the 2026-11-12
