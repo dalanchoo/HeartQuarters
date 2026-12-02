@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { appDir, config, parseRoot, safeResolve } from './config.js';
+import { pieceAssets } from './piece-assets.js';
 import { listProjects, readProject } from './projects.js';
 import { deleteFolder, manageInfo, renameFolder, openInCapCut } from './manage.js';
 import { createSeries, createVideoFolder, draftsForVideo, listDrafts, parseKind, suggestPrefix } from './create.js';
@@ -263,6 +264,7 @@ function handle(fn: (req: Request, res: Response) => unknown) {
 app.get('/api/projects', handle((_req, res) => {
   res.json(listProjects());
 }));
+app.get('/api/piece-assets', handle((req, res) => { res.json(pieceAssets(String(req.query.piece ?? ''))); }));
 app.get('/api/video-overview', handle((_req, res) => { res.json(videoOverview()); }));
 app.get('/api/script', (req, res) => {
   res.set('Cache-Control', 'no-store');

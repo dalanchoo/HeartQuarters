@@ -14,6 +14,7 @@ import {
   type ProjectNode,
 } from './api';
 import { ManageButtons } from './ManageFolder';
+import { AssetsSection } from './AssetsSection';
 import { CleanUp } from './CleanUp';
 import { AboutVideoSection } from './AboutVideoSection';
 import { RELATED_PROJECTS_CHANGED, RelatedProjects, type RelatedProjectsChange } from './RelatedProjects';
@@ -991,6 +992,7 @@ function PieceCard({
         </div>
       </details>
 
+      {piece.kind !== 'reel' && <AssetsSection key={`assets-${piece.path}`} piece={piece.path} />}
       {piece.kind !== 'reel' && (
         <details className="yt-section">
           <summary>Generate Video</summary>
