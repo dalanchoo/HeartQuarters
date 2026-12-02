@@ -113,7 +113,7 @@ export const briefPlan = (b: BriefSlots) => ({ steps: b.slots.filter((s) => s.ai
 const SLOT_LABELS = ['1st (Writes)', '2nd (Reviews)', '3rd (Reviews)'];
 
 /** Choose the AI for each step of the brief, whether it may use vidIQ, and who picks the top 3. */
-export function BriefPlanPicker({ value, onChange, vidiq = true, picksWhat = 'pairs', actions }: { value: BriefSlots; onChange: (b: BriefSlots) => void; /** Whether an AI may research with vidIQ: a video's brief can; a writing's can't. */ vidiq?: boolean; picksWhat?: string; /** Buttons shown at the end of the row, to the right of Picks Top 3. */ actions?: ReactNode }) {
+export function BriefPlanPicker({ value, onChange, vidiq = true, picksWhat = 'pairs', actions }: { value: BriefSlots; onChange: (b: BriefSlots) => void; /** Whether an AI may research with vidIQ: a video's brief can; a writing's can't. */ vidiq?: boolean; picksWhat?: string; /** Up to four buttons to the right of Picks Top 3, in a grid of two across: the first row lines up with the dropdowns. A missing one leaves its place empty. */ actions?: ReactNode[] }) {
   const setSlot = (i: number, part: Partial<BriefSlots['slots'][number]>) =>
     onChange({ ...value, slots: value.slots.map((s, j) => (j === i ? { ...s, ...part, ...(part.ai === '' ? { vidiq: false } : {}) } : s)) });
   return (
@@ -143,8 +143,11 @@ export function BriefPlanPicker({ value, onChange, vidiq = true, picksWhat = 'pa
       {actions && (
         <div className="brief-plan-step">
           <span className="muted small-text">&nbsp;</span>
-          {/* An empty dropdown, hidden, gives this row the dropdowns' height, so the buttons are centred on them. */}
-          <div className="brief-plan-actions"><select className="ai-select" aria-hidden="true" tabIndex={-1} disabled /> {actions}</div>
+          {/* An empty dropdown, hidden, gives the first row the dropdowns' height, so its buttons are centred on them. */}
+          <div className="brief-plan-actions">
+            <select className="ai-select" aria-hidden="true" tabIndex={-1} disabled />
+            {actions.slice(0, 4).map((button, i) => button && <span key={i} style={{ gridArea: `${Math.floor(i / 2) + 1} / ${(i % 2) + 1}` }}>{button}</span>)}
+          </div>
         </div>
       )}
     </div>

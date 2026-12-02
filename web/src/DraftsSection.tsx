@@ -20,7 +20,7 @@ import type { ExpressionShot } from '../../server/expression-shot-list';
 import { expressionShotSuggestions } from '../../server/expression-shot-suggestions';
 import { YouTubeOpenLink } from './YouTubeOpenLink';
 import { AI_OPTIONS, AiSelect, aiName, useAiFor, useRemembered } from './AiChoice';
-import { TextToggle, ThumbnailChat } from './ThumbnailChat';
+import { FileText, TextToggle, ThumbnailChat } from './ThumbnailChat';
 import { PhotoPicker } from './PhotoPicker';
 
 // The card's "Thumbnail & Title Drafts" section: the brainstorming in Packaging\Drafts before a version is made.
@@ -52,7 +52,7 @@ export function DraftsSection({ piece, drafts, research, onChanged }: { piece: s
           <summary>
             Brief, Top 3, Photo and Make Thumbnail <span className="muted small-text">· {briefSummary}</span>
           </summary>
-          <WriteBrief piece={piece} hasBrief={!!drafts?.brief} hasPicks={!!drafts?.picks} research={research} onChanged={onChanged} />
+          <WriteBrief piece={piece} hasBrief={!!drafts?.brief} hasPicks={!!drafts?.picks} folder={drafts?.path} briefFile={drafts?.brief ?? null} research={research} onChanged={onChanged} />
           {drafts && (drafts.brief || drafts.picks) && <ShotListSuggestions piece={piece} brief={drafts.brief} picks={drafts.picks ?? []} />}
           {drafts?.picks && <TopPicks piece={piece} picks={drafts.picks} choice={drafts.choice} thumbs={thumbs} onChanged={onChanged} />}
           {drafts?.choice?.photo && <MakeThumbnail piece={piece} choice={drafts.choice} thumbs={thumbs} onChanged={onChanged} />}
@@ -60,12 +60,6 @@ export function DraftsSection({ piece, drafts, research, onChanged }: { piece: s
       )}
       {drafts && (
         <>
-          <div className="drafts-top">
-            <button className="small" onClick={() => openInExplorer('projects', drafts.path)}>
-              Open Drafts Folder
-            </button>
-            {drafts.brief && <TextToggle key={drafts.brief.path + drafts.brief.size} label="Full Brief" path={drafts.brief.path} />}
-          </div>
           {conversations > 0 && (
             <details className="yt-section generated-packages" open>
               <summary>Generated Packages <span className="muted">{conversations} {conversations === 1 ? 'conversation' : 'conversations'} · {images} {images === 1 ? 'image' : 'images'}{thumbs.jobs.some((j) => j.state === 'working') ? ' · some still being made' : ''}</span></summary>
@@ -298,6 +292,7 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
       <div className="top-picks-grid">
         {picks.map((p, i) => (
           <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}`}>
+            <div className="top-pick-actions"><button className="small" disabled={busy || chosen === i} onClick={() => choose(i)}> {chosen === i ? 'Chosen' : 'Choose'} </button></div>
             <div className="top-pick-text">
               <ThumbnailWords text={p.thumbnailText} accent={p.accent} />
             </div>
@@ -306,9 +301,6 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
             <p className="small-text"><span className="muted">Visual Concept:</span> {p.background}</p>
             <p className="small-text">{p.why}</p>
             {p.backedBy.length > 0 && <p className="muted small-text">Backed by {p.backedBy.join(', ')}</p>}
-            <button className="small" disabled={busy || chosen === i} onClick={() => choose(i)}>
-              {chosen === i ? 'Chosen' : 'Choose'}
-            </button>
           </div>
         ))}
       </div>
@@ -347,7 +339,8 @@ function useBriefBoxes(piece: string) {
 
 type BoxName = 'notes' | 'vidiq' | 'studio';
 
-function WriteBrief({ piece, hasBrief, hasPicks, research, onChanged }: { piece: string; hasBrief: boolean; hasPicks: boolean; research?: Research; onChanged?: () => void }) {
+function WriteBrief({ piece, hasBrief, hasPicks, folder, briefFile, research, onChanged }: { piece: string; hasBrief: boolean; hasPicks: boolean; /** The drafts folder, and Brief.md when there is one: their buttons sit with Write Brief. */ folder?: string; briefFile: { path: string; size?: number } | null; research?: Research; onChanged?: () => void }) {
+  const [showBrief, setShowBrief] = useState(false);
   const [plan, setPlan] = useRemembered<BriefSlots>('hq-brief-plan', DEFAULT_BRIEF_SLOTS, isBriefSlots);
   // Screenshots pasted into the boxes. Unlike the text, they aren't kept over a reload (too big for the browser's storage).
   const [shots, setShots] = useState<Record<BoxName, Pasted[]>>({ notes: [], vidiq: [], studio: [] });
@@ -446,19 +439,18 @@ function WriteBrief({ piece, hasBrief, hasPicks, research, onChanged }: { piece:
           <BriefPlanPicker
             value={plan}
             onChange={setPlan}
-            actions={
-              <>
-                <button className="small" onClick={start}>
-                  {hasBrief ? 'Write New Brief' : 'Write Brief'}
+            actions={[
+              <button className="small" onClick={start}>{hasBrief ? 'Write New Brief' : 'Write Brief'}</button>,
+              hasBrief && (
+                <button className="small" onClick={pick} title={`${aiName(plan.picker)} reads the brief and its reviews and picks the top 3 pairs again (about a minute)`}>
+                  {hasPicks ? 'Pick Top 3 Again' : 'Pick Top 3'}
                 </button>
-                {hasBrief && (
-                  <button className="small" onClick={pick} title={`${aiName(plan.picker)} reads the brief and its reviews and picks the top 3 pairs again (about a minute)`}>
-                    {hasPicks ? 'Pick Top 3 Again' : 'Pick Top 3'}
-                  </button>
-                )}
-              </>
-            }
+              ),
+              folder && <button className="small" onClick={() => openInExplorer('projects', folder)}>Open Drafts Folder</button>,
+              briefFile && <button className="small" onClick={() => setShowBrief(!showBrief)}>{showBrief ? 'Hide Full Brief' : 'Show Full Brief'}</button>,
+            ]}
           />
+          {showBrief && briefFile && <FileText key={briefFile.path + briefFile.size} path={briefFile.path} />}
         </>
       )}
       {job && (

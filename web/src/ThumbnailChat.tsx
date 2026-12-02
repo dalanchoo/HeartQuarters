@@ -242,17 +242,25 @@ export function ThumbnailChat({
 /** A button that shows or hides a text file from the drafts, as formatted text (headings, bold, lists). */
 export function TextToggle({ label, path, inline, root = 'projects' }: { label: string; path: string; inline?: boolean; root?: RootId }) {
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (open && text === null) getText(root, path).then((t) => setText(t.replace(/^﻿/, '')), (e: Error) => setError(e.message));
-  }, [open, root, path, text]);
   return (
     <div className={inline ? 'draft-text draft-text--inline' : 'draft-text'}>
       <button className="small" onClick={() => setOpen(!open)}>
         {open ? `Hide ${label}` : `Show ${label}`}
       </button>
-      {open && (error ? <p className="error">{error}</p> : text === null ? <p className="muted small-text">Loading…</p> : <div className="markdown draft-md"><Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown></div>)}
+      {open && <FileText path={path} root={root} />}
     </div>
   );
+}
+
+/** A text file from the drafts shown as formatted text (headings, bold, lists). */
+export function FileText({ path, root = 'projects' }: { path: string; root?: RootId }) {
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    setText(null); setError(null);
+    getText(root, path).then((t) => { if (active) setText(t.replace(/^﻿/, '')); }, (e: Error) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [root, path]);
+  return error ? <p className="error">{error}</p> : text === null ? <p className="muted small-text">Loading…</p> : <div className="markdown draft-md"><Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown></div>;
 }

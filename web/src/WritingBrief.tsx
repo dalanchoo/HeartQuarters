@@ -4,7 +4,8 @@ import type { WritingBrief as WritingBriefState } from '../../server/substack-br
 import type { BriefJob, BriefPick } from './api';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { getJson, getText, openInExplorer, postJson, thumbUrl } from './api';
+import { getJson, openInExplorer, postJson, thumbUrl } from './api';
+import { FileText } from './ThumbnailChat';
 import { AiSelect, aiName, useAiFor, useRemembered } from './AiChoice';
 import { PhotoPicker } from './PhotoPicker';
 import { BriefBox, BriefPlanPicker, DEFAULT_WRITING_SLOTS, STATE_WORDS, ThumbnailWords, briefPlan, isBriefSlots, useRevokePreviews, type BriefSlots, type Pasted } from './BriefParts';
@@ -28,6 +29,7 @@ export function WritingBrief({ id, onChanged, onDrafts }: { id: string; onChange
   const [shots, setShots] = useState<Pasted[]>([]); // screenshots pasted into the notes: not kept over a reload (too big for the browser's storage)
   useRevokePreviews(shots.map((s) => s.preview));
   const [error, setError] = useState('');
+  const [showBrief, setShowBrief] = useState(false);
   const [busy, setBusy] = useState(false);
   const wasRunning = useRef(false);
 
@@ -98,17 +100,18 @@ export function WritingBrief({ id, onChanged, onDrafts }: { id: string; onChange
             onChange={setPlan}
             vidiq={false}
             picksWhat="packages"
-            actions={
-              <>
-                <button className="small" onClick={start}>{hasBrief ? 'Write New Brief' : 'Write Brief'}</button>
-                {hasBrief && (
-                  <button className="small" onClick={pick} title={`${aiName(plan.picker)} reads the brief and its reviews and picks the top 3 packages again (about a minute)`}>
-                    {state.picks ? 'Pick Top 3 Again' : 'Pick Top 3'}
-                  </button>
-                )}
-              </>
-            }
+            actions={[
+              <button className="small" onClick={start}>{hasBrief ? 'Write New Brief' : 'Write Brief'}</button>,
+              hasBrief && (
+                <button className="small" onClick={pick} title={`${aiName(plan.picker)} reads the brief and its reviews and picks the top 3 packages again (about a minute)`}>
+                  {state.picks ? 'Pick Top 3 Again' : 'Pick Top 3'}
+                </button>
+              ),
+              <button className="small" onClick={() => void openInExplorer('writing', `${id}/Packaging/Drafts`)}>Open Drafts Folder</button>,
+              state.brief && <button className="small" onClick={() => setShowBrief(!showBrief)}>{showBrief ? 'Hide Full Brief' : 'Show Full Brief'}</button>,
+            ]}
           />
+          {showBrief && state.brief && <FileText key={`${state.brief.path}:${state.brief.size}`} root="writing" path={state.brief.path} />}
         </>
       )}
       {job && (
@@ -140,9 +143,11 @@ function TopPackages({ id, section, madeFor, picks, photos, chosen, busy, onChoo
     <div className="top-picks">
       <h4>Top 3 Packages <span className="muted small-text">· {section}: {face ? 'your face is on the thumbnail' : 'no face on the thumbnail'}</span></h4>
       {stale && <p className="error small-text" role="alert">The brief and these packages were written for a post {wroteFace ? 'with your face on the thumbnail' : 'with no face on the thumbnail'}, but this post is now set to {section}. Use Write New Brief so the AIs write them for {section}. Make Drafts waits until you do.</p>}
+      <MakeDrafts id={id} section={section} count={picks.length} blocked={stale} onDrafts={onDrafts} />
       <div className="top-picks-grid">
         {picks.map((p, i) => (
           <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}`}>
+            <div className="top-pick-actions"><button className="small" disabled={busy || chosen === i} onClick={() => onChoose(i)}>{face ? (chosen === i ? 'Choosing Its Photo Below' : 'Choose Its Photo') : chosen === i ? 'Chosen' : 'Choose'}</button></div>
             <div className="top-pick-text">
               {p.thumbnailText ? <ThumbnailWords text={p.thumbnailText} accent={p.accent} /> : <span className="muted small-text">No words on the thumbnail</span>}
             </div>
@@ -165,7 +170,6 @@ function TopPackages({ id, section, madeFor, picks, photos, chosen, busy, onChoo
               </details>
             )}
             {p.backedBy.length > 0 && <p className="muted small-text">Backed by {p.backedBy.join(', ')}</p>}
-            <button className="small" disabled={busy || chosen === i} onClick={() => onChoose(i)}>{face ? (chosen === i ? 'Choosing Its Photo Below' : 'Choose Its Photo') : chosen === i ? 'Chosen' : 'Choose'}</button>
           </div>
         ))}
       </div>
@@ -181,7 +185,6 @@ function TopPackages({ id, section, madeFor, picks, photos, chosen, busy, onChoo
         />
         </details>
       )}
-      <MakeDrafts id={id} section={section} count={picks.length} blocked={stale} onDrafts={onDrafts} />
     </div>
   );
 }
@@ -245,7 +248,7 @@ function MakeDrafts({ id, section, count, blocked, onDrafts }: { id: string; sec
     postJson<PackagingBatchJob>('/api/writing/packaging/make-drafts', { id, imageAis, section, rankAi }).then(setJob, (e: Error) => setError(e.message));
   };
   return (
-    <div>
+    <div className="make-drafts">
       <div className="batch-thumbs-bar">
         <label className="small-text batch-ai-check"><input type="checkbox" checked={useCodex} disabled={working} onChange={(e) => setUseCodex(e.target.checked)} /> ChatGPT</label>
         <label className="small-text batch-ai-check"><input type="checkbox" checked={useGemini} disabled={working} onChange={(e) => setUseGemini(e.target.checked)} /> Gemini</label>
@@ -271,38 +274,5 @@ function MakeDrafts({ id, section, count, blocked, onDrafts }: { id: string; sec
         </ul>
       )}
     </div>
-  );
-}
-
-/** Open Drafts Folder and Show Full Brief, always visible under the Generate Packaging heading like a video's. */
-export function BriefLinks({ id }: { id: string }) {
-  const [brief, setBrief] = useState<WritingBriefState['brief']>(null);
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let active = true;
-    getJson<WritingBriefState>(`/api/writing/brief?id=${encodeURIComponent(id)}`).then((r) => { if (active) setBrief(r.brief); }, () => {});
-    return () => { active = false; };
-  }, [id]);
-  useEffect(() => {
-    setText(null); setError('');
-    if (!open || !brief) return;
-    let active = true;
-    getText('writing', brief.path).then((t) => { if (active) setText(t.replace(/^﻿/, '')); }, (e: Error) => { if (active) setError(e.message); });
-    return () => { active = false; };
-  }, [open, brief?.path, brief?.size, brief?.modified]);
-  return (
-    <>
-      <div className="drafts-top">
-        <button className="small" onClick={() => void openInExplorer('writing', `${id}/Packaging/Drafts`)}>Open Drafts Folder</button>
-        {brief && (
-          <div className="draft-text">
-            <button className="small" onClick={() => setOpen(!open)}>{open ? 'Hide Full Brief' : 'Show Full Brief'}</button>
-            {open && (error ? <p className="error">{error}</p> : text === null ? <p className="muted small-text">Loading…</p> : <div className="markdown draft-md"><Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown></div>)}
-          </div>
-        )}
-      </div>
-    </>
   );
 }
