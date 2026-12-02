@@ -44,9 +44,10 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   thumbnails first, then drafts, then versions; the video starts on the left and the selected version on the right), a big blue box in which the
   version's side becomes the draggable result as it will be saved, with every control above it (the two modes, Reset
   Position, Apply Changes, Discard Changes); there is no separate "Apply Changes Will" box. The empty "Compare
-  With" choice now says "Nothing" (also in Video Projects). Notes.md says which mode was used. The Result preview can be dragged up or down (or moved with the arrow
-  keys; Reset Position puts it back) to choose what is cut, such as less shirt and more room above the text; a fit can
-  move up to 20% of its height, a crop only as far as its spare picture. The engine applies the same move. "Use in Vxx" crops the video's thumbnail to 1200 x 630 into the selected, unlocked version; the original
+  With" choice now says "Nothing" (also in Video Projects). Notes.md says which mode was used. A Crop's Result preview can be dragged up or down (or moved with
+  the arrow keys; Reset Position puts it back) to choose what is cut, only as far as its spare picture allows (a few
+  percent); the engine applies the same move. A Fit is never dragged (John, 2026-12-01): its clear picture stays
+  centred with equal blur above and below, so the red 1.91:1 box trims its top and bottom. "Use in Vxx" crops the video's thumbnail to 1200 x 630 into the selected, unlocked version; the original
   goes to `Thumbnail\Source`, a replaced thumbnail to `Thumbnail\Backups`, and Notes.md gets a line.
 - **AI conversations on a video's cards are kept (2026-11-30).** They're saved in `data/conversations.json` and
   survive page reloads and engine restarts; only Clear Conversation forgets one. This replaces the 2026-11-12

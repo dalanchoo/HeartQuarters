@@ -65,14 +65,20 @@ describe('using a video thumbnail for a writing', () => {
     expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toBe(`Thumbnail from ${VIDEO} V02, fitted whole onto 1200 × 800 with blurred edges on 2026-12-01.\n`);
   });
 
-  it('passes on how far the picture was dragged, and says so in the notes', async () => {
+  it('passes on how far a crop was dragged, and says so in the notes', async () => {
+    await useVideoThumbnail(WRITING, version, cover(), undefined, 'crop', 0.03, grow, new Date(2026, 11, 1));
+    expect(asked).toEqual([['crop', 0.03]]);
+    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toContain('cropped to 1200 × 630, moved down 3% on 2026-12-01.');
+  });
+
+  it('keeps a fitted picture centred, whatever position is sent', async () => {
     await useVideoThumbnail(WRITING, version, cover(), undefined, 'fit', 0.12, grow, new Date(2026, 11, 1));
-    expect(asked).toEqual([['fit', 0.12]]);
-    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toContain('with blurred edges, moved down 12% on 2026-12-01.');
+    expect(asked).toEqual([['fit', 0]]);
+    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toContain('with blurred edges on 2026-12-01.');
   });
 
   it('keeps a drag within range and refuses a non-number', () => {
-    expect([parseOffset(undefined), parseOffset(0.05), parseOffset(-0.5), parseOffset(3)]).toEqual([0, 0.05, -0.2, 0.2]);
+    expect([parseOffset(undefined), parseOffset(0.05), parseOffset(-0.5), parseOffset(3)]).toEqual([0, 0.05, -0.1, 0.1]);
     expect(() => parseOffset('far')).toThrow(/number/);
     expect(() => parseOffset(NaN)).toThrow(/number/);
   });

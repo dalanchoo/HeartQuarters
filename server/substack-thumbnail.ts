@@ -32,10 +32,10 @@ export function parseMode(value: unknown): ThumbnailMode {
   throw new Error('Choose Crop to 1.91:1 or Fit Whole Image.');
 }
 
-/** How far the picture can be dragged up or down, as a share of the saved image's height. (A crop can only move as far as its spare picture allows.) */
-export const MAX_OFFSET = 0.2;
+/** How far a crop's picture can be dragged up or down, as a share of the saved image's height. (It can only move as far as its spare picture allows, a few percent.) */
+export const MAX_OFFSET = 0.1;
 
-/** The drag John did: how far the picture moved down (positive) or up (negative), as a share of the image's height. */
+/** The drag John did in a crop: how far the picture moved down (positive) or up (negative), as a share of the image's height. A fit is never dragged: its picture stays centred. */
 export function parseOffset(value: unknown): number {
   if (value === undefined || value === null) return 0;
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('The picture position must be a number.');
@@ -56,10 +56,10 @@ export const shapeThumbnail: Shape = async (source, out, mode, offset) => {
       '-frames:v', '1', out]);
     return;
   }
+  // The whole picture, centred: equal blur above and below.
   const { width: w, height: h } = SUBSTACK_FIT;
-  const dy = Math.round(offset * h);
   await run('ffmpeg', ['-v', 'error', '-y', '-i', source, '-filter_complex',
-    `[0:v]split=2[a][b];[b]scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},gblur=sigma=30[bg];[a]scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2+(${dy})`,
+    `[0:v]split=2[a][b];[b]scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},gblur=sigma=30[bg];[a]scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`,
     '-frames:v', '1', out]);
 };
 
@@ -101,6 +101,7 @@ const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1)
  */
 export async function useVideoThumbnail(id: string, version: string, cover: string, expected?: { size: number; modified: number }, mode: ThumbnailMode = 'crop', offset = 0, shape: Shape = shapeThumbnail, when = new Date()): Promise<{ path: string; replaced: boolean }> {
   if (expected !== undefined && !(expected && Number.isFinite(expected.size) && Number.isFinite(expected.modified))) throw new Error('Reload before replacing the thumbnail.');
+  const moved = mode === 'crop' ? parseOffset(offset) : 0; // a fit stays centred
   const pick = relatedVideoThumbnails(id).find((t) => t.file.path === cover);
   if (!pick) throw new Error("Choose a thumbnail from one of this writing's related videos.");
   const dir = versionFolder(id, version, 'writing');
@@ -122,7 +123,7 @@ export async function useVideoThumbnail(id: string, version: string, cover: stri
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'hq-substack-thumb-'));
   try {
     const cropped = path.join(work, 'Thumbnail.png');
-    await shape(source, cropped, mode, parseOffset(offset));
+    await shape(source, cropped, mode, moved);
     if (!fs.existsSync(cropped)) throw new Error("The thumbnail couldn't be resized.");
     const dest = writable(path.join(folder, 'Thumbnail.png'), 'writing');
 
@@ -151,8 +152,8 @@ export async function useVideoThumbnail(id: string, version: string, cover: stri
   const how = mode === 'crop'
     ? `cropped to ${SUBSTACK_THUMBNAIL.width} × ${SUBSTACK_THUMBNAIL.height}`
     : `fitted whole onto ${SUBSTACK_FIT.width} × ${SUBSTACK_FIT.height} with blurred edges`;
-  const moved = Math.round(Math.abs(offset) * 100);
-  const where = moved > 0 ? `, moved ${offset > 0 ? 'down' : 'up'} ${moved}%` : '';
+  const percent = Math.round(Math.abs(moved) * 100);
+  const where = percent > 0 ? `, moved ${moved > 0 ? 'down' : 'up'} ${percent}%` : '';
   appendText(notes, `${had ? '\n' : ''}Thumbnail from ${pick.label} ${pick.version}, ${how}${where} on ${today(when)}.\n`, 'writing');
   return { path: path.relative(safeResolve('writing', ''), path.join(folder, 'Thumbnail.png')).split(path.sep).join('/'), replaced: !!old };
 }

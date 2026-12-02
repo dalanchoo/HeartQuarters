@@ -588,19 +588,16 @@ const SUBSTACK_CROPS = [
 
 /** The two ways a video's thumbnail can be saved for Substack (server/substack-thumbnail.ts). */
 const THUMBNAIL_MODES = [
-  { id: 'fit', label: 'Fit Whole Image', hint: 'Keeps the whole thumbnail and fills the top and bottom with a blurred copy, so nothing is cut in the public archive.' },
+  { id: 'fit', label: 'Fit Whole Image', hint: 'Keeps the whole thumbnail, centered, and fills the top and bottom with a blurred copy, so nothing is cut in the public archive.' },
   { id: 'crop', label: 'Crop to 1.91:1', hint: 'Fills the frame and trims the top and bottom. The public archive then cuts the sides as well.' },
 ] as const;
 type ThumbnailMode = (typeof THUMBNAIL_MODES)[number]['id'];
 
-/** How far a fitted picture can be dragged up or down, as a share of the saved image's height (MAX_OFFSET in server/substack-thumbnail.ts). */
-const MAX_OFFSET = 0.2;
-
 /**
  * An image with an outline for each shape Substack shows of it that is ticked. By default it is the whole image; with
- * `result` it is the image as it would be saved: cropped to 1.91:1, or fitted whole onto a 3:2 canvas. A result can be
- * dragged up or down (or moved with the arrow keys) to choose what is cut: `offset` is how far the picture has moved
- * down (positive) or up, as a share of the result's height.
+ * `result` it is the image as it would be saved: cropped to 1.91:1, or fitted whole onto a 3:2 canvas, centred. A crop
+ * can be dragged up or down (or moved with the arrow keys) to choose what is cut: `offset` is how far the picture has
+ * moved down (positive) or up, as a share of the result's height.
  */
 function OutlinedImage({ src, alt, shown, result, offset = 0, onOffset }: { src: string; alt: string; shown: string[]; result?: ThumbnailMode; offset?: number; onOffset?: (offset: number) => void }) {
   const [natural, setNatural] = useState<number | null>(null);
@@ -608,7 +605,7 @@ function OutlinedImage({ src, alt, shown, result, offset = 0, onOffset }: { src:
   const ratio = result === 'crop' ? SUBSTACK_CROPS[0].ratio : result === 'fit' ? 3 / 2 : natural;
   // A crop can only move as far as the picture's spare height: the picture is that much taller than the frame.
   const spare = result === 'crop' && natural ? Math.max(0, SUBSTACK_CROPS[0].ratio / natural - 1) : 0;
-  const limit = result === 'crop' ? spare / 2 : result === 'fit' ? MAX_OFFSET : 0;
+  const limit = result === 'crop' ? spare / 2 : 0; // a fit stays centred
   const move = (next: number) => onOffset?.(Math.max(-limit, Math.min(limit, next)));
   const movable = !!result && !!onOffset && limit > 0;
   return (
@@ -631,7 +628,7 @@ function OutlinedImage({ src, alt, shown, result, offset = 0, onOffset }: { src:
         src={src}
         alt={alt}
         draggable={false}
-        style={result === 'crop' ? { objectPosition: `50% ${(spare > 0 ? 0.5 - offset / spare : 0.5) * 100}%` } : result === 'fit' ? { top: `${(0.5 + offset) * 100}%` } : undefined}
+        style={result === 'crop' ? { objectPosition: `50% ${(spare > 0 ? 0.5 - offset / spare : 0.5) * 100}%` } : undefined}
         onLoad={(e) => setNatural(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
       />
       {ratio && SUBSTACK_CROPS.filter((c) => shown.includes(c.className)).map((c) => {
@@ -786,7 +783,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
         <div key={`image-${key}`}>
           <OutlinedImage src={thumbUrl(source.root, source.file.path, 480, fileStamp(source.file))} alt={`${source.label} as saved in ${version.name}`} shown={outlines} result={mode} offset={offset} onOffset={setOffset} />
           <p className="muted small-text" style={{ margin: '0 0 0.3rem' }}>
-            {THUMBNAIL_MODES.find((m) => m.id === mode)!.hint} Drag the picture up or down to choose what is cut.
+            {THUMBNAIL_MODES.find((m) => m.id === mode)!.hint}{mode === 'crop' ? ' Drag the picture up or down to choose what is cut.' : ''}
             {currentThumbnail ? ` It replaces ${version.name}’s current thumbnail; the old one moves to Thumbnail\\Backups.` : ''}
           </p>
         </div>
