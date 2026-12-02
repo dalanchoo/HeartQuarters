@@ -15,7 +15,7 @@ import { copyPackagingVersion, createFirstPackagingVersion, trashPackagingVersio
 import { copyVersionThumbnail, decodeThumbnail, savePackagingThumbnail } from './thumbnail-files.js';
 import { createWriting, listWriting, newWritingPackagingVersion, readWriting, readWritingDraft, saveSubmissionStatus, saveSubstackLink, saveWritingDraft } from './writing.js';
 import { generateSubstackPackaging } from './substack-packaging.js';
-import { relatedVideoThumbnails, useVideoThumbnail } from './substack-thumbnail.js';
+import { parseMode, relatedVideoThumbnails, useVideoThumbnail } from './substack-thumbnail.js';
 import { readRelatedProjects, relatedWritingCount, setRelatedProject } from './related-projects.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
@@ -548,7 +548,7 @@ app.get('/api/writing/video-thumbnails', handle((req, res) => {
 }));
 
 app.post('/api/writing/packaging/use-video-thumbnail', handle(async (req, res) => {
-  res.json(await useVideoThumbnail(String(req.body?.id ?? ''), String(req.body?.version ?? ''), String(req.body?.cover ?? ''), req.body?.expected));
+  res.json(await useVideoThumbnail(String(req.body?.id ?? ''), String(req.body?.version ?? ''), String(req.body?.cover ?? ''), req.body?.expected, parseMode(req.body?.mode)));
 }));
 
 app.post('/api/writing/submission/status', handle((req, res) => {

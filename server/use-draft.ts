@@ -64,7 +64,7 @@ export function getField(text: string, label: string): string {
   return next && !isLabel(next) ? next : '';
 }
 
-function run(cmd: string, args: string[]): Promise<string> {
+export function run(cmd: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { windowsHide: true });
     let out = '';

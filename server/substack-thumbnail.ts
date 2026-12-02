@@ -1,7 +1,10 @@
 // Using a related video's thumbnail for a Substack writing. A writing's Packaging\Vxx\Thumbnail\Thumbnail.png is what
-// Substack wants for the post's social preview: at least 1200 x 630 (1.91:1). A YouTube thumbnail is 16:9, so it is
-// scaled to fill that frame and trimmed top and bottom, which is the crop the screens preview.
-//   Thumbnail\Thumbnail.png        the cropped image (1200 x 630)
+// Substack wants for the post's social preview: at least 1200 x 630 (1.91:1). Substack shows one image in two shapes:
+// 1.91:1 (post list, social previews) and 3:2 (public archive). A YouTube thumbnail is 16:9, so there are two ways in:
+//   crop  scaled to fill 1200 x 630 and trimmed top and bottom (the sides of the 3:2 archive view are then cut)
+//   fit   the whole thumbnail, 1200 wide, centred on a 1200 x 800 (3:2) canvas whose top and bottom are a blurred copy
+//         of the thumbnail, so nothing is cut in the archive and the post list trims only a sliver
+//   Thumbnail\Thumbnail.png        the resulting image
 //   Thumbnail\Source\              the video's full-size thumbnail it came from
 //   Thumbnail\Backups\             a thumbnail that was there before ("Replaced ..."): nothing is deleted
 //   Notes.md                       a line saying where it came from
@@ -15,10 +18,31 @@ import { NOTES_FILE, readProject, type FileRef } from './projects.js';
 import { readRelatedProjects } from './related-projects.js';
 import { appendText, makeFolder, moveFile, readable, readText, writable } from './safe-files.js';
 import { THUMBNAIL_FOLDER } from './thumbnail-files.js';
-import { enlarge, type Enlarge } from './use-draft.js';
+import { enlarge, run } from './use-draft.js';
 
-/** Substack's recommended social preview size. */
+/** Substack's recommended social preview size, and the 3:2 canvas a whole thumbnail is fitted onto. */
 export const SUBSTACK_THUMBNAIL = { width: 1200, height: 630 } as const;
+export const SUBSTACK_FIT = { width: 1200, height: 800 } as const;
+
+export type ThumbnailMode = 'crop' | 'fit';
+
+export function parseMode(value: unknown): ThumbnailMode {
+  if (value === undefined || value === 'crop') return 'crop';
+  if (value === 'fit') return 'fit';
+  throw new Error('Choose Crop to 1.91:1 or Fit Whole Image.');
+}
+
+/** Makes `out` from `source` in the shape `mode` says. Tests pass a fake. */
+export type Shape = (source: string, out: string, mode: ThumbnailMode) => Promise<void>;
+
+/** The real shaping, with ffmpeg. */
+export const shapeThumbnail: Shape = async (source, out, mode) => {
+  if (mode === 'crop') return enlarge(source, out, SUBSTACK_THUMBNAIL.width, SUBSTACK_THUMBNAIL.height);
+  const { width: w, height: h } = SUBSTACK_FIT;
+  await run('ffmpeg', ['-v', 'error', '-y', '-i', source, '-filter_complex',
+    `[0:v]split=2[a][b];[b]scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},gblur=sigma=30[bg];[a]scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`,
+    '-frames:v', '1', out]);
+};
 
 const THUMBNAIL_COVER = /(^|\/)Thumbnail\.(png|jpe?g)$/i;
 const THUMBNAIL_FILE = /^Thumbnail\.(png|jpe?g)$/i;
@@ -52,11 +76,11 @@ export function relatedVideoThumbnails(id: string): VideoThumbnail[] {
 const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /**
- * Crops a related video's thumbnail (`cover`: its path, as relatedVideoThumbnails lists it) to Substack's size and saves it
- * as the thumbnail of one of the writing's versions or drafts. A thumbnail already there is only replaced when the page
+ * Shapes a related video's thumbnail (`cover`: its path, as relatedVideoThumbnails lists it) for Substack, cropped or
+ * fitted (`mode`), and saves it as the thumbnail of one of the writing's versions or drafts. A thumbnail already there is only replaced when the page
  * says what it looked like (`expected`), and it moves to Thumbnail\Backups first.
  */
-export async function useVideoThumbnail(id: string, version: string, cover: string, expected?: { size: number; modified: number }, grow: Enlarge = enlarge, when = new Date()): Promise<{ path: string; replaced: boolean }> {
+export async function useVideoThumbnail(id: string, version: string, cover: string, expected?: { size: number; modified: number }, mode: ThumbnailMode = 'crop', shape: Shape = shapeThumbnail, when = new Date()): Promise<{ path: string; replaced: boolean }> {
   if (expected !== undefined && !(expected && Number.isFinite(expected.size) && Number.isFinite(expected.modified))) throw new Error('Reload before replacing the thumbnail.');
   const pick = relatedVideoThumbnails(id).find((t) => t.file.path === cover);
   if (!pick) throw new Error("Choose a thumbnail from one of this writing's related videos.");
@@ -79,7 +103,7 @@ export async function useVideoThumbnail(id: string, version: string, cover: stri
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'hq-substack-thumb-'));
   try {
     const cropped = path.join(work, 'Thumbnail.png');
-    await grow(source, cropped, SUBSTACK_THUMBNAIL.width, SUBSTACK_THUMBNAIL.height);
+    await shape(source, cropped, mode);
     if (!fs.existsSync(cropped)) throw new Error("The thumbnail couldn't be resized.");
     const dest = writable(path.join(folder, 'Thumbnail.png'), 'writing');
 
@@ -105,6 +129,9 @@ export async function useVideoThumbnail(id: string, version: string, cover: stri
   if (!fs.existsSync(writable(original, 'writing'))) fs.copyFileSync(source, writable(original, 'writing'), fs.constants.COPYFILE_EXCL);
   const notes = path.join(dir, NOTES_FILE);
   const had = fs.existsSync(writable(notes, 'writing')) && readText(notes, 'writing').trim() !== '';
-  appendText(notes, `${had ? '\n' : ''}Thumbnail from ${pick.label} ${pick.version}, cropped to ${SUBSTACK_THUMBNAIL.width} × ${SUBSTACK_THUMBNAIL.height} on ${today(when)}.\n`, 'writing');
+  const how = mode === 'crop'
+    ? `cropped to ${SUBSTACK_THUMBNAIL.width} × ${SUBSTACK_THUMBNAIL.height}`
+    : `fitted whole onto ${SUBSTACK_FIT.width} × ${SUBSTACK_FIT.height} with blurred edges`;
+  appendText(notes, `${had ? '\n' : ''}Thumbnail from ${pick.label} ${pick.version}, ${how} on ${today(when)}.\n`, 'writing');
   return { path: path.relative(safeResolve('writing', ''), path.join(folder, 'Thumbnail.png')).split(path.sep).join('/'), replaced: !!old };
 }
