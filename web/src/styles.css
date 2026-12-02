@@ -1563,3 +1563,6 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .thumb-fit-fg { position: absolute; left: 0; top: 50%; width: 100%; transform: translateY(-50%); display: block; }
 
 .thumb-empty { display: flex; align-items: center; justify-content: center; max-width: 480px; aspect-ratio: 1200 / 630; margin: 0.25rem 0 0.4rem; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); }
+
+/* The controls above the result of a copied thumbnail: ordinary spacing between buttons and between rows. */
+.thumb-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.4rem 0; }

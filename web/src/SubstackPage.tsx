@@ -759,13 +759,13 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
       return (
         <div>
           <strong>{c.label}</strong> <span className="muted small-text">as saved</span>
-          <div className="versions" role="group" aria-label="Save As">
+          <div className="thumb-controls" role="group" aria-label="Save As">
             {THUMBNAIL_MODES.map((m) => (
               <button key={m.id} className={`version small ${mode === m.id ? 'active' : ''}`} disabled={busy} onClick={() => setMode(m.id)}>{m.label}</button>
             ))}
             {offset !== 0 && <button className="small" disabled={busy} onClick={() => setOffset(0)}>Reset Position</button>}
           </div>
-          <div className="versions">
+          <div className="thumb-controls">
             <button disabled={busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Apply Changes'}</button>
             <button disabled={busy} onClick={() => { setCopy(false); centre(); setMessage('Changes discarded.'); }}>Discard Changes</button>
           </div>
