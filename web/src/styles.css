@@ -1614,3 +1614,10 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .asset-grid audio { width: 100%; }
 .asset-save { display: flex; gap: 0.4rem; margin-top: 0.35rem; }
 .asset-picker { display: block; margin: 0.4rem 0 0.6rem; }
+.asset-saved img { display: block; max-width: 100%; max-height: 14rem; margin-top: 0.4rem; border-radius: 6px; }
+.script-rich-editor img { max-width: 100%; height: auto; display: inline-block; vertical-align: bottom; border-radius: 4px; }
+.script-image-form { margin-bottom: 0.45rem; display: grid; gap: 0.4rem; justify-items: start; }
+.script-image-grid { display: flex; flex-wrap: wrap; gap: 0.5rem; max-height: 16rem; overflow-y: auto; }
+.script-image-choice { display: grid; gap: 0.2rem; width: 9rem; padding: 0.3rem; text-align: left; }
+.script-image-choice img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; }
+.script-image-choice span { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

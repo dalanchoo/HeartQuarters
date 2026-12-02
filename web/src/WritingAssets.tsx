@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { getJson, postJson } from './api';
-import { AssetsBody, type AssetSaver } from './AssetsSection';
+import { fileUrl, getJson, postJson } from './api';
+import { AssetsBody, type AssetSaver, type Saved } from './AssetsSection';
 import type { RelatedPiece } from '../../server/writing-media';
 
 /**
- * Video Assets of a writing: the B-Roll, motion graphics, audio and transcripts of the videos it is linked to, played in
+ * Related Video Assets of a writing: the B-Roll, motion graphics, audio and transcripts of the videos it is linked to, played in
  * place like on Video Projects. Nothing is copied until John asks: Save Still saves the frame he paused on as a PNG,
  * and Copy Clip copies one clip, both into the writing's Media folder (server/writing-media.ts).
  */
@@ -19,14 +19,15 @@ export function WritingAssets({ id, onSaved }: { id: string; onSaved: () => void
       (e: Error) => setError(e.message),
     );
   };
+  const done = (r: { name: string; path: string }): Saved => { onSaved(); return { name: r.name, src: `${fileUrl('writing', `${id}/${r.path}`)}&v=${Date.now()}` }; };
   const saver: AssetSaver = {
-    still: async (file, seconds) => { const r = await postJson<{ name: string }>('/api/writing/still', { id, file: file.path, seconds }); onSaved(); return r.name; },
-    clip: async (file) => { const r = await postJson<{ name: string }>('/api/writing/clip', { id, file: file.path }); onSaved(); return r.name; },
+    still: async (file, seconds) => done(await postJson<{ name: string; path: string }>('/api/writing/still', { id, file: file.path, seconds })),
+    clip: async (file) => done(await postJson<{ name: string; path: string }>('/api/writing/clip', { id, file: file.path })),
   };
   const label = (p: RelatedPiece) => `${p.label} · ${p.kind === 'longform' ? 'Longform' : p.name}`;
   return (
     <details className="yt-section" onToggle={(e) => { if (e.currentTarget.open) load(); }}>
-      <summary>Video Assets</summary>
+      <summary>Related Video Assets</summary>
       {error && <p className="error">{error}</p>}
       {pieces?.length === 0 && <p className="muted">Link a related video above to use its B-Roll and other assets here.</p>}
       {pieces && pieces.length > 0 && (

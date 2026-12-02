@@ -131,6 +131,7 @@ app.use('/api/writing/images/change', express.json({ limit: '80mb' })); // the s
 app.use(['/api/thumbs/discussion', '/api/writing/discussion'], express.json({ limit: '80mb' })); // up to 4 pasted images in a Discuss message
 app.use(['/api/brief/start', '/api/brief/picks', '/api/writing/brief/start', '/api/writing/brief/picks'], express.json({ limit: '120mb' })); // screenshots pasted into the brief's boxes
 app.use('/api/script', express.json({ limit: '10mb' })); // long scripts or pasted rich text
+app.use('/api/writing/draft', express.json({ limit: '60mb' })); // a draft with pictures in it
 app.use('/api/chat/send', express.json({ limit: '50mb' })); // unlimited pasted text in full-screen Chat
 app.use(express.json());
 

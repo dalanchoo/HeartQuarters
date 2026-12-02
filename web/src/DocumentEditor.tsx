@@ -7,6 +7,7 @@ import { AiWritingChecker } from './AiWritingChecker';
 import { CopyButton } from './PackagingDoc';
 import type { DocumentFile } from '../../server/script';
 import { documentLinkUrl } from '../../server/document-link';
+import { imageHtml, type EditorImage } from './insertImage';
 import { openScriptWindow } from './scriptWindow';
 import { PopInIcon, PopOutIcon } from './PopoutIcons';
 import { defaultScriptFormatting, readScriptFormatting } from './scriptFormatting';
@@ -19,7 +20,7 @@ const SCRIPT_COLORS = [
   ['Light Red', '#fecaca'], ['Light Orange', '#fed7aa'], ['Light Yellow', '#fef08a'], ['Light Green', '#bbf7d0'], ['Light Blue', '#bfdbfe'], ['Light Purple', '#e9d5ff'],
 ];
 
-export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idField, documentId, initiallyOpen = false, onSaved, onDirtyChange, children }: {
+export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idField, documentId, initiallyOpen = false, onSaved, onDirtyChange, images, children }: {
   label: 'Script' | 'Draft';
   reviewLabel: string;
   windowTitle: string;
@@ -31,6 +32,8 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
   children?: ReactNode;
   onSaved?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  /** Pictures that can be inserted (an Image button appears when this is given, even if it is empty). */
+  images?: EditorImage[];
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const [file, setFile] = useState<DocumentFile | null>(null);
@@ -44,6 +47,9 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
   const [openAttempt, setOpenAttempt] = useState(0);
   const [linkEdit, setLinkEdit] = useState<{ range: Range; original: string | null; url: string; text: string } | null>(null);
   const [linkError, setLinkError] = useState('');
+  const [pickImage, setPickImage] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState('');
   const linkFieldId = useId();
   const editorRef = useRef<HTMLDivElement>(null);
   const colorsId = useId();
@@ -186,6 +192,15 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
     } finally {
       setBusy(false);
     }
+  };
+
+  const insertImage = (image: EditorImage) => {
+    setImageBusy(true);
+    setImageError('');
+    imageHtml(image).then(
+      (html) => { runCmd('insertHTML', html); setPickImage(false); },
+      (e: Error) => setImageError(e.message),
+    ).finally(() => setImageBusy(false));
   };
 
   const editLink = () => {
@@ -345,6 +360,7 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
                   <s>S</s>
                 </button>
                 <button type="button" className="script-tool" aria-expanded={!!linkEdit} onMouseDown={keepFocus} onClick={editLink} title="Link (Ctrl+K)">Link</button>
+                {images && <button type="button" className="script-tool" aria-expanded={pickImage} onMouseDown={keepFocus} onClick={() => { setPickImage(!pickImage); setImageError(''); }} title="Insert Image">Image</button>}
                 <button type="button" className="script-tool" popoverTarget={colorsId} onMouseDown={keepFocus}>Colors</button>
                 <div id={colorsId} ref={colorsRef} className="script-colors" popover="auto">
                   {([
@@ -427,6 +443,23 @@ export function DocumentEditor({ label, reviewLabel, windowTitle, endpoint, idFi
               <button type="button" className="small" onClick={() => applyLink('cancel')}>Cancel</button>
               {linkError && <p className="error" role="alert">{linkError}</p>}
             </form>
+          )}
+
+          {pickImage && images && (
+            <div className="script-image-form">
+              {images.length === 0 && <p className="muted">No pictures in this writing yet. Save a still from Related Video Assets, or put a picture in the writing's folder.</p>}
+              <div className="script-image-grid">
+                {images.map((image) => (
+                  <button key={image.src} type="button" className="script-image-choice" disabled={imageBusy} onMouseDown={keepFocus} onClick={() => insertImage(image)} title={`Insert ${image.name}`}>
+                    <img src={image.thumb} alt={image.name} loading="lazy" />
+                    <span>{image.name.replace(/^.*\//, '')}</span>
+                  </button>
+                ))}
+              </div>
+              {imageBusy && <p className="muted">Preparing the picture…</p>}
+              {imageError && <p className="error" role="alert">{imageError}</p>}
+              <button type="button" className="small" onMouseDown={keepFocus} onClick={() => setPickImage(false)}>Cancel</button>
+            </div>
           )}
 
           {/* Cleaned with DOMPurify before display. */}

@@ -324,6 +324,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
                 idField="path"
                 documentId={draft}
                 onDirtyChange={setDirty}
+                images={piece.images.map((f) => ({ name: f.name, src: fileUrl('writing', f.path), thumb: thumbUrl('writing', f.path, 240) }))}
               >
                 <div className="draft-actions">
                   <button className="small" onClick={() => openInExplorer('writing', draft)}>Select in Explorer</button>

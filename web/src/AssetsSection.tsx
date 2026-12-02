@@ -9,10 +9,11 @@ import type { AssetFile, AssetGroup } from '../../server/piece-assets';
  * look like the video on a version: a picture with a play button, and the file's name and size under it. The list
  * is asked for when the section is first opened.
  */
-/** What a writing can do with a video file: save a still of the moment shown, or copy the clip. Each returns what it saved. */
+/** What a writing can do with a video file: save a still of the moment shown, or copy the clip. Each returns what it saved: its name and the address to show it from. */
+export interface Saved { name: string; src: string }
 export interface AssetSaver {
-  still: (file: AssetFile, seconds: number) => Promise<string>;
-  clip: (file: AssetFile) => Promise<string>;
+  still: (file: AssetFile, seconds: number) => Promise<Saved>;
+  clip: (file: AssetFile) => Promise<Saved>;
 }
 
 export function AssetsSection({ piece }: { piece: string }) {
@@ -89,13 +90,13 @@ function AssetRow({ file, note }: { file: AssetFile; note?: string }) {
 function AssetVideo({ file, save }: { file: AssetFile; save?: AssetSaver }) {
   const video = useRef<HTMLVideoElement>(null);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState('');
+  const [saved, setSaved] = useState<Saved | null>(null);
   const [saveError, setSaveError] = useState('');
-  const doSave = (what: () => Promise<string>) => {
+  const doSave = (what: () => Promise<Saved>) => {
     setSaving(true);
-    setSaved('');
+    setSaved(null);
     setSaveError('');
-    what().then((name) => setSaved(`Saved ${name} to this writing's Media folder.`), (e: Error) => setSaveError(e.message)).finally(() => setSaving(false));
+    what().then(setSaved, (e: Error) => setSaveError(e.message)).finally(() => setSaving(false));
   };
   const [playing, setPlaying] = useState(false);
   // 'original' until the browser can't play the file; then a browser-friendly copy is made (server/video-preview.ts).
@@ -129,7 +130,12 @@ function AssetVideo({ file, save }: { file: AssetFile; save?: AssetSaver }) {
           <button className="small" disabled={saving} onClick={() => doSave(() => save.clip(file))}>Copy Clip</button>
         </div>
       )}
-      {saved && <p className="muted asset-failed">{saved}</p>}
+      {saved && (
+        <div className="asset-saved">
+          {/.png$/i.test(saved.name) && <a href={saved.src} target="_blank" rel="noreferrer" title="Open full size"><img src={saved.src} alt={saved.name} /></a>}
+          <p className="muted asset-failed">Saved {saved.name} to this writing's Media folder. It is also under Images and Videos.</p>
+        </div>
+      )}
       {saveError && <p className="error asset-failed">{saveError}</p>}
     </div>
   );

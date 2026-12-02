@@ -8,6 +8,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import JSZip from 'jszip';
+import { drawingRun, parseDataImage, type DocxImage } from './docx-images.js';
 import mammoth from 'mammoth';
 import { documentLinkUrl } from './document-link.js';
 import { rootDir, safeResolve } from './config.js';
@@ -203,7 +204,7 @@ function htmlHex(raw: string | undefined): string | undefined {
 }
 
 /** Converts inline HTML inside a paragraph or list item into Word <w:r> runs. */
-function inlineHtmlToWordRuns(html: string, linkId: (url: string) => string): string {
+function inlineHtmlToWordRuns(html: string, linkId: (url: string) => string, pictureRun: (src: string, alt: string) => string = () => ''): string {
   const stack: InlineState[] = [{ bold: false, italic: false, underline: false, strike: false }];
   const runs: string[] = [];
   const tokenRe = /<(\/?)([a-zA-Z0-9]+)(\s[^>]*|\/)?>|([^<]+)/g;
@@ -245,6 +246,13 @@ function inlineHtmlToWordRuns(html: string, linkId: (url: string) => string): st
     const tag = m[2].toLowerCase();
     if (tag === 'br' && !closing) {
       pushRun('<w:r><w:br/></w:r>');
+      continue;
+    }
+    if (tag === 'img' && !closing) {
+      const attrs = Object.fromEntries(Array.from((m[3] ?? '').matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g),
+        ([, key, doubleQuoted, singleQuoted, bare]) => [key.toLowerCase(), doubleQuoted ?? singleQuoted ?? bare]));
+      const run = attrs.src ? pictureRun(decodeHtmlEntities(attrs.src), decodeHtmlEntities(attrs.alt ?? '')) : '';
+      if (run) pushRun(run);
       continue;
     }
     const isStyleTag =
@@ -404,7 +412,7 @@ export function htmlToPlainText(html: string): string {
 
 /** Builds a valid .docx buffer from rich HTML (or plain text if no HTML tags are present). */
 export function buildDocx(input: string): Buffer {
-  const isHtml = /<(?:p|div|h[1-3]|ul|ol|li|blockquote|b|strong|i|em|u|s|strike|del|br|span|font|mark|a)\b/i.test(input);
+  const isHtml = /<(?:p|div|h[1-3]|ul|ol|li|blockquote|b|strong|i|em|u|s|strike|del|br|span|font|mark|a|img)\b/i.test(input);
   const html = isHtml ? input : plainTextToHtml(input);
   const specs = htmlToParagraphSpecs(html);
   const links = new Map<string, string>();
@@ -412,6 +420,18 @@ export function buildDocx(input: string): Buffer {
     const id = links.get(url) ?? `rId${links.size + 3}`;
     links.set(url, id);
     return id;
+  };
+
+  // The pictures: each becomes a file in word/media, related to the document by its own id.
+  const pictures: { rId: string; name: string; image: DocxImage }[] = [];
+  const pictureRun = (src: string, alt: string): string => {
+    const image = parseDataImage(src);
+    if (!image) return '';
+    const n = pictures.length + 1;
+    const name = `image${n}.${image.kind === 'jpeg' ? 'jpg' : image.kind}`;
+    const rId = `rIdPicture${n}`;
+    pictures.push({ rId, name, image });
+    return drawingRun(n, rId, name, alt, image);
   };
 
   const body = specs
@@ -422,7 +442,7 @@ export function buildDocx(input: string): Buffer {
         pPrParts.push(`<w:numPr><w:ilvl w:val="${p.list.ilvl}"/><w:numId w:val="${p.list.numId}"/></w:numPr>`);
       }
       const pPr = pPrParts.length ? `<w:pPr>${pPrParts.join('')}</w:pPr>` : '';
-      const runs = inlineHtmlToWordRuns(p.inlineHtml, linkId);
+      const runs = inlineHtmlToWordRuns(p.inlineHtml, linkId, pictureRun);
       return `<w:p>${pPr}${runs}</w:p>`;
     })
     .join('');
@@ -440,7 +460,7 @@ export function buildDocx(input: string): Buffer {
       )
       .join('');
 
-  const files: { name: string; content: string }[] = [
+  const files: { name: string; content: string | Buffer }[] = [
     {
       name: '[Content_Types].xml',
       content:
@@ -448,6 +468,9 @@ export function buildDocx(input: string): Buffer {
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
         '<Default Extension="xml" ContentType="application/xml"/>' +
+        (pictures.some((x) => x.image.kind === 'png') ? '<Default Extension="png" ContentType="image/png"/>' : '') +
+        (pictures.some((x) => x.image.kind === 'jpeg') ? '<Default Extension="jpg" ContentType="image/jpeg"/>' : '') +
+        (pictures.some((x) => x.image.kind === 'gif') ? '<Default Extension="gif" ContentType="image/gif"/>' : '') +
         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
         '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>' +
         '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
@@ -469,6 +492,7 @@ export function buildDocx(input: string): Buffer {
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>' +
         '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
         [...links].map(([url, id]) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${encodeXml(url)}" TargetMode="External"/>`).join('') +
+        pictures.map((x) => `<Relationship Id="${x.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${x.name}"/>`).join('') +
         '</Relationships>',
     },
     {
@@ -498,10 +522,11 @@ export function buildDocx(input: string): Buffer {
       name: 'word/document.xml',
       content:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
         `<w:body>${body}<w:sectPr/></w:body>` +
         '</w:document>',
     },
+    ...pictures.map((x) => ({ name: `word/media/${x.name}`, content: x.image.bytes })),
   ];
 
   const locals: Buffer[] = [];
@@ -510,7 +535,7 @@ export function buildDocx(input: string): Buffer {
 
   for (const f of files) {
     const nameBuf = Buffer.from(f.name, 'utf8');
-    const raw = Buffer.from(f.content, 'utf8');
+    const raw = typeof f.content === 'string' ? Buffer.from(f.content, 'utf8') : f.content;
     const comp = zlib.deflateRawSync(raw);
     const crc = zlib.crc32(raw);
 
