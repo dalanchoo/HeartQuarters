@@ -22,13 +22,13 @@ export interface DiscussionJob { ai: AiId; state: 'working' | 'failed'; error?: 
 export const MESSAGE_MAX = 4000;
 /** Images per message, and how many of the discussion's newest images go to the AI each turn. */
 export const MAX_IMAGES = 4;
-const IMAGES_SENT = 6;
-const IMAGE_NAME = /^[0-9a-f-]{36}-[1-4]\.(png|jpg|webp)$/;
+export const IMAGES_SENT = 6;
+export const IMAGE_NAME = /^[0-9a-f-]{36}-[1-4]\.(png|jpg|webp)$/;
 
-const storage = () => process.env.HQ_THUMB_DISCUSSION_DIR ?? path.join(appDir, 'data', 'thumbnail-discussions');
+export const storage = () => process.env.HQ_THUMB_DISCUSSION_DIR ?? path.join(appDir, 'data', 'thumbnail-discussions');
 /** The discussion belongs to the draft conversation, so it carries on across the images made in it. */
-const keyFor = (piece: string, conversation: string) => createHash('sha256').update(JSON.stringify([piece.toLowerCase(), path.resolve(conversation).toLowerCase()])).digest('hex');
-const jobs = new Map<string, DiscussionJob>();
+export const keyFor = (piece: string, conversation: string) => createHash('sha256').update(JSON.stringify([piece.toLowerCase(), path.resolve(conversation).toLowerCase()])).digest('hex');
+export const jobs = new Map<string, DiscussionJob>();
 
 function fileFor(piece: string, target: string, conversationFallback?: string) {
   if (target) {
@@ -51,13 +51,13 @@ export function appendDiscussionMessages(piece: string, conversationDir: string,
   saveMessages(file, [...readMessages(file), ...added]);
 }
 
-function readMessages(file: string): DiscussionMessage[] {
+export function readMessages(file: string): DiscussionMessage[] {
   try {
     const value = JSON.parse(fs.readFileSync(file, 'utf8')) as { messages?: unknown };
     return Array.isArray(value.messages) ? (value.messages as DiscussionMessage[]).filter(m => m && typeof m.text === 'string' && (m.from === 'john' || isAiId(m.from))).map(m => ({ ...m, ...(m.images ? { images: m.images.filter(name => IMAGE_NAME.test(name)) } : {}) })) : [];
   } catch { return []; }
 }
-function saveMessages(file: string, messages: DiscussionMessage[]) {
+export function saveMessages(file: string, messages: DiscussionMessage[]) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   writeFileSafely(file, JSON.stringify({ messages }, null, 2));
 }
@@ -86,8 +86,8 @@ export function discussionImage(piece: string, image: string, name: unknown, con
   return full;
 }
 
-const speaker = (from: DiscussionMessage['from']) => (from === 'john' ? 'John' : AI_NAMES[from]);
-const withImages = (m: Pick<DiscussionMessage, 'text' | 'images'>) => m.images?.length ? `${m.text}\n(John attached: ${m.images.join(', ')})` : m.text;
+export const speaker = (from: DiscussionMessage['from']) => (from === 'john' ? 'John' : AI_NAMES[from]);
+export const withImages = (m: Pick<DiscussionMessage, 'text' | 'images'>) => m.images?.length ? `${m.text}\n(John attached: ${m.images.join(', ')})` : m.text;
 
 export function discussionPrompt(ai: AiId, image: string | null, pick: unknown, history: DiscussionMessage[], message: string, files: { source: boolean; brief: boolean; skills: string[]; pasted?: string[] }, short: boolean, attached: string[] = []): string {
   const thread = history.length ? history.map(m => `[${speaker(m.from)}]\n${withImages(m)}`).join('\n\n') : '(this is the first message)';

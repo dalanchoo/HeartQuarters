@@ -9,7 +9,8 @@ import { lockDocs, usePackagingDocs } from './PackagingDoc';
 import { ThumbnailImport } from './ThumbnailImport';
 import { NoThumbnail } from './NoThumbnail';
 import { BriefLinks, WritingBrief } from './WritingBrief';
-import { DraftThumbnail, FacePicker, ThumbnailChanges } from './WritingImages';
+import { DraftThumbnail, FacePicker } from './WritingImages';
+import { WritingConversations } from './WritingConversations';
 import { AiSelect, aiName, useAiFor } from './AiChoice';
 import { CopyDirectionControls, CopyDirectionFrame, localCopyDirection } from './CopyDirection';
 import { LockSwitch } from './LockSwitch';
@@ -579,8 +580,7 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
         </div>
         {error && <p className="error">{error}</p>}
       </details>
-      {piece.drafts.length > 0 && <GenerateWritingPackaging id={piece.id} onDrafts={async (first) => { await onChanged(); setMadeImages((n) => n + 1); if (first) { setChosen(first); setUnlocked(null); } }} />}
-      {piece.drafts.length > 0 && <ThumbnailChanges id={piece.id} refreshKey={madeImages} onChanged={() => { void onChanged(); setMadeImages((n) => n + 1); }} />}
+      {piece.drafts.length > 0 && <GenerateWritingPackaging id={piece.id} refreshKey={madeImages} onImageChanged={() => { void onChanged(); setMadeImages((n) => n + 1); }} onDrafts={async (first) => { await onChanged(); setMadeImages((n) => n + 1); if (first) { setChosen(first); setUnlocked(null); } }} />}
       <WritingThumbnailCompare id={piece.id} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onUsed={onChanged} sourcesKey={madeImages} />
       {version && <WritingPackagingCompare key={version.path} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onChanged={onChanged} />}
     </>
@@ -897,11 +897,11 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
  * thumbnails arrive as they are made. Versions stay as they are: compare a draft with them below and copy fields or the
  * thumbnail in. The audience, comments and section stay Substack settings.
  */
-function GenerateWritingPackaging({ id, onDrafts }: { id: string; onDrafts: (first?: string) => Promise<void> }) {
+function GenerateWritingPackaging({ id, refreshKey, onImageChanged, onDrafts }: { id: string; refreshKey: number; onImageChanged: () => void; onDrafts: (first?: string) => Promise<void> }) {
   const [briefOpen, setBriefOpen] = useState(false);
   const [changes, setChanges] = useState(0); // a new brief was written: the links below read it again
   return (
-    <details className="yt-section">
+    <details className="yt-section" style={{ containerType: 'inline-size' }}>
       <summary>Generate Packaging</summary>
       <p className="muted small-text">The AIs write a brief from the draft and pick the top 3 packages: a title and a thumbnail that work as a pair, with the subtitle, search and social text and tags. Make Drafts then turns each package into a Draft (D01, D02…) with its Substack.md and a thumbnail. A draft is not a version: compare it in View and Compare Packaging and copy what you like into an unlocked version.</p>
       <details className="brief-area" open={briefOpen} onToggle={(e) => setBriefOpen(e.currentTarget.open)}>
@@ -909,6 +909,7 @@ function GenerateWritingPackaging({ id, onDrafts }: { id: string; onDrafts: (fir
         {briefOpen && <WritingBrief id={id} onChanged={() => { setChanges((n) => n + 1); void onDrafts(); }} onDrafts={onDrafts} />}
       </details>
       <BriefLinks key={`${id}:${changes}`} id={id} />
+      <WritingConversations id={id} refreshKey={refreshKey} onChanged={onImageChanged} />
     </details>
   );
 }

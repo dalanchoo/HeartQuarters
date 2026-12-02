@@ -1,13 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NoThumbnail } from './NoThumbnail';
 import { BriefBox, BriefPlanPicker, DEFAULT_BRIEF_SLOTS, STATE_WORDS, ThumbnailWords, briefPlan, isBriefSlots, readImages, useRevokePreviews, type BriefSlots, type Pasted, type Reference } from './BriefParts';
-import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { fileUrl, filesFromClipboard, getJson, getText, openInExplorer, postJson, thumbUrl, type BatchThumbJob, type BriefChoice, type BriefJob, type BriefPick, type BriefSource, type DraftConversation, type Drafts, type ExpressionIndex, type ThumbJob } from './api';
-import { PopInIcon, PopOutIcon } from './PopoutIcons';
+import { PopOutDraft } from './PopOutDraft';
 import { ScrollToBottomButton } from './ScrollToBottomButton';
-import { openDraftWindow, type PopoutWindow } from './scriptWindow';
 import { categoriesIn, photosIn } from './expressionPick';
 import { CopyButton } from './PackagingDoc';
 import { combineNotes, researchQuestion, type ResearchFacts } from './researchPrompt';
@@ -22,7 +20,7 @@ import type { ExpressionShot } from '../../server/expression-shot-list';
 import { expressionShotSuggestions } from '../../server/expression-shot-suggestions';
 import { YouTubeOpenLink } from './YouTubeOpenLink';
 import { AI_OPTIONS, AiSelect, aiName, useAiFor, useRemembered } from './AiChoice';
-import { isChatSendShortcut } from './ChatPage';
+import { TextToggle, ThumbnailChat } from './ThumbnailChat';
 
 // The card's "Thumbnail & Title Drafts" section: the brainstorming in Packaging\Drafts before a version is made.
 // At the top, Write Brief: the AIs John chose write Brief.md and review it, each with vidIQ if ticked, and the summary
@@ -658,7 +656,6 @@ function WriteBrief({ piece, hasBrief, hasPicks, research, onChanged }: { piece:
   );
 }
 
-const FEEDBACK_PROMPT = 'Please review this thumbnail and its title/text. Does my expression fit the story, is it readable at phone size, and is everything literally true to the transcript?';
 
 function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece: string; conversation: DraftConversation; chosenPhoto: string | null; job?: ThumbJob; thumbs: ThumbJobs }) {
   // A photo of John chosen since this conversation started can go with a new round, as its new identity reference.
@@ -672,27 +669,8 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece
   const [used, setUsed] = useState('');
   const [error, setError] = useState('');
   const [copiedPath, setCopiedPath] = useState('');
-  const [draftHost] = useState(() => document.createElement('div'));
-  const inlineRef = useRef<HTMLDivElement>(null);
-  const windowButton = useRef<HTMLButtonElement>(null);
-  const [popup, setPopup] = useState<PopoutWindow | null>(null);
-  const [popupBlocked, setPopupBlocked] = useState(false);
-  useLayoutEffect(() => {
-    inlineRef.current?.append(draftHost);
-  }, [draftHost]);
-  useEffect(() => () => popup?.dispose(), [popup]);
   const windowTitle = pick?.title ? `${conversation.name} — ${pick.title}` : conversation.name;
-  useEffect(() => {
-    popup?.setTitle(windowTitle);
-  }, [popup, windowTitle]);
-  const popOut = () => {
-    const next = openDraftWindow(draftHost, windowTitle, () => {
-      setPopup(null);
-      requestAnimationFrame(() => windowButton.current?.focus());
-    });
-    setPopupBlocked(!next);
-    setPopup(next);
-  };
+  const discussionUrl = `/api/thumbs/discussion?piece=${encodeURIComponent(piece)}&image=${encodeURIComponent(current?.path ?? '')}&conversation=${encodeURIComponent(conversation.path)}`;
   const working = job?.state === 'working';
   const withPhoto = !!newPhoto && sendPhoto;
   const generateRound = (ai: 'codex' | 'gemini', text: string, pasted: string[], onDone: () => void) => {
@@ -708,20 +686,7 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece
     );
   };
   const draftContent = (
-    <div className="thumb-draft">
-      <div className="draft-head">
-        <h4>{conversation.name}</h4>
-        {popup ? (
-          <button type="button" className="script-icon-button" aria-label={`Pop In ${conversation.name}`} title={`Pop In ${conversation.name}`} onClick={popup.close}>
-            <PopInIcon />
-          </button>
-        ) : (
-          <button ref={windowButton} type="button" className="script-icon-button" aria-label={`Pop Out ${conversation.name}`} title={`Pop Out ${conversation.name}`} onClick={popOut}>
-            <PopOutIcon />
-          </button>
-        )}
-      </div>
-      {popupBlocked && <p className="error small-text" role="alert">Allow pop-ups for HeartQuarters and try again.</p>}
+    <>
       {current ? (
         <a href={fileUrl('projects', current.path)} target="_blank" rel="noreferrer" title="Open full size">
           <img src={thumbUrl('projects', current.path, 640)} alt={`${conversation.name}, ${current.name}`} />
@@ -754,8 +719,10 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece
       {job?.state === 'failed' && <p className="error small-text">{job.error}</p>}
       <ThumbnailChat
         key={conversation.path}
-        piece={piece}
-        conversationPath={conversation.path}
+        loadUrl={discussionUrl}
+        sendUrl="/api/thumbs/discussion"
+        sendExtra={{ piece, conversation: conversation.path }}
+        picUrl={(name) => `/api/thumbs/discussion/image?piece=${encodeURIComponent(piece)}&image=${encodeURIComponent(current?.path ?? '')}&conversation=${encodeURIComponent(conversation.path)}&name=${encodeURIComponent(name)}`}
         image={current?.path ?? ''}
         jobState={job?.state}
         generatingAi={working ? job?.ai : undefined}
@@ -792,266 +759,7 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece
       </div>
       {used && <p className="small-text picked-label">{used}</p>}
       {error && <p className="error small-text">{error}</p>}
-    </div>
-  );
-  return (
-    <>
-      {popup && (
-        <div className="thumb-draft thumb-draft--popped">
-          <div className="draft-head">
-            <h4>{conversation.name}</h4>
-            <div className="chat-popped-actions">
-              <button ref={windowButton} type="button" className="script-icon-button" aria-label={`Focus ${conversation.name} Window`} title={`Focus ${conversation.name} Window`} onClick={popup.focus}>
-                <PopOutIcon />
-              </button>
-              <button type="button" className="small" onClick={popup.close}>
-                Pop In
-              </button>
-            </div>
-          </div>
-          <p className="muted small-text">{conversation.name} is open in a separate window.</p>
-        </div>
-      )}
-      <div ref={inlineRef} hidden={!!popup} />
-      {createPortal(draftContent, draftHost)}
     </>
   );
-}
-
-/**
- * One persistent chat area per draft: switch between Claude, ChatGPT and Gemini in the same conversation,
- * paste/drop images, insert a feedback prompt to edit, or generate the next round without leaving the chat.
- */
-function ThumbnailChat({
-  piece,
-  conversationPath,
-  image,
-  jobState,
-  generatingAi,
-  canGenerate,
-  newPhoto,
-  conversationPhoto,
-  sendPhoto,
-  onSendPhotoChange,
-  onGenerate,
-}: {
-  piece: string;
-  conversationPath: string;
-  image: string;
-  jobState?: ThumbJob['state'];
-  generatingAi?: ThumbJob['ai'];
-  canGenerate: boolean;
-  newPhoto: string | null;
-  conversationPhoto: string | null;
-  sendPhoto: boolean;
-  onSendPhotoChange: (checked: boolean) => void;
-  onGenerate: (ai: 'codex' | 'gemini', text: string, pasted: string[], onDone: () => void) => void;
-}) {
-  const [messages, setMessages] = useState<DiscussionMessage[]>([]);
-  const [job, setJob] = useState<DiscussionJob | null>(null);
-  const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
-  const [pics, setPics] = useState<Reference[]>([]);
-  const [pickedAi, setPickedAi] = useState<AiId | null>(null);
-  useRevokePreviews(pics.flatMap((p) => (p.kind === 'pasted' ? [p.preview] : [])));
-  const boxRef = useRef<HTMLTextAreaElement>(null);
-  const logRef = useRef<HTMLDivElement>(null);
-  const defaultSendRef = useRef<HTMLButtonElement>(null);
-  const [showScrollBottom, setShowScrollBottom] = useState(false);
-  const updateScrollBottom = () => {
-    const el = logRef.current;
-    setShowScrollBottom(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 40);
-  };
-  useEffect(() => {
-    updateScrollBottom();
-    const el = logRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(updateScrollBottom);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [messages.length, conversationPath]);
-  const replying = job?.state === 'working';
-  const waitingAi = replying ? (job?.ai ?? 'claude') : generatingAi;
-  const lastMessageAi = [...messages].reverse().find((m): m is DiscussionMessage & { from: AiId } => m.from !== 'john')?.from;
-  const defaultAi: AiId = pickedAi ?? lastMessageAi ?? 'claude';
-  const addPics = (files: File[]) => {
-    if (!files.length) return;
-    readImages(files).then((more) => {
-      if (!more.length) setError('Only PNG, JPEG or WebP images can be added.');
-      setPics((p) => [...p, ...more].slice(0, 4));
-    }, (e: Error) => setError(e.message));
-  };
-  const picUrl = (name: string) => `/api/thumbs/discussion/image?piece=${encodeURIComponent(piece)}&image=${encodeURIComponent(image)}&conversation=${encodeURIComponent(conversationPath)}&name=${encodeURIComponent(name)}`;
-  const url = `/api/thumbs/discussion?piece=${encodeURIComponent(piece)}&image=${encodeURIComponent(image)}&conversation=${encodeURIComponent(conversationPath)}`;
-  const load = (isActive: () => boolean = () => true) => getJson<{ messages: DiscussionMessage[]; job: DiscussionJob | null }>(url).then(
-    (data) => { if (isActive()) { setMessages(data.messages); setJob(data.job); } },
-    (e: Error) => { if (isActive()) setError(e.message); },
-  );
-  useEffect(() => {
-    let active = true;
-    void load(() => active);
-    return () => { active = false; };
-  }, [piece, conversationPath, image, jobState]);
-  useEffect(() => {
-    if (!replying) return;
-    let active = true;
-    const timer = setInterval(() => void load(() => active), 3000);
-    return () => { active = false; clearInterval(timer); };
-  }, [replying, piece, conversationPath, image]);
-  const send = (ai: AiId) => {
-    const text = draft.trim();
-    const pasted = pics.flatMap((p) => (p.kind === 'pasted' ? [p.data] : []));
-    if (!text && !pasted.length) return;
-    setError('');
-    postJson<DiscussionJob>('/api/thumbs/discussion', { piece, image, conversation: conversationPath, ai, message: text, pasted }).then(
-      (started) => { setDraft(''); setPics([]); setJob(started); void load(); },
-      (e: Error) => setError(e.message),
-    );
-  };
-  const latestChangeRequest = [...messages].reverse().find((m) => m.changeRequest && (!m.image || m.image === image))?.changeRequest ?? '';
-  const withPhoto = !!newPhoto && sendPhoto;
-  const canSubmitRound = canGenerate && !!(draft.trim() || latestChangeRequest || withPhoto);
-  const triggerGenerate = (ai: 'codex' | 'gemini') => {
-    const pasted = pics.flatMap((p) => (p.kind === 'pasted' ? [p.data] : []));
-    const text = draft.trim() || latestChangeRequest || (withPhoto ? 'Use the newly chosen photo of John.' : '');
-    if (!text) return;
-    onGenerate(ai, text, pasted, () => {
-      setDraft('');
-      setPics([]);
-    });
-  };
-  const insertFeedback = () => {
-    setDraft((prev) => (prev.trim() ? `${prev.trim()}\n\n${FEEDBACK_PROMPT}` : FEEDBACK_PROMPT));
-    boxRef.current?.focus();
-  };
-  const speaker = (from: DiscussionMessage['from']) => (from === 'john' ? 'You' : aiName(from));
-  return (
-    <div className="thumbnail-chat">
-      {messages.length > 0 && (
-        <div className="chat-messages-wrap">
-          <div className="thumbnail-chat-log" ref={logRef} onScroll={updateScrollBottom}>
-            {messages.map((m) => (
-              <div key={m.id} className={`discussion-message from-${m.from}`}>
-                <div className="small-text">
-                  <strong>{speaker(m.from)}</strong> <span className="muted">· {new Date(m.at).toLocaleString()}</span>
-                </div>
-                {m.from === 'john' ? <p className="discussion-text">{m.text}</p> : <div className="markdown"><Markdown remarkPlugins={[remarkGfm]}>{m.text}</Markdown></div>}
-                {!!m.images?.length && (
-                  <div className="ref-list">
-                    {m.images.map((name) => (
-                      <a key={name} className="ref-item" href={picUrl(name)} target="_blank" rel="noreferrer" title="Open full size">
-                        <img src={picUrl(name)} alt="Pasted image" />
-                      </a>
-                    ))}
-                  </div>
-                )}
-                {m.changeRequest && (
-                  <div className="claude-buttons">
-                    <button className="small" onClick={() => { setDraft(m.changeRequest!); boxRef.current?.focus(); }}>
-                      Edit Change Request
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-          {showScrollBottom && <ScrollToBottomButton listRef={logRef} />}
-        </div>
-      )}
-      {replying && <p className="brief-working small-text">{aiName(job?.ai ?? 'claude')} is replying…</p>}
-      {job?.state === 'failed' && <p className="error small-text">{aiName(job.ai)}: {job.error}</p>}
-      <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addPics([...e.dataTransfer.files]); }}>
-        <textarea
-          ref={boxRef}
-          rows={2}
-          value={draft}
-          maxLength={4000}
-          disabled={replying}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (!isChatSendShortcut(e, e.nativeEvent.isComposing)) return;
-            e.preventDefault();
-            if (!e.repeat) defaultSendRef.current?.click();
-          }}
-          onPaste={(e) => {
-            const files = filesFromClipboard(e.clipboardData);
-            if (!files.length) return; // ordinary text
-            e.preventDefault();
-            addPics(files);
-          }}
-          placeholder={waitingAi ? `${aiName(waitingAi)} is working…` : 'Chat about this thumbnail, or describe changes for a new round. Paste or drop any image here.'}
-        />
-        {pics.length > 0 && (
-          <div className="ref-list">
-            {pics.map((p, i) => (
-              <div key={i} className="ref-item">
-                <img src={p.kind === 'pasted' ? p.preview : thumbUrl('projects', p.path, 240)} alt="Image to send" />
-                <button className="small" title="Remove this image" onClick={() => setPics(pics.filter((_, j) => j !== i))}>
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-      {newPhoto && (
-        <label className="new-photo-choice small-text">
-          <input type="checkbox" checked={sendPhoto} onChange={(e) => onSendPhotoChange(e.target.checked)} />
-          <span>
-            Use the Photo Chosen Now: <strong>{newPhoto.split('/').pop()}</strong>
-            {conversationPhoto && <span className="muted"> (this conversation uses {conversationPhoto.split('/').pop()})</span>}
-          </span>
-        </label>
-      )}
-      <div className="chat-send-buttons">
-        {AI_OPTIONS.map((opt) => {
-          const isDefault = opt.id === defaultAi;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              ref={isDefault ? defaultSendRef : undefined}
-              className={`small ai-send-btn ai-send-btn--${opt.id}${isDefault ? ' chat-default-send' : ''}`}
-              disabled={replying || (!draft.trim() && !pics.length)}
-              aria-keyshortcuts={isDefault ? 'Enter' : undefined}
-              title={isDefault ? 'Press Enter to Send' : undefined}
-              onClick={() => { setPickedAi(opt.id); send(opt.id); }}
-            >
-              Ask {opt.name}
-            </button>
-          );
-        })}
-      </div>
-      <div className="draft-round-actions">
-        <button className="small" type="button" disabled={replying} onClick={insertFeedback} title="Inserts a feedback prompt you can edit before sending">
-          Ask for Feedback
-        </button>
-        <button className="small ai-send-btn ai-send-btn--codex" type="button" disabled={!canSubmitRound} onClick={() => triggerGenerate('codex')} title={draft.trim() ? 'Generates a new round with ChatGPT from what you typed' : latestChangeRequest ? 'Generates a new round with ChatGPT from the latest Change Request above' : 'Type changes or discuss first'}>
-          Generate With ChatGPT
-        </button>
-        <button className="small ai-send-btn ai-send-btn--gemini" type="button" disabled={!canSubmitRound} onClick={() => triggerGenerate('gemini')} title={draft.trim() ? 'Generates a new round with Gemini from what you typed' : latestChangeRequest ? 'Generates a new round with Gemini from the latest Change Request above' : 'Type changes or discuss first'}>
-          Generate With Gemini
-        </button>
-      </div>
-      {error && <p className="error small-text" role="alert">{error}</p>}
-    </div>
-  );
-}
-
-/** A button that shows or hides a text file from the drafts, as formatted text (headings, bold, lists). */
-function TextToggle({ label, path, inline }: { label: string; path: string; inline?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (open && text === null) getText('projects', path).then((t) => setText(t.replace(/^﻿/, '')), (e: Error) => setError(e.message));
-  }, [open, path, text]);
-  return (
-    <div className={inline ? 'draft-text draft-text--inline' : 'draft-text'}>
-      <button className="small" onClick={() => setOpen(!open)}>
-        {open ? `Hide ${label}` : `Show ${label}`}
-      </button>
-      {open && (error ? <p className="error">{error}</p> : text === null ? <p className="muted small-text">Loading…</p> : <div className="markdown draft-md"><Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown></div>)}
-    </div>
-  );
+  return <PopOutDraft name={conversation.name} windowTitle={windowTitle}>{draftContent}</PopOutDraft>;
 }

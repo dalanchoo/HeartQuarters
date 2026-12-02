@@ -58,6 +58,7 @@ import { readExpressionReferences, readLikenessReferences, saveExpressionReferen
 import { approveExpression, assignExpressionCategory, candidateFile, expressionJobs, previewExpressionPrompt, rejectExpression, startExpressionGeneration } from './expression-generation.js';
 import { thumbnail } from './thumbs.js';
 import { pairShot, rankingJob, readMadeFor, readRanking, startRanking } from './photo-ranking.js';
+import { draftPair, readWritingDiscussion, sendWritingDiscussion, writingDiscussionImage } from './substack-discussion.js';
 import { clearDiscussion, discussionImage, readDiscussion, sendDiscussionMessage } from './thumbnail-discussion.js';
 import { cleanupPlan, runCleanup } from './cleanup.js';
 import { cleanupDone, cleanupStatus } from './cleanup-status.js';
@@ -123,7 +124,7 @@ app.use('/api/packaging/import-thumbnail', express.json({ limit: '3mb' }));
 app.use('/api/expressions/inbox/import', express.json({ limit: '24mb' }));
 app.use('/api/thumbs/change', express.json({ limit: '80mb' })); // up to 4 pasted reference images
 app.use('/api/writing/images/change', express.json({ limit: '80mb' })); // the same, for a writing's image
-app.use('/api/thumbs/discussion', express.json({ limit: '80mb' })); // up to 4 pasted images in a Discuss message
+app.use(['/api/thumbs/discussion', '/api/writing/discussion'], express.json({ limit: '80mb' })); // up to 4 pasted images in a Discuss message
 app.use(['/api/brief/start', '/api/brief/picks', '/api/writing/brief/start', '/api/writing/brief/picks'], express.json({ limit: '120mb' })); // screenshots pasted into the brief's boxes
 app.use('/api/script', express.json({ limit: '10mb' })); // long scripts or pasted rich text
 app.use('/api/chat/send', express.json({ limit: '50mb' })); // unlimited pasted text in full-screen Chat
@@ -589,7 +590,25 @@ app.post('/api/writing/brief/choose', handle((req, res) => {
 
 // ?id=: the images made for a writing (Make Image), each conversation with its images and any running job.
 app.get('/api/writing/images', handle((req, res) => {
-  res.json(writingImages(String(req.query.id ?? '')));
+  const id = String(req.query.id ?? '');
+  res.json(writingImages(id).map((c) => ({ ...c, pair: draftPair(id, c.conversation) })));
+}));
+
+// ?id=&conversation=: the discussion with an AI about one image conversation of a writing.
+app.get('/api/writing/discussion', handle((req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(readWritingDiscussion(String(req.query.id ?? ''), String(req.query.conversation ?? '')));
+}));
+
+// { id, conversation, ai, message, pasted }: John's message to Claude, ChatGPT or Gemini about that image conversation.
+app.post('/api/writing/discussion', handle((req, res) => {
+  res.json(sendWritingDiscussion(String(req.body?.id ?? ''), String(req.body?.conversation ?? ''), req.body?.ai, req.body?.message, req.body?.pasted).job);
+}));
+
+// ?id=&conversation=&name=: an image John pasted into such a discussion.
+app.get('/api/writing/discussion/image', handle((req, res) => {
+  sandboxHeaders(res);
+  res.sendFile(writingDiscussionImage(String(req.query.id ?? ''), String(req.query.conversation ?? ''), req.query.name));
 }));
 
 // { id, imageAis, photo }: Make Drafts from the writing's top 3 packages: each package and each chosen image AI ("codex",

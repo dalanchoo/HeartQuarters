@@ -49,8 +49,13 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   has "Brief, Top 3 and Make Drafts" inside Generate Packaging, sharing `web/src/BriefParts.tsx` with the video's.
   Step 3 done (John, 2026-12-01): Make Drafts turns each of the top 3 packages times each ticked image AI into a
   draft with its Substack.md and thumbnail (`server/substack-batch.ts`, `startDraftsFromPicks`); it replaced the
-  one-click "Generate N Drafts". The face is chosen once (a starred photo, or No Face). Next: photo ranking and the
-  picker per package (step 2), the change box under each draft's thumbnail (replacing Thumbnail Changes), Discuss.
+  one-click "Generate N Drafts". The face is chosen once (a starred photo, or No Face). Step 4 done (John, 2026-12-02):
+  under Generate Packaging, Open Drafts Folder, Show Full Brief and one box per thumbnail conversation like the video's
+  (image, rounds, title and thumbnail words, Pop Out, chat with Claude, ChatGPT or Gemini, Ask for Feedback, Generate
+  With the conversation's own AI, Show Requests): `web/src/WritingConversations.tsx`, with the chat and pop-out shared
+  with the video's (`ThumbnailChat.tsx`, `PopOutDraft.tsx`) and the discussion in `server/substack-discussion.ts`. It
+  replaced Thumbnail Changes. Copy to Expression Inbox is not offered for a writing. Next: photo ranking and the picker
+  per package (step 2).
 - **A writing can use a related video's thumbnail (2026-12-01).** Compare Thumbnails (on the Substack page, after
   Versions) shows the writing's version thumbnails and each related Longform's newest version that has one, one or
   two at a time, always as the whole image (John, 2026-12-01: there is no Show Full Frame switch) with outlines of
