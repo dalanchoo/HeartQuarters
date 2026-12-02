@@ -54,8 +54,11 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   (image, rounds, title and thumbnail words, Pop Out, chat with Claude, ChatGPT or Gemini, Ask for Feedback, Generate
   With the conversation's own AI, Show Requests): `web/src/WritingConversations.tsx`, with the chat and pop-out shared
   with the video's (`ThumbnailChat.tsx`, `PopOutDraft.tsx`) and the discussion in `server/substack-discussion.ts`. It
-  replaced Thumbnail Changes. Copy to Expression Inbox is not offered for a writing. Next: photo ranking and the picker
-  per package (step 2).
+  replaced Thumbnail Changes. Copy to Expression Inbox is not offered for a writing. Section decides the face (John,
+  2026-12-02): Generate Packaging asks which section the post goes in (starts as its folder); only My Journey has John's
+  face on its thumbnail (Make Drafts then needs a photo), the others never do and the prompts leave expressions out; a
+  thumbnail may show people in a scene but never a close-up that could be taken for John (`NO_FACE_RULE`). Next: photo
+  ranking and the picker per package (step 2).
 - **A writing can use a related video's thumbnail (2026-12-01).** Compare Thumbnails (on the Substack page, after
   Versions) shows the writing's version thumbnails and each related Longform's newest version that has one, one or
   two at a time, always as the whole image (John, 2026-12-01: there is no Show Full Frame switch) with outlines of

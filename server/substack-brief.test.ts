@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chooseBriefPick, getBrief, startBrief, startPicks, type AskAi } from './brief';
 import { config } from './config';
 import { buildDocx } from './script';
-import { readWritingBrief, substackPicksFromAnswer, substackPicksPrompt, substackSubject, substackWriterPrompt } from './substack-brief';
+import { readWritingBrief, sectionOf, substackPicksFromAnswer, substackPicksPrompt, substackSubject, substackWriterPrompt } from './substack-brief';
 import { makeTree, removeTree } from './testing';
 
 const ID = 'My Wisdom/Hyperbole';
@@ -75,6 +75,27 @@ describe('a writing as the subject of a brief', () => {
     expect(writer).toContain("John's notes for this brief");
     expect(writer).not.toMatch(/vidIQ/i);
     expect(substackPicksPrompt(false)).toContain('"substack":{"subtitle"');
+  });
+});
+
+describe('the section decides whether John’s face is on the thumbnail', () => {
+  it('asks for his face and an expression only in My Journey', () => {
+    const source = substackSubject(ID).findSource()!;
+    const journey = substackWriterPrompt('Hyperbole', source, false, '2026-12-01', '', 'My Journey');
+    const wisdom = substackWriterPrompt('Hyperbole', source, false, '2026-12-01', '', 'My Wisdom');
+    expect(journey).toContain('This post goes in My Journey');
+    expect(journey).toContain('Expression:');
+    expect(wisdom).toContain('This post goes in My Wisdom');
+    expect(wisdom).toContain('never as a close-up of one person');
+    expect(wisdom).not.toContain('Expression:');
+    expect(substackPicksPrompt(false, '', 'My Reflections')).toContain('there is no face on this thumbnail');
+    expect(substackPicksPrompt(false, '', 'My Journey')).toContain('Allowed tags:');
+  });
+
+  it('uses the chosen section, or the one the writing is filed in', () => {
+    expect(sectionOf('My Journey', ID)).toBe('My Journey');
+    expect(sectionOf(undefined, 'My Journey/2022 Story')).toBe('My Journey');
+    expect(sectionOf('Nonsense', ID)).toBe('My Wisdom');
   });
 });
 

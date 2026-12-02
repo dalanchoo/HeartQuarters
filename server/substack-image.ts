@@ -19,6 +19,9 @@ import { draftText, readWriting, writingFolderDir } from './writing.js';
 
 export const IMAGE_DRAFTS_FOLDER = 'Thumbnail Drafts';
 
+/** What a thumbnail without John's face is told: no one may look like him or like the post's main character. */
+export const NO_FACE_RULE = "John's face is not in this picture. Show the subject through a setting, objects or symbols. People may appear only as part of a scene (a group, someone seen from behind or at a distance, simple cartoon figures), never as a close-up of one person who could be taken for John or for the post's main character.";
+
 /** Past this many characters of the post, the rest is left out: the picture only needs what the post is about. */
 const TEXT_LIMIT = 8000;
 
@@ -45,7 +48,7 @@ export function firstImageRequest(title: string, text: string, hasPhoto: boolean
     'Make the image for a Heart Mind Fusion Substack post, to be used as its social preview. Use your built-in image generation tool to make the image (not code).',
     ...(hasPhoto
       ? ["THE IDENTITY REFERENCE: the attached photo is the creator, John. Keep his exact face: grey hair, goatee, face shape, skin texture, age. Don't beautify, smooth or make him younger. Keep his expression from the photo and place him in the picture."]
-      : ['Do not include a real person. Show the subject through setting, objects or symbols.']),
+      : [NO_FACE_RULE]),
     `THE POST: "${title}". Its text:\n${text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT)}\n[The rest of the post is left out.]` : text}`,
     `THE PICTURE:\n${IMAGE_RULES.join('\n')}`,
     `Save the image in the current folder as ${out}, at the size your tool makes it (don't enlarge it with code; HeartQuarters does that later), and reply with its full path.`,
@@ -62,7 +65,7 @@ export function packagingImageRequest(fields: { Title: string; 'Thumbnail Text':
     'Make the thumbnail for a Heart Mind Fusion Substack post, to be used as its social preview. Use your built-in image generation tool to make the image (not code).',
     ...(hasPhoto
       ? ["THE IDENTITY REFERENCE: the attached photo is the creator, John. Keep his exact face: grey hair, goatee, face shape, skin texture, age. Don't beautify, smooth or make him younger. Keep his expression from the photo and place him in the picture."]
-      : ['Do not include a real person. Show the subject through setting, objects or symbols.']),
+      : [NO_FACE_RULE]),
     [
       'THE BRIEF (the picture and the title are a pair):',
       `- The post's title, shown beside the picture: "${fields.Title}"`,

@@ -13,7 +13,7 @@ import { NOTES_FILE } from './projects.js';
 import { appendText } from './safe-files.js';
 import { installDraftThumbnail } from './substack-draft-image.js';
 import { packagingImageRequest, startWritingImage } from './substack-image.js';
-import { packageFromPick, readWritingBrief } from './substack-brief.js';
+import { hasFace, packageFromPick, readWritingBrief, sectionOf } from './substack-brief.js';
 import { saveOptionDraft } from './substack-packaging.js';
 import { shapeThumbnail, type Shape } from './substack-thumbnail.js';
 
@@ -59,10 +59,14 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * Starts making the drafts in the background. `photo`: an expressions-library photo of John's face for the thumbnails, or
  * none. `finished` settles when every draft is done.
  */
-export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; photo?: unknown }, deps: PackagingBatchDeps = {}): { job: PackagingBatchJob; finished: Promise<void> } {
+export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; photo?: unknown; section?: unknown }, deps: PackagingBatchDeps = {}): { job: PackagingBatchJob; finished: Promise<void> } {
   if (jobs.get(id)?.state === 'making') throw new Error('Drafts are already being made for this writing.');
   const imageAis = parseImageAis(input.imageAis);
-  const photo = typeof input.photo === 'string' ? input.photo : '';
+  // Only a My Journey post has John's face: it needs one of his photos. Any other section never gets one.
+  const face = hasFace(sectionOf(input.section, id));
+  const chosen = typeof input.photo === 'string' ? input.photo : '';
+  if (face && imageAis.length && !chosen) throw new Error('Choose your face for a My Journey post.');
+  const photo = face ? chosen : '';
   const picks = readWritingBrief(id).picks;
   if (!picks?.length) throw new Error('Write the brief and pick the top 3 first.');
   const make = deps.make ?? makeImage;

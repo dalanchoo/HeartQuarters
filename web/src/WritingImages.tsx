@@ -7,7 +7,7 @@ import { getJson, postJson, thumbUrl } from './api';
  * Your Face: John's starred photos from the expressions library, to put him in the thumbnails Generate Packaging makes,
  * or "No Face". A collapsible area; its summary says what is chosen.
  */
-export function FacePicker({ value, onChange }: { value: string; onChange: (photo: string) => void }) {
+export function FacePicker({ value, onChange, noFaceOption = true }: { value: string; onChange: (photo: string) => void; noFaceOption?: boolean }) {
   const [open, setOpen] = useState(false);
   const [stars, setStars] = useState<string[]>([]);
   useEffect(() => {
@@ -30,10 +30,12 @@ export function FacePicker({ value, onChange }: { value: string; onChange: (phot
   };
   return (
     <details className="yt-section" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Your Face <span className="muted section-detail">{value ? value.split('/').pop() : 'No Face'}</span></summary>
-      <div className="thumb-controls" role="group" aria-label="Face">
-        <button className={`version small ${value === '' ? 'active' : ''}`} onClick={() => onChange('')}>No Face</button>
-      </div>
+      <summary>Your Face <span className="muted section-detail">{value ? value.split('/').pop() : noFaceOption ? 'No Face' : 'Choose One'}</span></summary>
+      {noFaceOption && (
+        <div className="thumb-controls" role="group" aria-label="Face">
+          <button className={`version small ${value === '' ? 'active' : ''}`} onClick={() => onChange('')}>No Face</button>
+        </div>
+      )}
       <div className="photo-grid">{stars.map(tile)}</div>
       {open && stars.length === 0 && <p className="muted small-text">Star photos in Expressions to choose one here.</p>}
     </details>

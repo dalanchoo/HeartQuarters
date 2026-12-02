@@ -15,10 +15,16 @@ import { BriefBox, BriefPlanPicker, DEFAULT_WRITING_SLOTS, STATE_WORDS, Thumbnai
  * thumbnail that work as a pair, with the rest of the Substack.md fields. Choose saves one (Choice.json). There is no
  * vidIQ or Ask Studio here: a writing has neither.
  */
+/** The sections of the publication. Only a My Journey post has John's face on its thumbnail (see server/substack-brief.ts). */
+const SECTIONS = ['My Journey', 'My Wisdom', 'My Reflections'];
+const isSection = (v: unknown): v is string => typeof v === 'string' && SECTIONS.includes(v);
+
 export function WritingBrief({ id, onChanged, onDrafts }: { id: string; onChanged?: () => void; onDrafts?: (first?: string) => Promise<void> }) {
   const [state, setState] = useState<WritingBriefState | null>(null);
   const [plan, setPlan] = useRemembered<BriefSlots>('hq-brief-plan-writing', DEFAULT_WRITING_SLOTS, isBriefSlots);
   const [notes, setNotes] = useRemembered<string>(`hq-brief-notes:writing:${id}`, '', (v): v is string => typeof v === 'string');
+  // Which section this post will go in: it decides whether John's face is on the thumbnail. Starts as the writing's own folder.
+  const [section, setSection] = useRemembered<string>(`hq-writing-section:${id}`, SECTIONS.find((s) => id.startsWith(`${s}/`)) ?? 'My Wisdom', isSection);
   const [shots, setShots] = useState<Pasted[]>([]); // screenshots pasted into the notes: not kept over a reload (too big for the browser's storage)
   useRevokePreviews(shots.map((s) => s.preview));
   const [error, setError] = useState('');
@@ -57,11 +63,11 @@ export function WritingBrief({ id, onChanged, onDrafts }: { id: string; onChange
   const start = () => {
     if (hasBrief && !window.confirm('Write a new brief? The current Brief.md is kept, renamed with its date and time.')) return;
     setError('');
-    postJson<BriefJob>('/api/writing/brief/start', { id, notes, images, plan: briefPlan(plan) }).then((j) => setState((s) => (s ? { ...s, job: j } : s)), (e: Error) => setError(e.message));
+    postJson<BriefJob>('/api/writing/brief/start', { id, notes, images, plan: briefPlan(plan), section }).then((j) => setState((s) => (s ? { ...s, job: j } : s)), (e: Error) => setError(e.message));
   };
   const pick = () => {
     setError('');
-    postJson<BriefJob>('/api/writing/brief/picks', { id, notes, images, picker: plan.picker }).then((j) => setState((s) => (s ? { ...s, job: j } : s)), (e: Error) => setError(e.message));
+    postJson<BriefJob>('/api/writing/brief/picks', { id, notes, images, picker: plan.picker, section }).then((j) => setState((s) => (s ? { ...s, job: j } : s)), (e: Error) => setError(e.message));
   };
   const choose = (index: number) => {
     setBusy(true);
@@ -73,6 +79,12 @@ export function WritingBrief({ id, onChanged, onDrafts }: { id: string; onChange
   const chosen = state.choice && state.picks && state.picks[state.choice.index]?.title === state.choice.pick.title ? state.choice.index : null;
   return (
     <div className="write-brief">
+      <div className="thumb-controls">
+        <label className="small-text">Which Section Will This Post Go In?{' '}
+          <select value={section} disabled={running} onChange={(e) => setSection(e.target.value)}>{SECTIONS.map((s) => <option key={s}>{s}</option>)}</select>
+        </label>
+        <span className="muted small-text">{section === 'My Journey' ? 'Your face is on the thumbnail, with one of your expressions.' : 'Your face is not on the thumbnail: a scene, objects or a symbol, and never a close-up of one person.'}</span>
+      </div>
       <p className="muted small-text">
         {state.source
           ? `Made from the post: ${state.source.path.split('/').pop()}. ${aiName(steps[0].ai)} writes the brief${steps.length > 1 ? `, ${steps.slice(1).map((s) => aiName(s.ai)).join(' and ')} ${steps.length > 2 ? 'each add' : 'adds'} a review` : ''}, and ${aiName(plan.picker)} picks the top 3 packages. It takes several minutes.`
@@ -105,17 +117,17 @@ export function WritingBrief({ id, onChanged, onDrafts }: { id: string; onChange
       {job?.kept && <p className="muted small-text">The earlier brief was kept as {job.kept}.</p>}
       {job?.error && <p className="error">{job.error}</p>}
       {error && <p className="error">{error}</p>}
-      {state.picks && <TopPackages id={id} picks={state.picks} chosen={chosen} busy={busy} onChoose={choose} onDrafts={onDrafts} />}
+      {state.picks && <TopPackages id={id} section={section} picks={state.picks} chosen={chosen} busy={busy} onChoose={choose} onDrafts={onDrafts} />}
     </div>
   );
 }
 
 /** The top 3 packages, as cards: the title and its thumbnail as a pair, and the Substack text that goes with them. */
-function TopPackages({ id, picks, chosen, busy, onChoose, onDrafts }: { id: string; picks: BriefPick[]; chosen: number | null; busy: boolean; onChoose: (index: number) => void; onDrafts?: (first?: string) => Promise<void> }) {
+function TopPackages({ id, section, picks, chosen, busy, onChoose, onDrafts }: { id: string; section: string; picks: BriefPick[]; chosen: number | null; busy: boolean; onChoose: (index: number) => void; onDrafts?: (first?: string) => Promise<void> }) {
   return (
     <div className="top-picks">
       <h4>Top 3 Packages</h4>
-      <MakeDrafts id={id} count={picks.length} onDrafts={onDrafts} />
+      <MakeDrafts id={id} section={section} count={picks.length} onDrafts={onDrafts} />
       <div className="top-picks-grid">
         {picks.map((p, i) => (
           <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}`}>
@@ -151,7 +163,7 @@ function TopPackages({ id, picks, chosen, busy, onChoose, onDrafts }: { id: stri
  * Make Drafts, like a video's Make All Drafts: each of the top 3 packages and each ticked image AI becomes a packaging
  * Draft with its Substack.md and a thumbnail made from that package's title, words and idea. The face is the one chosen here, or none.
  */
-function MakeDrafts({ id, count, onDrafts }: { id: string; count: number; onDrafts?: (first?: string) => Promise<void> }) {
+function MakeDrafts({ id, section, count, onDrafts }: { id: string; section: string; count: number; onDrafts?: (first?: string) => Promise<void> }) {
   const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
   const [useCodex, setUseCodex] = useRemembered('hq-batch-codex', true, isBool);
   const [useGemini, setUseGemini] = useRemembered('hq-batch-gemini', true, isBool);
@@ -186,20 +198,22 @@ function MakeDrafts({ id, count, onDrafts }: { id: string; count: number; onDraf
 
   const imageAis = [...(useCodex ? ['codex' as const] : []), ...(useGemini ? ['gemini' as const] : [])];
   const total = count * Math.max(1, imageAis.length);
+  const face = section === 'My Journey';
+  const needsFace = face && imageAis.length > 0 && !photo;
   const make = () => {
     setError('');
     told.current = '0:0';
-    postJson<PackagingBatchJob>('/api/writing/packaging/make-drafts', { id, imageAis, photo }).then(setJob, (e: Error) => setError(e.message));
+    postJson<PackagingBatchJob>('/api/writing/packaging/make-drafts', { id, imageAis, photo: face ? photo : '', section }).then(setJob, (e: Error) => setError(e.message));
   };
   return (
     <div>
       <div className="batch-thumbs-bar">
         <label className="small-text batch-ai-check"><input type="checkbox" checked={useCodex} disabled={working} onChange={(e) => setUseCodex(e.target.checked)} /> ChatGPT</label>
         <label className="small-text batch-ai-check"><input type="checkbox" checked={useGemini} disabled={working} onChange={(e) => setUseGemini(e.target.checked)} /> Gemini</label>
-        <button className="small" disabled={working} onClick={make}>{working ? 'Making Drafts…' : `Make ${total} ${total === 1 ? 'Draft' : 'Drafts'}`}</button>
-        <span className="muted small-text">{imageAis.length ? 'Makes a draft with a thumbnail for each package and checked AI.' : 'No AI is checked, so the drafts have their text only.'}</span>
+        <button className="small" disabled={working || needsFace} onClick={make}>{working ? 'Making Drafts…' : `Make ${total} ${total === 1 ? 'Draft' : 'Drafts'}`}</button>
+        <span className="muted small-text">{!imageAis.length ? 'No AI is checked, so the drafts have their text only.' : needsFace ? 'A My Journey thumbnail has your face: choose one below first.' : 'Makes a draft with a thumbnail for each package and checked AI.'}</span>
       </div>
-      {imageAis.length > 0 && <FacePicker value={photo} onChange={setPhoto} />}
+      {face && imageAis.length > 0 && <FacePicker value={photo} onChange={setPhoto} noFaceOption={false} />}
       {error && <p className="error small-text" role="alert">{error}</p>}
       {job?.state === 'failed' && job.error && <p className="error small-text">{job.error}</p>}
       {job && (

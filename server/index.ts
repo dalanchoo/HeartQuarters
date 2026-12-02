@@ -566,7 +566,7 @@ app.get('/api/writing/brief', handle((req, res) => {
 app.post('/api/writing/brief/start', async (req, res) => {
   try {
     const plan = parseBriefPlan(req.body?.plan);
-    const { job } = await startBrief(substackSubject(String(req.body?.id ?? '')), String(req.body?.notes ?? ''), undefined, req.body?.images, { ...plan, steps: plan.steps.map((s) => ({ ...s, vidiq: false })) });
+    const { job } = await startBrief(substackSubject(String(req.body?.id ?? ''), req.body?.section), String(req.body?.notes ?? ''), undefined, req.body?.images, { ...plan, steps: plan.steps.map((s) => ({ ...s, vidiq: false })) });
     res.json(job);
   } catch (e) {
     res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
@@ -576,7 +576,7 @@ app.post('/api/writing/brief/start', async (req, res) => {
 // { id, notes, picker }: only the last step, the picker AI choosing the top 3 packages again, on the brief that's already there.
 app.post('/api/writing/brief/picks', async (req, res) => {
   try {
-    const { job } = await startPicks(substackSubject(String(req.body?.id ?? '')), String(req.body?.notes ?? ''), undefined, req.body?.images, parseAi(req.body?.picker ?? 'claude'));
+    const { job } = await startPicks(substackSubject(String(req.body?.id ?? ''), req.body?.section), String(req.body?.notes ?? ''), undefined, req.body?.images, parseAi(req.body?.picker ?? 'claude'));
     res.json(job);
   } catch (e) {
     res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
@@ -614,7 +614,7 @@ app.get('/api/writing/discussion/image', handle((req, res) => {
 // { id, imageAis, photo }: Make Drafts from the writing's top 3 packages: each package and each chosen image AI ("codex",
 // "gemini", both or neither) is a packaging draft (D01...) with its text and thumbnail, saved in the background.
 app.post('/api/writing/packaging/make-drafts', handle((req, res) => {
-  res.json(startDraftsFromPicks(String(req.body?.id ?? ''), { imageAis: req.body?.imageAis, photo: req.body?.photo }).job);
+  res.json(startDraftsFromPicks(String(req.body?.id ?? ''), { imageAis: req.body?.imageAis, photo: req.body?.photo, section: req.body?.section }).job);
 }));
 
 // ?id=: the current or most recent Generate Packaging batch for this writing, or null.

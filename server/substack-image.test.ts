@@ -47,13 +47,13 @@ describe('what the AI is asked', () => {
     expect(prompt).toContain('Some text.');
     expect(prompt).toContain('1.91:1');
     expect(prompt).toContain('3:2');
-    expect(prompt).toContain('Do not include a real person');
+    expect(prompt).toContain('never as a close-up of one person');
     expect(prompt).toContain('01.png');
   });
 
   it('asks for John\'s exact face only when a photo is sent', () => {
     expect(firstImageRequest('Grief', 'x', true, '01.png')).toContain('IDENTITY REFERENCE');
-    expect(firstImageRequest('Grief', 'x', true, '01.png')).not.toContain('Do not include a real person');
+    expect(firstImageRequest('Grief', 'x', true, '01.png')).not.toContain('never as a close-up of one person');
   });
 
   it('leaves out the end of a very long post', () => {

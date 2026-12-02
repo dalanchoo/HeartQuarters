@@ -74,7 +74,7 @@ describe('a pick as a package', () => {
     expect(request).toContain('"Why Hyperbole Hurts"');
     expect(request).toContain('Words on the picture, exactly: We always work late.');
     expect(request).toContain('A tired team.');
-    expect(request).toContain('Do not include a real person');
+    expect(request).toContain('never as a close-up of one person');
     expect(packagingImageRequest({ Title: 'T', 'Thumbnail Text': '', 'Thumbnail Idea': '' }, 'x', true, '01.png')).toContain('No words on the picture.');
   });
 
@@ -87,7 +87,7 @@ describe('a pick as a package', () => {
 describe('Make Drafts from the top 3', () => {
   it('makes a draft for every package and image AI, each with its text and thumbnail', async () => {
     savePicks();
-    const { job, finished } = startDraftsFromPicks(ID, { imageAis: ['codex', 'gemini'], photo: 'Calm/Me.jpg' }, { make: fakeMake(), shape, now: new Date(2026, 11, 1) });
+    const { job, finished } = startDraftsFromPicks(ID, { imageAis: ['codex', 'gemini'], photo: 'Calm/Me.jpg', section: 'My Journey' }, { make: fakeMake(), shape, now: new Date(2026, 11, 1) });
     expect(job.state).toBe('making');
     await finished;
     expect(job.state).toBe('done');
@@ -106,6 +106,22 @@ describe('Make Drafts from the top 3', () => {
     expect(asked[0].prompt).toContain('speech bubble over a tired team');
     expect(asked[0].photo).toBe(path.join(config.expressionsDir, 'Calm', 'Me.jpg'));
     expect(text('V01', 'Substack.md')).toBe('## Title\nOld\n'); // the first version is untouched
+  });
+
+  it('puts John’s face only in a My Journey post, and then needs a photo', async () => {
+    savePicks(1);
+    expect(() => startDraftsFromPicks(ID, { imageAis: ['codex'], section: 'My Journey' }, { make: fakeMake(), shape })).toThrow(/Choose your face/);
+    const wisdom = startDraftsFromPicks(ID, { imageAis: ['codex'], photo: 'Calm/Me.jpg', section: 'My Wisdom' }, { make: fakeMake(), shape });
+    await wisdom.finished;
+    expect(asked[0].photo).toBeUndefined(); // the photo is ignored outside My Journey
+    expect(asked[0].prompt).toContain('never as a close-up of one person');
+    expect(asked[0].prompt).not.toContain('THE IDENTITY REFERENCE');
+    asked.length = 0;
+    const folderSection = startDraftsFromPicks(ID, { imageAis: ['codex'], photo: 'Calm/Me.jpg' }, { make: fakeMake(), shape }); // no section chosen: the folder's (My Wisdom)
+    await folderSection.finished;
+    expect(asked[0].photo).toBeUndefined();
+    asked.length = 0;
+    await startDraftsFromPicks(ID, { imageAis: [], section: 'My Journey' }, { make: fakeMake(), shape }).finished; // text only needs no face
   });
 
   it('needs the top 3 first', () => {
@@ -161,7 +177,7 @@ describe('changing a draft’s thumbnail', () => {
 describe('a draft whose thumbnail never arrived', () => {
   it('makes one from the title, words and idea in its Substack.md, with the face its last try used', async () => {
     savePicks(1);
-    const failing = startDraftsFromPicks(ID, { imageAis: ['gemini'], photo: 'Calm/Me.jpg' }, { make: fakeMake('gemini'), shape });
+    const failing = startDraftsFromPicks(ID, { imageAis: ['gemini'], photo: 'Calm/Me.jpg', section: 'My Journey' }, { make: fakeMake('gemini'), shape });
     await failing.finished;
     expect(failing.job.drafts[0]).toMatchObject({ draft: 'D01', state: 'failed' });
     expect(fs.existsSync(packaging('D01', 'Thumbnail', 'Thumbnail.png'))).toBe(false);
