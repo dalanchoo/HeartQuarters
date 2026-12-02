@@ -1585,3 +1585,5 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 /* The Choose button is at the top of a package card, where it can be reached without scrolling the card. */
 .top-pick-actions { margin-bottom: 0.4rem; }
 .make-drafts { margin: 0 0 0.8rem; }
+/* A package written for the other kind of post is faded: it needs a new brief. */
+.top-pick.out-of-date > :not(.error) { opacity: 0.55; }

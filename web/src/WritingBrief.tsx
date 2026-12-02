@@ -127,26 +127,28 @@ export function WritingBrief({ id, onChanged, onDrafts }: { id: string; onChange
       {job?.kept && <p className="muted small-text">The earlier brief was kept as {job.kept}.</p>}
       {job?.error && <p className="error">{job.error}</p>}
       {error && <p className="error">{error}</p>}
-      {state.picks && <TopPackages id={id} section={section} madeFor={state.section} picks={state.picks} photos={state.photos ?? []} chosen={chosen} busy={busy} onChoose={choose} onDrafts={onDrafts} onChanged={() => void load()} />}
+      {state.picks && <TopPackages id={id} section={section} picks={state.picks} photos={state.photos ?? []} chosen={chosen} busy={busy} onChoose={choose} onDrafts={onDrafts} onChanged={() => void load()} />}
     </div>
   );
 }
 
 /** The top 3 packages, as cards: the title and its thumbnail as a pair, and the Substack text that goes with them. */
-function TopPackages({ id, section, madeFor, picks, photos, chosen, busy, onChoose, onDrafts, onChanged }: { id: string; section: string; madeFor: string | null; picks: BriefPick[]; photos: (string | null)[]; chosen: number | null; busy: boolean; onChoose: (index: number) => void; onDrafts?: (first?: string) => Promise<void>; onChanged: () => void }) {
+function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDrafts, onChanged }: { id: string; section: string; picks: BriefPick[]; photos: (string | null)[]; chosen: number | null; busy: boolean; onChoose: (index: number) => void; onDrafts?: (first?: string) => Promise<void>; onChanged: () => void }) {
   const face = section === 'My Journey';
-  // The brief and top 3 describe John in the picture or not, depending on the section they were written for (older ones assumed he is in it).
-  const wroteFace = (madeFor ?? 'My Journey') === 'My Journey';
-  const stale = wroteFace !== face;
+  // A package describes John in the picture or not, depending on the section it was written for (older ones assumed he is in it).
+  const writtenForFace = (p: BriefPick) => (p.substack?.section ?? 'My Journey') === 'My Journey';
+  const outOfDate = (p: BriefPick) => writtenForFace(p) !== face;
+  const stale = picks.some(outOfDate);
   const query = (index: number) => `id=${encodeURIComponent(id)}&index=${index}`;
   return (
     <div className="top-picks">
       <h4>Top 3 Packages <span className="muted small-text">· {section}: {face ? 'your face is on the thumbnail' : 'no face on the thumbnail'}</span></h4>
-      {stale && <p className="error small-text" role="alert">The brief and these packages were written for a post {wroteFace ? 'with your face on the thumbnail' : 'with no face on the thumbnail'}, but this post is now set to {section}. Use Write New Brief so the AIs write them for {section}. Make Drafts waits until you do.</p>}
+      {stale && <p className="error small-text" role="alert">Use Write New Brief to update the out-of-date packages for {section}. Make Drafts waits until you do.</p>}
       <MakeDrafts id={id} section={section} count={picks.length} blocked={stale} onDrafts={onDrafts} />
       <div className="top-picks-grid">
         {picks.map((p, i) => (
-          <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}`}>
+          <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}${outOfDate(p) ? ' out-of-date' : ''}`}>
+            {outOfDate(p) && <p className="error small-text">Out of date: written for a post {writtenForFace(p) ? 'with your face on the thumbnail' : 'with no face on the thumbnail'}, but this post is now {section}.</p>}
             <div className="top-pick-actions"><button className="small" disabled={busy || chosen === i} onClick={() => onChoose(i)}>{face ? (chosen === i ? 'Choosing Its Photo Below' : 'Choose Its Photo') : chosen === i ? 'Chosen' : 'Choose'}</button></div>
             <div className="top-pick-text">
               {p.thumbnailText ? <ThumbnailWords text={p.thumbnailText} accent={p.accent} /> : <span className="muted small-text">No words on the thumbnail</span>}
