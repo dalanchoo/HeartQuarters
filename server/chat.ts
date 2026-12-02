@@ -87,7 +87,35 @@ export interface VideoPart {
 }
 
 export type ChatAskResult = string | { text: string; generatedImages?: string[]; sessionId?: string };
-export interface ChatAskOptions { sessionId?: string; isResume?: boolean }
+export interface ChatAskOptions { sessionId?: string; isResume?: boolean; /** Let the AI read John's Video Projects and Writing folders (read only). */ browse?: boolean }
+
+/** The folders an AI may read when John lets it browse his content: his video projects and his writing. */
+export function contentRoots(): string[] {
+  return [config.videoProjectsDir, config.writingDir].filter((dir) => !!dir && fs.existsSync(dir));
+}
+
+/**
+ * The extra settings that let an AI read (and only read) those folders. Claude gets only its Read, Glob and Grep tools. Gemini is put
+ * in plan mode, because without it Gemini can write into any folder it is given. Codex already reads the disk and writes only in its
+ * own working folder.
+ */
+export function browseArgs(ai: AiId, roots: string[] = contentRoots()): { tools: string[]; extra: string[] } {
+  if (ai === 'claude') return { tools: ['Read,Glob,Grep'], extra: roots.flatMap((dir) => ['--add-dir', dir]) };
+  if (ai === 'gemini') return { tools: [], extra: ['--mode', 'plan', ...roots.flatMap((dir) => ['--add-dir', dir])] };
+  return { tools: [], extra: [] };
+}
+
+/** Tells an AI where John's content is and that it is for reading only. */
+export function contentNote(roots: string[] = contentRoots()): string {
+  return [
+    "--- JOHN'S CONTENT YOU CAN READ ---",
+    'You may read these folders to answer. They are read only: never create, change, move or delete anything in them.',
+    ...roots.map((dir) => `- ${dir}`),
+    'Video Projects: one folder per video ("NNN - Title"), with Longform and Shorts folders inside. Each has About This Video.json, the script (.docx), Subtitles (transcripts as .srt and .txt), Packaging (versions V01, V02 and drafts, with Title, Description and Thumbnail files), Analytics and Exports. Ignore the large video and audio files.',
+    'Writing: Writing\\<My Journey, My Wisdom or My Reflections>\\<post>, with the draft (.docx), Packaging versions and drafts (Substack.md), and Media pictures.',
+    'Search by name and read only what the question needs.',
+  ].join('\n');
+}
 export type AskChatAi = (ai: AiId, prompt: string, cwd: string, images?: string[], opts?: ChatAskOptions) => Promise<ChatAskResult>;
 
 interface ChatSession {
@@ -909,11 +937,12 @@ export const askChatAi: AskChatAi = async (ai, prompt, cwd, images = [], opts = 
   const beforeCwd = new Set(fs.readdirSync(cwd));
   const claudeSessionId = ai === 'claude' ? (opts.sessionId || randomUUID()) : '';
 
+  const browse = opts.browse ? browseArgs(ai) : { tools: [] as string[], extra: [] as string[] };
   const args = ai === 'codex'
     ? ['exec', ...(opts.isResume && opts.sessionId ? ['resume', opts.sessionId] : []), '--skip-git-repo-check', ...CODEX_STANDARD_TIER, ...modelArgs, '-c', 'sandbox_mode="workspace-write"', '--json', '-o', output, '-', ...images.flatMap((image) => ['-i', image])]
     : ai === 'claude'
-      ? ['-p', ...(opts.isResume && opts.sessionId ? ['--resume', opts.sessionId] : ['--session-id', claudeSessionId]), ...modelArgs, '--output-format', 'json', '--permission-mode', 'default', '--allowedTools', 'Read']
-      : [...gemini.args, ...(opts.isResume && opts.sessionId ? ['--conversation', opts.sessionId] : []), ...modelArgs, '--sandbox', '--add-dir', cwd, '--settings', JSON.stringify({ toolPermission: 'proceed-in-sandbox', enableTerminalSandbox: true, permissions: { allow: ['read_file(*)'] } }), '--print-timeout', '1200s'];
+      ? ['-p', ...(opts.isResume && opts.sessionId ? ['--resume', opts.sessionId] : ['--session-id', claudeSessionId]), ...modelArgs, '--output-format', 'json', '--permission-mode', 'default', '--allowedTools', ...(browse.tools.length ? browse.tools : ['Read']), ...browse.extra]
+      : [...gemini.args, ...(opts.isResume && opts.sessionId ? ['--conversation', opts.sessionId] : []), ...modelArgs, '--sandbox', '--add-dir', cwd, ...browse.extra, '--settings', JSON.stringify({ toolPermission: 'proceed-in-sandbox', enableTerminalSandbox: true, permissions: { allow: ['read_file(*)'] } }), '--print-timeout', '1200s'];
 
   const res = await runAiProcess(cmd, [...prefix, ...args], {
     cwd,
@@ -966,6 +995,7 @@ export async function sendChatMessage(
   rawMessage: unknown,
   rawFiles: unknown = [],
   ask: AskChatAi = askChatAi,
+  browse = false,
 ): Promise<ChatThread> {
   if (!isAiId(rawAi)) throw new Error('Choose Claude, ChatGPT, or Gemini.');
   if (rawMessage !== undefined && typeof rawMessage !== 'string') throw new Error('Type a message first.');
@@ -1081,9 +1111,10 @@ export async function sendChatMessage(
     const prompt = canResume
       ? buildChatResumePrompt(message, newFilesCopied, extractedDocx, missedMessages)
       : buildChatPrompt(historyBefore, message, files, rawAi, copiedFiles, extractedDocx);
-    const rawResult = await ask(rawAi, prompt, work, sentImages, {
+    const rawResult = await ask(rawAi, browse ? `${contentNote()}\n\n${prompt}` : prompt, work, sentImages, {
       sessionId: canResume ? prevSession.sessionId : undefined,
       isResume: canResume,
+      ...(browse ? { browse: true } : {}),
     });
     const rawText = (typeof rawResult === 'string' ? rawResult : rawResult.text).trim();
     const returnedSessionId = typeof rawResult === 'string' ? undefined : rawResult.sessionId;

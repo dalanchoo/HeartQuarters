@@ -1621,3 +1621,5 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .script-image-choice { display: grid; gap: 0.2rem; width: 9rem; padding: 0.3rem; text-align: left; }
 .script-image-choice img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; }
 .script-image-choice span { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-attach-actions { align-items: center; }
+.chat-browse { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }

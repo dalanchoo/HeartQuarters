@@ -6,10 +6,13 @@ import { appDir, config } from './config';
 import {
   attachLinkToChat,
   attachVideoPartToChat,
+  browseArgs,
   buildChatPrompt,
   CHAT_DIR,
   CHAT_FILES_DIR,
   chatFilePath,
+  contentNote,
+  contentRoots,
   clearChat,
   createChat,
   createFolder,
@@ -475,5 +478,40 @@ describe('full-screen multi-AI chat', () => {
     stale.index.chats[0].title = 'Stale Overwrite';
     expect(() => saveIndex(stale.index, stale.original)).toThrow(/changed elsewhere/);
     expect(listChats().chats[0].title).toBe('Renamed Elsewhere');
+  });
+});
+
+describe('letting the AIs read the content', () => {
+  it('gives Claude and Gemini only read access to the video and writing folders, and Codex nothing extra', () => {
+    const roots = ['D:\Projects', 'D:\Writing'];
+    expect(browseArgs('claude', roots)).toEqual({ tools: ['Read,Glob,Grep'], extra: ['--add-dir', 'D:\Projects', '--add-dir', 'D:\Writing'] });
+    // Gemini can write into any folder it is given, unless it is in plan mode.
+    expect(browseArgs('gemini', roots)).toEqual({ tools: [], extra: ['--mode', 'plan', '--add-dir', 'D:\Projects', '--add-dir', 'D:\Writing'] });
+    expect(browseArgs('codex', roots)).toEqual({ tools: [], extra: [] });
+  });
+
+  it('knows the folders that exist, and tells the AI where they are and that they are read only', () => {
+    const savedWriting = config.writingDir;
+    config.writingDir = path.join(root, 'NoWriting'); // a folder that is not there is left out
+    try {
+      expect(contentRoots()).toEqual([config.videoProjectsDir]);
+    } finally {
+      config.writingDir = savedWriting;
+    }
+    const note = contentNote(['D:\Projects']);
+    expect(note).toContain('D:\Projects');
+    expect(note).toContain('read only');
+    expect(note).toContain('never create, change, move or delete');
+  });
+
+  it('sends the note and the browse option only when John asks for it', async () => {
+    const seen: { prompt: string; browse?: boolean }[] = [];
+    const ask = async (_ai: string, prompt: string, _cwd: string, _images?: string[], opts?: { browse?: boolean }) => { seen.push({ prompt, browse: opts?.browse }); return 'ok'; };
+    const first = await sendChatMessage(null, 'claude', 'Which video is about grief?', [], ask, true);
+    await sendChatMessage(first.id, 'codex', 'And what about this one?', [], ask, false);
+    expect(seen[0].browse).toBe(true);
+    expect(seen[0].prompt).toContain("JOHN'S CONTENT YOU CAN READ");
+    expect(seen[1].browse).toBeUndefined();
+    expect(seen[1].prompt).not.toContain("JOHN'S CONTENT YOU CAN READ");
   });
 });

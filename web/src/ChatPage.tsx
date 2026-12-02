@@ -47,6 +47,17 @@ function chatIdFromHash(): string {
   }
 }
 
+const BROWSE_KEY = 'hq-chat-browse';
+
+/** Whether John lets the AIs read his videos and writing (on until he turns it off). */
+function loadBrowse(): boolean {
+  try {
+    return localStorage.getItem(BROWSE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 function loadSidebarOpen(): boolean {
   try {
     return localStorage.getItem(SIDEBAR_KEY) !== 'false';
@@ -84,6 +95,7 @@ export function ChatPage() {
   const [thread, setThread] = useState<ChatThread | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(loadSidebarOpen);
   const [draft, setDraft] = useState('');
+  const [browse, setBrowse] = useState(loadBrowse);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [composeHeight, setComposeHeight] = useState<number | null>(loadComposeHeight);
   const composeDrag = useRef<{ y: number; height: number; pointerId: number } | null>(null);
@@ -493,6 +505,7 @@ export function ChatPage() {
         ai,
         message: draft,
         files: uploadedNames,
+        browse,
       });
       loadEpoch.current++;
       setThread(updated);
@@ -955,6 +968,10 @@ export function ChatPage() {
                 })}
               </div>
               <div className="chat-attach-actions">
+                <label className="chat-browse small-text" title="The AIs can read your Video Projects and Writing folders (they cannot change anything). Gemini may not be able to make images while this is on.">
+                  <input type="checkbox" checked={browse} disabled={!!asking} onChange={(e) => { setBrowse(e.target.checked); try { localStorage.setItem(BROWSE_KEY, String(e.target.checked)); } catch { /* ignore */ } }} />
+                  Let the AIs read my videos and writing
+                </label>
                 <input
                   ref={pickerRef}
                   type="file"
