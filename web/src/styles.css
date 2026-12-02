@@ -1573,3 +1573,7 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 
 /* The 1.91:1 area on a blurred 3:2 canvas: the sharp window is centred, 630 of the canvas's 800 pixels high. */
 .thumb-window { position: absolute; left: 0; right: 0; top: 10.625%; height: 78.75%; overflow: hidden; }
+/* The grey counts and dates after a collapsible section's title look the same everywhere (John, 2026-12-02): regular weight, 0.9rem. */
+.yt-section > summary .muted, .drafts > summary .muted, .brief-area > summary .muted { font-weight: 400; font-size: 0.9rem; }
+/* Room between a section's heading and the boxes inside it. */
+.generated-packages[open] > summary { margin-bottom: 0.7rem; }

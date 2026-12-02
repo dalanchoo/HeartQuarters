@@ -50,9 +50,12 @@ export function WritingConversations({ id, refreshKey, onChanged }: { id: string
   return (
     <>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="drafts-grid">
-        {[...list].reverse().map((c) => <WritingConversation key={c.conversation} id={id} conversation={c} onChange={() => void load()} />)}
-      </div>
+      <details className="yt-section generated-packages" open>
+        <summary>Generated Packages <span className="muted">{list.length} {list.length === 1 ? 'conversation' : 'conversations'} · {list.reduce((n, c) => n + c.images.length, 0)} images{working ? ' · some still being made' : ''}</span></summary>
+        <div className="drafts-grid">
+          {[...list].reverse().map((c) => <WritingConversation key={c.conversation} id={id} conversation={c} onChange={() => void load()} />)}
+        </div>
+      </details>
     </>
   );
 }

@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { appDir, config, safeResolve } from './config.js';
+import { appDir, config, safeResolve, type RootId } from './config.js';
 import { AI_NAMES, type AiId } from './ai.js';
 import { askAi, THUMBNAIL_EXPRESSION_GUIDANCE, type AskAi } from './brief.js';
 import { OPEN_MOUTH_TAGS, THUMBNAIL_PHOTO_ATTRIBUTES } from './expression-attribute-vocabulary.js';
@@ -170,7 +170,7 @@ export function pairShot(piece: string): { id: string } {
   return { id };
 }
 
-type RankingPhoto = { file: string; photo: string; category: string; starred: boolean; aiGenerated: boolean; madeForThisPair?: boolean; rating?: ExpressionPhoto['rating'] };
+export type RankingPhoto = { file: string; photo: string; category: string; starred: boolean; aiGenerated: boolean; madeForThisPair?: boolean; rating?: ExpressionPhoto['rating'] };
 
 export function rankingPrompt(pick: BriefPick, short: boolean, list: RankingPhoto[], skill: string): string {
   return [
@@ -232,9 +232,9 @@ function draftsOf(piece: string): string {
 const samePair = (ranking: PhotoRanking, pick: BriefPick) => ranking.title === pick.title && ranking.thumbnailText === pick.thumbnailText;
 
 /** Every saved ranking for a piece. The file used to hold one ranking; it now holds one per pair. */
-function readRankings(drafts: string): PhotoRanking[] {
+function readRankings(drafts: string, root: RootId = 'projects'): PhotoRanking[] {
   try {
-    const value = JSON.parse(readText(path.join(drafts, RANKING_FILE))) as { rankings?: PhotoRanking[] } & Partial<PhotoRanking>;
+    const value = JSON.parse(readText(path.join(drafts, RANKING_FILE), root)) as { rankings?: PhotoRanking[] } & Partial<PhotoRanking>;
     const all = Array.isArray(value.rankings) ? value.rankings : Array.isArray(value.ranked) ? [value as PhotoRanking] : [];
     return all.filter(r => r && typeof r.title === 'string' && Array.isArray(r.ranked));
   } catch {
@@ -256,8 +256,8 @@ function pairCandidates(piece: string, pick: BriefPick, deps: RankingDeps = {}) 
 /** The saved ranking for a given pair, or null. Asks no AI: it only checks whether the photos have changed. */
 export function readSavedRanking(piece: string, pick: BriefPick, deps: RankingDeps = {}): PhotoRanking | null {
   try {
-    const drafts = draftsOf(piece);
-    const ranking = readRankings(drafts).find(r => samePair(r, pick));
+    const drafts = deps.place?.drafts ?? draftsOf(piece);
+    const ranking = readRankings(drafts, deps.place?.root).find(r => samePair(r, pick));
     if (!ranking) return null;
     const photos = (deps.photos ?? (() => expressionIndex().photos))();
     const disliked = new Set(photos.filter(photo => photo.rating === 'disliked').map(photo => photo.path));
@@ -284,7 +284,20 @@ export function readRanking(piece: string, deps: RankingDeps = {}): PhotoRanking
   }
 }
 
+/**
+ * Where a ranking is kept and how the AI is asked. A video's by default (its Packaging\Drafts and the thumbnail wording);
+ * a Substack writing passes its own (substack-photo-ranking.ts).
+ */
+export interface RankingPlace {
+  drafts: string;
+  root: RootId;
+  /** The skill file the AI reads first. */
+  skill: string;
+  prompt: (pick: BriefPick, list: RankingPhoto[], skill: string) => string;
+}
+
 export interface RankingDeps {
+  place?: RankingPlace;
   ask?: AskAi;
   photos?: () => ExpressionPhoto[];
   starred?: () => string[];
@@ -295,7 +308,7 @@ export interface RankingDeps {
 /** Ranks the eligible photos for one pair, saves it into Photo Ranking.json, and returns the ranking. */
 export async function rankPair(piece: string, pick: BriefPick, deps: RankingDeps = {}, ai: AiId = 'claude', onCandidates?: (count: number) => void): Promise<PhotoRanking> {
   const ask = deps.ask ?? askAi;
-  const drafts = draftsOf(piece);
+  const drafts = deps.place?.drafts ?? draftsOf(piece);
   const candidates = pairCandidates(piece, pick, deps);
   if (!candidates.length) throw new Error("No eligible photos matched this pair's expression tags or folders. Thumbs-down photos, and photos marked as not having the gaze or mouth the pair asks for, are left out. Generate one for this pair from the Shot List.");
   onCandidates?.(candidates.length);
@@ -310,15 +323,15 @@ export async function rankPair(piece: string, pick: BriefPick, deps: RankingDeps
       fs.copyFileSync(await small(resolveExpressionPhoto(c.photo.path)), path.join(work, file));
       list.push({ file, photo: c.photo.path, category: c.photo.category.split('/').join(' > '), starred: c.starred, aiGenerated: c.aiGenerated, ...(c.madeForThisPair ? { madeForThisPair: true } : {}), rating: c.photo.rating });
     }
-    const skill = path.join(config.skillsDir, 'HMF_Skills', 'thumbnails-and-titles', 'SKILL.md');
+    const skill = deps.place?.skill ?? path.join(config.skillsDir, 'HMF_Skills', 'thumbnails-and-titles', 'SKILL.md');
     const short = /(^|\/)Shorts\//i.test(piece) || /^999 - Shorts\//i.test(piece);
     const aiPhotos = new Set(list.filter(c => c.aiGenerated).map(c => c.photo));
     // The photos go along as images too: ChatGPT only sees images attached to the request.
-    const ranked = rankingFromAnswer(await ask(ai, rankingPrompt(pick, short, list, skill), work, list.map(c => path.join(work, c.file))), list.map(c => c.photo), aiPhotos, AI_NAMES[ai]);
+    const ranked = rankingFromAnswer(await ask(ai, deps.place ? deps.place.prompt(pick, list, skill) : rankingPrompt(pick, short, list, skill), work, list.map(c => path.join(work, c.file))), list.map(c => c.photo), aiPhotos, AI_NAMES[ai]);
     const ranking: PhotoRanking = { title: pick.title, thumbnailText: pick.thumbnailText, ranked, cameraFirst: true, looked: list.length, at: new Date().toISOString(), by: AI_NAMES[ai], offered: list.map(c => c.photo) };
     // This pair's ranking replaces its last one; the other pairs' rankings are kept.
-    const rankings = [...readRankings(drafts).filter(r => !samePair(r, pick)), ranking];
-    writeFile(path.join(drafts, RANKING_FILE), JSON.stringify({ rankings }, null, 2) + '\n');
+    const rankings = [...readRankings(drafts, deps.place?.root).filter(r => !samePair(r, pick)), ranking];
+    writeFile(path.join(drafts, RANKING_FILE), JSON.stringify({ rankings }, null, 2) + '\n', undefined, deps.place?.root);
     return ranking;
   } finally {
     try { fs.rmSync(work, { recursive: true, force: true }); } catch { /* ignore temp cleanup */ }

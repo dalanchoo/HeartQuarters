@@ -57,8 +57,13 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   replaced Thumbnail Changes. Copy to Expression Inbox is not offered for a writing. Section decides the face (John,
   2026-12-02): Generate Packaging asks which section the post goes in (starts as its folder); only My Journey has John's
   face on its thumbnail (Make Drafts then needs a photo), the others never do and the prompts leave expressions out; a
-  thumbnail may show people in a scene but never a close-up that could be taken for John (`NO_FACE_RULE`). Next: photo
-  ranking and the picker per package (step 2).
+  thumbnail may show people in a scene but never a close-up that could be taken for John (`NO_FACE_RULE`). Step 2 done
+  (John, 2026-12-02): in a My Journey post, Choose on a package shows the video's photo ranking and picker for it
+  (`web/src/PhotoPicker.tsx`, shared with the video's; `server/substack-photo-ranking.ts`, which reuses
+  `photo-ranking.ts` with a `RankingPlace`). John's pick per package is `PackagingDraftsPackage Photos.json`; Make
+  Drafts uses a package's pick, else its top-ranked photo (ranked then, in parallel), and a package with no suitable
+  photo gets its drafts without a thumbnail. Not built: Shot List "Generate a Look" for a writing. Next: related
+  videos' titles, thumbnail words and stats as context for the brief.
 - **A writing can use a related video's thumbnail (2026-12-01).** Compare Thumbnails (on the Substack page, after
   Versions) shows the writing's version thumbnails and each related Longform's newest version that has one, one or
   two at a time, always as the whole image (John, 2026-12-01: there is no Show Full Frame switch) with outlines of

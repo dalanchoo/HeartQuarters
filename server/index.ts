@@ -20,6 +20,7 @@ import { writingImages } from './substack-image.js';
 import { changeDraftImage, makeDraftThumbnail } from './substack-draft-image.js';
 import { packagingBatch, startDraftsFromPicks } from './substack-batch.js';
 import { readWritingBrief, substackSubject } from './substack-brief.js';
+import { choosePackagePhoto, packagePhotos, readWritingRanking, startWritingRanking } from './substack-photo-ranking.js';
 import { readRelatedProjects, relatedWritingCount, setRelatedProject } from './related-projects.js';
 import { assessmentJob, parseAssessmentAis, startAssessment } from './expression-assessment.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
@@ -559,7 +560,24 @@ app.post('/api/writing/packaging/use-video-thumbnail', handle(async (req, res) =
 
 // ?id=: a writing's brief like a video's: what it would be made from, the job, Brief.md, the top 3 and the choice.
 app.get('/api/writing/brief', handle((req, res) => {
-  res.json(readWritingBrief(String(req.query.id ?? '')));
+  const id = String(req.query.id ?? '');
+  res.json({ ...readWritingBrief(id), photos: packagePhotos(id) });
+}));
+
+// ?id=&index=: the saved photo ranking for one of the top 3 packages, and whether an AI is ranking now. See substack-photo-ranking.ts.
+app.get('/api/writing/brief/ranking', handle((req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(readWritingRanking(String(req.query.id ?? ''), Number(req.query.index)));
+}));
+
+// { id, index, ai }: the AI ranks the photos of John that fit package `index`, in the background.
+app.post('/api/writing/brief/rank-photos', handle((req, res) => {
+  res.json(startWritingRanking(String(req.body?.id ?? ''), req.body?.index, undefined, parseAi(req.body?.ai ?? 'claude')).job);
+}));
+
+// { id, index, photo }: John picks a photo of himself (an expressions-library path) for package `index`.
+app.post('/api/writing/brief/photo', handle((req, res) => {
+  res.json(choosePackagePhoto(String(req.body?.id ?? ''), req.body?.index, req.body?.photo));
 }));
 
 // { id, notes, plan }: the plan's first AI writes the packaging brief from the post, the others review it, then its picker picks the top 3 packages, in the background. (No vidIQ: a writing has none.)
@@ -614,7 +632,7 @@ app.get('/api/writing/discussion/image', handle((req, res) => {
 // { id, imageAis, photo }: Make Drafts from the writing's top 3 packages: each package and each chosen image AI ("codex",
 // "gemini", both or neither) is a packaging draft (D01...) with its text and thumbnail, saved in the background.
 app.post('/api/writing/packaging/make-drafts', handle((req, res) => {
-  res.json(startDraftsFromPicks(String(req.body?.id ?? ''), { imageAis: req.body?.imageAis, photo: req.body?.photo, section: req.body?.section }).job);
+  res.json(startDraftsFromPicks(String(req.body?.id ?? ''), { imageAis: req.body?.imageAis, photo: req.body?.photo, section: req.body?.section, rankAi: req.body?.rankAi }).job);
 }));
 
 // ?id=: the current or most recent Generate Packaging batch for this writing, or null.

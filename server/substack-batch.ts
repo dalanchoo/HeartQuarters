@@ -14,6 +14,9 @@ import { appendText } from './safe-files.js';
 import { installDraftThumbnail } from './substack-draft-image.js';
 import { packagingImageRequest, startWritingImage } from './substack-image.js';
 import { hasFace, packageFromPick, readWritingBrief, sectionOf } from './substack-brief.js';
+import { photoForPackage } from './substack-photo-ranking.js';
+import { parseAi, type AiId } from './ai.js';
+import type { RankingDeps } from './photo-ranking.js';
 import { saveOptionDraft } from './substack-packaging.js';
 import { shapeThumbnail, type Shape } from './substack-thumbnail.js';
 
@@ -25,6 +28,8 @@ export interface PackagingBatchDraft {
   title: string;
   /** The AI making its thumbnail, or null when only the text was asked for. */
   ai: ImageAi | null;
+  /** John's photo used for its thumbnail (an expressions-library path), when it has his face. */
+  photo?: string;
   state: 'making' | 'done' | 'failed';
   error?: string;
 }
@@ -34,10 +39,12 @@ export interface PackagingBatchJob {
   imageAis: ImageAi[];
   state: 'making' | 'done' | 'failed';
   drafts: PackagingBatchDraft[];
+  /** True while the AI is choosing a photo of John for each package that has none picked (My Journey only). */
+  choosing?: boolean;
   error?: string;
 }
 
-export interface PackagingBatchDeps { make?: MakeImage; shape?: Shape; now?: Date }
+export interface PackagingBatchDeps { make?: MakeImage; shape?: Shape; now?: Date; rank?: RankingDeps }
 
 const jobs = new Map<string, PackagingBatchJob>();
 
@@ -56,17 +63,17 @@ export function parseImageAis(value: unknown): ImageAi[] {
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * Starts making the drafts in the background. `photo`: an expressions-library photo of John's face for the thumbnails, or
- * none. `finished` settles when every draft is done.
+ * Starts making the drafts in the background. A My Journey post has John's face: each package uses the photo John picked
+ * for it, else the top of its photo ranking (ranked now when it has none; `rankAi` ranks). `photo` overrides that for
+ * every package. Other sections never have his face. `finished` settles when every draft is done.
  */
-export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; photo?: unknown; section?: unknown }, deps: PackagingBatchDeps = {}): { job: PackagingBatchJob; finished: Promise<void> } {
+export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; photo?: unknown; section?: unknown; rankAi?: unknown }, deps: PackagingBatchDeps = {}): { job: PackagingBatchJob; finished: Promise<void> } {
   if (jobs.get(id)?.state === 'making') throw new Error('Drafts are already being made for this writing.');
   const imageAis = parseImageAis(input.imageAis);
-  // Only a My Journey post has John's face: it needs one of his photos. Any other section never gets one.
+  // Only a My Journey post has John's face. Any other section never gets one.
   const face = hasFace(sectionOf(input.section, id));
-  const chosen = typeof input.photo === 'string' ? input.photo : '';
-  if (face && imageAis.length && !chosen) throw new Error('Choose your face for a My Journey post.');
-  const photo = face ? chosen : '';
+  const chosen = face && typeof input.photo === 'string' ? input.photo : '';
+  const rankAi: AiId = parseAi(input.rankAi ?? 'claude');
   const picks = readWritingBrief(id).picks;
   if (!picks?.length) throw new Error('Write the brief and pick the top 3 first.');
   const make = deps.make ?? makeImage;
@@ -75,6 +82,11 @@ export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; ph
   const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const job: PackagingBatchJob = { id, imageAis, state: 'making', drafts: [] };
   jobs.set(id, job);
+  // The photo for each package, found together: John's pick, else the top of its ranking.
+  const findPhotos = face && imageAis.length > 0 && !chosen;
+  type Found = { photo?: string; error?: string };
+  const photos: Promise<Found>[] = picks.map((_, index) => (findPhotos ? photoForPackage(id, index, rankAi, deps.rank).then((p): Found => ({ photo: p }), (e: unknown): Found => ({ error: message(e) })) : Promise.resolve<Found>({ photo: chosen })));
+  if (findPhotos) { job.choosing = true; void Promise.all(photos).then(() => { job.choosing = false; }); }
 
   const finished = (async () => {
     for (const [index, pick] of picks.entries()) {
@@ -88,10 +100,13 @@ export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; ph
         job.drafts.push(entry);
         return { ai, entry };
       });
+      const found = await photos[index];
       await Promise.all(started.map(async ({ ai, entry }) => {
         if (!ai) return;
         try {
-          const { job: imageJob, finished: thumbnailDone } = startWritingImage(id, ai, photo, make, {
+          if (found.error) throw new Error(found.error);
+          if (found.photo) entry.photo = found.photo;
+          const { job: imageJob, finished: thumbnailDone } = startWritingImage(id, ai, found.photo ?? '', make, {
             draft: entry.draft,
             request: (_title, text, hasPhoto, out) => packagingImageRequest(option.fields, text, hasPhoto, out),
             onImage: ({ image }) => installDraftThumbnail(id, entry.draft, image, shape, now),

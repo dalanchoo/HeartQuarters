@@ -5,6 +5,8 @@ import { config } from './config';
 import type { MakeImage } from './image-ai';
 import { buildDocx } from './script';
 import { packagingBatch, parseImageAis, startDraftsFromPicks } from './substack-batch';
+import type { AskAi } from './brief';
+import { choosePackagePhoto } from './substack-photo-ranking';
 import { packageFromPick } from './substack-brief';
 import { changeDraftImage, makeDraftThumbnail } from './substack-draft-image';
 import { packagingImageRequest } from './substack-image';
@@ -108,9 +110,8 @@ describe('Make Drafts from the top 3', () => {
     expect(text('V01', 'Substack.md')).toBe('## Title\nOld\n'); // the first version is untouched
   });
 
-  it('puts John’s face only in a My Journey post, and then needs a photo', async () => {
+  it('puts John’s face only in a My Journey post', async () => {
     savePicks(1);
-    expect(() => startDraftsFromPicks(ID, { imageAis: ['codex'], section: 'My Journey' }, { make: fakeMake(), shape })).toThrow(/Choose your face/);
     const wisdom = startDraftsFromPicks(ID, { imageAis: ['codex'], photo: 'Calm/Me.jpg', section: 'My Wisdom' }, { make: fakeMake(), shape });
     await wisdom.finished;
     expect(asked[0].photo).toBeUndefined(); // the photo is ignored outside My Journey
@@ -122,6 +123,32 @@ describe('Make Drafts from the top 3', () => {
     expect(asked[0].photo).toBeUndefined();
     asked.length = 0;
     await startDraftsFromPicks(ID, { imageAis: [], section: 'My Journey' }, { make: fakeMake(), shape }).finished; // text only needs no face
+  });
+
+  it('gives a My Journey package the photo John picked, else its top-ranked photo, and says when none suits', async () => {
+    savePicks(3);
+    for (const n of ['A', 'B']) { fs.mkdirSync(path.join(config.expressionsDir, 'Composure', 'Calm'), { recursive: true }); fs.writeFileSync(path.join(config.expressionsDir, 'Composure', 'Calm', `${n}.jpg`), 'face'); }
+    const library = ['A', 'B'].map((n) => ({ path: `Composure/Calm/${n}.jpg`, name: `${n}.jpg`, category: 'Composure/Calm', tags: [] }));
+    const ask: AskAi = async (_ai, _prompt, cwd) => (fs.readdirSync(cwd).length === 0 ? '' : JSON.stringify({ ranked: pick3.ranked }));
+    const pick3 = { ranked: [{ photo: 'Composure/Calm/B.jpg', why: 'calm' }] };
+    const rank = { ask, small: async (full: string) => full, photos: () => library, starred: () => [] as string[], shots: () => [] };
+    choosePackagePhoto(ID, 0, 'Composure/Calm/A.jpg'); // package 1: John's own pick
+    const run = startDraftsFromPicks(ID, { imageAis: ['codex'], section: 'My Journey' }, { make: fakeMake(), shape, rank });
+    expect(run.job.choosing).toBe(true);
+    await run.finished;
+    expect(run.job.choosing).toBe(false);
+    expect(run.job.drafts.map((d) => [d.draft, d.photo, d.state])).toEqual([['D01', 'Composure/Calm/A.jpg', 'done'], ['D02', 'Composure/Calm/B.jpg', 'done'], ['D03', 'Composure/Calm/B.jpg', 'done']]);
+    expect(asked.map((a) => a.photo)).toEqual([path.join(config.expressionsDir, 'Composure', 'Calm', 'A.jpg'), path.join(config.expressionsDir, 'Composure', 'Calm', 'B.jpg'), path.join(config.expressionsDir, 'Composure', 'Calm', 'B.jpg')]);
+
+    asked.length = 0;
+    pick3.ranked = [];
+    fs.rmSync(packaging('Drafts', 'Photo Ranking.json'));
+    const none = startDraftsFromPicks(ID, { imageAis: ['codex'], section: 'My Journey' }, { make: fakeMake(), shape, rank: { ...rank, ask: async () => JSON.stringify({ ranked: [] }) } });
+    await none.finished;
+    expect(none.job.drafts.map((d) => [d.photo, d.state])).toEqual([['Composure/Calm/A.jpg', 'done'], [undefined, 'failed'], [undefined, 'failed']]);
+    expect(none.job.drafts[1].error).toMatch(/found no suitable photo/);
+    expect(text('D05', 'Notes.md')).toContain("Thumbnail by ChatGPT didn't finish");
+    expect(asked).toHaveLength(1); // only package 1 had a photo to make a thumbnail with
   });
 
   it('needs the top 3 first', () => {
