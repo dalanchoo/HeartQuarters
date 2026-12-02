@@ -71,12 +71,15 @@ export function parseBatchAis(value: unknown): ImageAi[] {
  * Starts generating thumbnails for every pair in Picks.json using the selected `ais` (ChatGPT, Gemini, or both).
  * Runs one pair at a time (selected AIs in parallel per pair) so neither AI is hit with 3 image calls at once.
  */
-export function startBatchThumbnails(piece: string, ai: AiId = 'claude', deps: BatchThumbDeps = {}, ais: ImageAi[] = ['codex', 'gemini']): { job: BatchThumbJob; finished: Promise<void> } {
+export function startBatchThumbnails(piece: string, ai: AiId = 'claude', deps: BatchThumbDeps = {}, ais: ImageAi[] = ['codex', 'gemini'], only?: unknown): { job: BatchThumbJob; finished: Promise<void> } {
   const selected = parseBatchAis(ais);
   const drafts = draftsOf(piece);
   if (batchJobs.get(piece)?.state === 'working') throw new Error('Already generating drafts for all pairs on this video.');
   const picks = readPicks(readable(path.join(drafts, PICKS_FILE)));
   if (!picks?.length) throw new Error('Write a brief and pick the top 3 pairs first.');
+  // `only`: just these pairs (numbered from 0); left out, all of them.
+  const wanted = Array.isArray(only) ? new Set(only.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < picks.length)) : null;
+  if (wanted && !wanted.size) throw new Error('That is not one of the top 3 pairs.');
   const make = deps.make ?? makeImage;
   const rankingDeps = deps.ranking ?? {};
   const job: BatchThumbJob = {
@@ -84,13 +87,13 @@ export function startBatchThumbnails(piece: string, ai: AiId = 'claude', deps: B
     ai,
     ais: selected,
     state: 'working',
-    pairs: picks.map((p, index) => ({ index, title: p.title, thumbnailText: p.thumbnailText, state: 'pending' })),
+    pairs: picks.flatMap((p, index) => (!wanted || wanted.has(index) ? [{ index, title: p.title, thumbnailText: p.thumbnailText, state: 'pending' as const }] : [])),
   };
   batchJobs.set(piece, job);
 
   const finished = (async () => {
-    for (const [i, pick] of picks.entries()) {
-      const pair = job.pairs[i];
+    for (const pair of job.pairs) {
+      const pick = picks[pair.index];
       pair.state = 'ranking';
       let photo: string | null = null;
       try {

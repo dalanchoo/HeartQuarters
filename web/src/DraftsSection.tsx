@@ -230,10 +230,11 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
     return () => { active = false; clearInterval(timer); };
   }, [batch?.state, piece]);
   const selectedAis = [...(useCodex ? ['codex' as const] : []), ...(useGemini ? ['gemini' as const] : [])];
-  const makeAll = () => {
+  /** Makes the drafts of every pair, or of the pairs numbered from 0 in `only`. */
+  const makeAll = (only?: number[]) => {
     if (!selectedAis.length) return;
     setError('');
-    postJson<BatchThumbJob>('/api/thumbs/make-all', { piece, ai: rankAi, ais: selectedAis }).then(
+    postJson<BatchThumbJob>('/api/thumbs/make-all', { piece, ai: rankAi, ais: selectedAis, ...(only ? { only } : {}) }).then(
       (job) => {
         lastPairs.current = '';
         setBatch(job);
@@ -262,7 +263,7 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
         <label className="small-text batch-ai-check">
           <input type="checkbox" checked={useGemini} disabled={batchWorking} onChange={(e) => setUseGemini(e.target.checked)} /> Gemini
         </label>
-        <button className="small" disabled={batchWorking || !selectedAis.length} onClick={makeAll}>
+        <button className="small" disabled={batchWorking || !selectedAis.length} onClick={() => makeAll()}>
           {batchWorking ? `Making ${batch.ais.length === 2 ? `All ${picks.length * 2}` : `${picks.length} ${batch.ais[0] === 'codex' ? 'ChatGPT' : 'Gemini'}`} Drafts…` : `Make ${aiLabel} Drafts`}
         </button>
         <AiSelect value={rankAi} onChange={setRankAi} title="Which AI picks the best photo for each pair" />
@@ -292,7 +293,7 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
       <div className="top-picks-grid">
         {picks.map((p, i) => (
           <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}`}>
-            <div className="top-pick-actions"><button className="small" disabled={busy || chosen === i} onClick={() => choose(i)}> {chosen === i ? 'Chosen' : 'Choose'} </button></div>
+            <div className="top-pick-actions"><button className="small" disabled={busy || chosen === i} onClick={() => choose(i)}> {chosen === i ? 'Choosing Photo Below' : 'Choose Photo'} </button> <button className="small" disabled={batchWorking || !selectedAis.length} onClick={() => makeAll([i])} title="Picks the #1 photo for this pair and makes its drafts with the checked AIs">Make {selectedAis.length || 1} {selectedAis.length === 1 ? 'Draft' : 'Drafts'} From This</button></div>
             <div className="top-pick-text">
               <ThumbnailWords text={p.thumbnailText} accent={p.accent} />
             </div>

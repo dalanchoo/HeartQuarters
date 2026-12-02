@@ -45,6 +45,23 @@ afterEach(() => {
 });
 
 describe('Make All 6 Drafts', () => {
+  it('can make the drafts of only one pair', async () => {
+    const smallFile = path.join(tmp, 'small.jpg');
+    fs.writeFileSync(smallFile, 'small');
+    const makeCalls: string[] = [];
+    const fakeMake: MakeImage = async (ai, _prompt, cwd, out) => {
+      makeCalls.push(ai);
+      fs.writeFileSync(path.join(cwd, out), `img-${ai}`);
+      return { image: path.join(cwd, out), session: `s-${ai}` };
+    };
+    const ranking = { photos: () => PHOTOS, starred: () => [] as string[], shots: () => [], small: async () => smallFile, ask: async () => JSON.stringify({ ranked: [{ photo: 'Empathy/Compassion/Compassion_001.jpg', why: 'best' }] }) };
+    const { job, finished } = startBatchThumbnails(LONGFORM, 'claude', { ranking, make: fakeMake }, ['codex'], [1]);
+    await finished;
+    expect(job.pairs.map((pair) => [pair.index, pair.state])).toEqual([[1, 'done']]);
+    expect(makeCalls).toEqual(['codex']);
+    expect(() => startBatchThumbnails(LONGFORM, 'claude', { ranking, make: fakeMake }, ['codex'], [9])).toThrow(/not one of the top 3 pairs/);
+  });
+
   it('ranks photos for each pair and generates ChatGPT + Gemini thumbnails, skipping pairs with no matching photos', async () => {
     const smallFile = path.join(tmp, 'small.jpg');
     fs.writeFileSync(smallFile, 'small');

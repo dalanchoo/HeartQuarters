@@ -67,7 +67,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * for it, else the top of its photo ranking (ranked now when it has none; `rankAi` ranks). `photo` overrides that for
  * every package. Other sections never have his face. `finished` settles when every draft is done.
  */
-export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; photo?: unknown; section?: unknown; rankAi?: unknown }, deps: PackagingBatchDeps = {}): { job: PackagingBatchJob; finished: Promise<void> } {
+export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; photo?: unknown; section?: unknown; rankAi?: unknown; packages?: unknown }, deps: PackagingBatchDeps = {}): { job: PackagingBatchJob; finished: Promise<void> } {
   if (jobs.get(id)?.state === 'making') throw new Error('Drafts are already being made for this writing.');
   const imageAis = parseImageAis(input.imageAis);
   const chosen = typeof input.photo === 'string' ? input.photo : '';
@@ -81,6 +81,10 @@ export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; ph
   const sections = picks.map((p) => SECTIONS.find((s) => s === p.substack?.section) ?? (hasFace(chosenSection) ? chosenSection : null));
   if (sections.some((s) => s === null)) throw new Error(`These packages were written before the section was recorded, for a post with John's face. Write a new brief for ${chosenSection} first.`);
   const faces = sections.map((s) => hasFace(s!));
+  // `packages`: only these (numbered from 0) are made; left out, all of them.
+  const wanted = Array.isArray(input.packages) ? new Set(input.packages.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < picks.length)) : null;
+  if (wanted && !wanted.size) throw new Error('That is not one of the top 3 packages.');
+  const included = (index: number) => !wanted || wanted.has(index);
   const make = deps.make ?? makeImage;
   const shape = deps.shape ?? shapeThumbnail;
   const now = deps.now ?? new Date();
@@ -89,12 +93,13 @@ export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; ph
   jobs.set(id, job);
   // The photo for each package, found together: John's pick, else the top of its ranking.
   type Found = { photo?: string; error?: string };
-  const finding = (index: number) => faces[index] && imageAis.length > 0 && !chosen;
+  const finding = (index: number) => included(index) && faces[index] && imageAis.length > 0 && !chosen;
   const photos: Promise<Found>[] = picks.map((_, index) => (finding(index) ? photoForPackage(id, index, rankAi, deps.rank).then((p): Found => ({ photo: p }), (e: unknown): Found => ({ error: message(e) })) : Promise.resolve<Found>({ photo: faces[index] ? chosen : '' })));
   if (picks.some((_, index) => finding(index))) { job.choosing = true; void Promise.all(photos).then(() => { job.choosing = false; }); }
 
   const finished = (async () => {
     for (const [index, pick] of picks.entries()) {
+      if (!included(index)) continue;
       const option = packageFromPick(pick, sections[index]!);
       // Each draft is made now, one after another, so the numbers are in order; the thumbnails are then made together.
       const makers: (ImageAi | null)[] = imageAis.length ? imageAis : [null];

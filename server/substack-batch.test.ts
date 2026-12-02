@@ -177,6 +177,16 @@ describe('Make Drafts from the top 3', () => {
     expect(packageFromPick(pick(1)).fields.Section).toBe('');
   });
 
+  it('can make the drafts of only some packages', async () => {
+    savePicks(3);
+    const run = startDraftsFromPicks(ID, { imageAis: ['codex'], packages: [1] }, { make: fakeMake(), shape });
+    await run.finished;
+    expect(run.job.drafts.map((d) => [d.draft, d.option, d.title])).toEqual([['D01', 2, 'Why Hyperbole Hurts 2']]);
+    expect(text('D01', 'Notes.md')).toContain('Package 2 of 3');
+    expect(asked).toHaveLength(1);
+    expect(() => startDraftsFromPicks(ID, { imageAis: [], packages: [7] }, { make: fakeMake(), shape })).toThrow(/not one of the top 3/);
+  });
+
   it('needs the top 3 first', () => {
     expect(() => startDraftsFromPicks(ID, {}, { make: fakeMake(), shape })).toThrow(/top 3 first/);
   });

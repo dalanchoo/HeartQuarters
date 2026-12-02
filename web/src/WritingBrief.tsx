@@ -144,16 +144,18 @@ function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDra
   const anyFace = picks.some(writtenForFace);
   const stale = picks.some(outOfDate);
   const query = (index: number) => `id=${encodeURIComponent(id)}&index=${index}`;
+  const m = useMakeDrafts(id, section, onDrafts);
+  const perPackage = Math.max(1, m.imageAis.length);
   return (
     <div className="top-picks">
       <h4>Top 3 Packages</h4>
       {stale && <p className="error small-text" role="alert">Use Write New Brief to update the out-of-date packages for {section}. Make Drafts waits until you do.</p>}
-      <MakeDrafts id={id} section={section} anyFace={anyFace} count={picks.length} blocked={stale} onDrafts={onDrafts} />
+      <MakeDrafts m={m} anyFace={anyFace} count={picks.length} blocked={stale} />
       <div className="top-picks-grid">
         {picks.map((p, i) => (
           <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}${outOfDate(p) ? ' out-of-date' : ''}`}>
             {outOfDate(p) && <p className="error small-text">Out of date: written for a post {writtenForFace(p) ? 'with your face on the thumbnail' : 'with no face on the thumbnail'}, but this post is now {section}.</p>}
-            <div className="top-pick-actions"><button className="small" disabled={busy || chosen === i} onClick={() => onChoose(i)}>{writtenForFace(p) ? (chosen === i ? 'Choosing Its Photo Below' : 'Choose Its Photo') : chosen === i ? 'Chosen' : 'Choose'}</button></div>
+            <div className="top-pick-actions">{writtenForFace(p) && <button className="small" disabled={busy || chosen === i} onClick={() => onChoose(i)}>{chosen === i ? 'Choosing Photo Below' : 'Choose Photo'}</button>} <button className="small" disabled={m.working || outOfDate(p)} onClick={() => m.make([i])} title="Makes only this package's drafts, with the checked AIs">{`Make ${perPackage} ${perPackage === 1 ? 'Draft' : 'Drafts'} From This`}</button></div>
             <div className="top-pick-text">
               {p.thumbnailText ? <ThumbnailWords text={p.thumbnailText} accent={p.accent} /> : <span className="muted small-text">No words on the thumbnail</span>}
             </div>
@@ -211,9 +213,11 @@ function PackagePhoto({ photo }: { photo: string | null }) {
 
 /**
  * Make Drafts, like a video's Make All Drafts: each of the top 3 packages and each ticked image AI becomes a packaging
- * Draft with its Substack.md and a thumbnail made from that package's title, words and idea. In a My Journey post each package has your face: the photo you picked for it, else its top-ranked photo.
+ * Draft with its Substack.md and a thumbnail made from that package's title, words and idea. A My Journey package has
+ * your face: the photo you picked for it, else its top-ranked photo. The bar makes all of them; a package's own button
+ * makes only that one. This holds the state both use.
  */
-function MakeDrafts({ id, section, anyFace, count, blocked, onDrafts }: { id: string; section: string; /** Whether any package has John's face (a My Journey one), so photos are involved. */ anyFace: boolean; count: number; blocked?: boolean; onDrafts?: (first?: string) => Promise<void> }) {
+function useMakeDrafts(id: string, section: string, onDrafts?: (first?: string) => Promise<void>) {
   const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
   const [useCodex, setUseCodex] = useRemembered('hq-batch-codex', true, isBool);
   const [useGemini, setUseGemini] = useRemembered('hq-batch-gemini', true, isBool);
@@ -247,21 +251,28 @@ function MakeDrafts({ id, section, anyFace, count, blocked, onDrafts }: { id: st
   }, [working, id]);
 
   const imageAis = [...(useCodex ? ['codex' as const] : []), ...(useGemini ? ['gemini' as const] : [])];
-  const total = count * Math.max(1, imageAis.length);
-  const face = anyFace;
-  const make = () => {
+  /** Makes the drafts of the packages numbered from 0 in `packages`, or of all of them. */
+  const make = (packages?: number[]) => {
     setError('');
     told.current = '0:0';
-    postJson<PackagingBatchJob>('/api/writing/packaging/make-drafts', { id, imageAis, section, rankAi }).then(setJob, (e: Error) => setError(e.message));
+    postJson<PackagingBatchJob>('/api/writing/packaging/make-drafts', { id, imageAis, section, rankAi, ...(packages ? { packages } : {}) }).then(setJob, (e: Error) => setError(e.message));
   };
+  return { useCodex, setUseCodex, useGemini, setUseGemini, rankAi, setRankAi, job, error, working, imageAis, make };
+}
+type MakeDraftsState = ReturnType<typeof useMakeDrafts>;
+
+/** The bar above the packages: the AIs to use and the button that makes every package's drafts. */
+function MakeDrafts({ m, anyFace, count, blocked }: { m: MakeDraftsState; /** Whether any package has John's face (a My Journey one), so photos are involved. */ anyFace: boolean; count: number; blocked?: boolean }) {
+  const { job, working, imageAis, error } = m;
+  const total = count * Math.max(1, imageAis.length);
   return (
     <div className="make-drafts">
       <div className="batch-thumbs-bar">
-        <label className="small-text batch-ai-check"><input type="checkbox" checked={useCodex} disabled={working} onChange={(e) => setUseCodex(e.target.checked)} /> ChatGPT</label>
-        <label className="small-text batch-ai-check"><input type="checkbox" checked={useGemini} disabled={working} onChange={(e) => setUseGemini(e.target.checked)} /> Gemini</label>
-        <button className="small" disabled={working || blocked} onClick={make}>{working ? 'Making Drafts…' : `Make ${total} ${total === 1 ? 'Draft' : 'Drafts'}`}</button>
-        {face && imageAis.length > 0 && <AiSelect value={rankAi} onChange={setRankAi} title="Which AI ranks the photos for a package that has none picked" />}
-        <span className="muted small-text">{!imageAis.length ? 'No AI is checked, so the drafts have their text only.' : face ? 'Makes a draft with a thumbnail for each package and checked AI, with the photo picked for the package or its top-ranked one.' : 'Makes a draft with a thumbnail for each package and checked AI.'}</span>
+        <label className="small-text batch-ai-check"><input type="checkbox" checked={m.useCodex} disabled={working} onChange={(e) => m.setUseCodex(e.target.checked)} /> ChatGPT</label>
+        <label className="small-text batch-ai-check"><input type="checkbox" checked={m.useGemini} disabled={working} onChange={(e) => m.setUseGemini(e.target.checked)} /> Gemini</label>
+        <button className="small" disabled={working || blocked} onClick={() => m.make()}>{working ? 'Making Drafts…' : `Make ${total} ${total === 1 ? 'Draft' : 'Drafts'}`}</button>
+        {anyFace && imageAis.length > 0 && <AiSelect value={m.rankAi} onChange={m.setRankAi} title="Which AI ranks the photos for a package that has none picked" />}
+        <span className="muted small-text">{!imageAis.length ? 'No AI is checked, so the drafts have their text only.' : anyFace ? 'Makes a draft with a thumbnail for each package and checked AI, with the photo picked for the package or its top-ranked one. A package\'s own button makes only its drafts.' : 'Makes a draft with a thumbnail for each package and checked AI. A package\'s own button makes only its drafts.'}</span>
       </div>
       {error && <p className="error small-text" role="alert">{error}</p>}
       {job?.state === 'failed' && job.error && <p className="error small-text">{job.error}</p>}

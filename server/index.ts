@@ -632,7 +632,7 @@ app.get('/api/writing/discussion/image', handle((req, res) => {
 // { id, imageAis, photo }: Make Drafts from the writing's top 3 packages: each package and each chosen image AI ("codex",
 // "gemini", both or neither) is a packaging draft (D01...) with its text and thumbnail, saved in the background.
 app.post('/api/writing/packaging/make-drafts', handle((req, res) => {
-  res.json(startDraftsFromPicks(String(req.body?.id ?? ''), { imageAis: req.body?.imageAis, photo: req.body?.photo, section: req.body?.section, rankAi: req.body?.rankAi }).job);
+  res.json(startDraftsFromPicks(String(req.body?.id ?? ''), { imageAis: req.body?.imageAis, photo: req.body?.photo, section: req.body?.section, rankAi: req.body?.rankAi, packages: req.body?.packages }).job);
 }));
 
 // ?id=: the current or most recent Generate Packaging batch for this writing, or null.
@@ -921,7 +921,7 @@ app.get('/api/thumbs/batch', handle((req, res) => {
 
 // { piece, ai, ais }: rank photos for all top 3 pairs (with `ai`) and generate drafts for the selected `ais` (ChatGPT, Gemini, or both).
 app.post('/api/thumbs/make-all', handle((req, res) => {
-  res.json(startBatchThumbnails(String(req.body?.piece ?? ''), parseAi(req.body?.ai ?? 'claude'), undefined, parseBatchAis(req.body?.ais)).job);
+  res.json(startBatchThumbnails(String(req.body?.piece ?? ''), parseAi(req.body?.ai ?? 'claude'), undefined, parseBatchAis(req.body?.ais), req.body?.only).job);
 }));
 
 // { piece, conversation, text, pasted, drafts, photo, ai }: a change request, with any reference images (pasted, or drafts of this video), to the conversation that made that draft.
