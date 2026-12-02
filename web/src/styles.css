@@ -1604,3 +1604,5 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .asset-player video { display: block; max-width: 100%; max-height: 22rem; background: #000; border-radius: 6px; }
 .asset-player audio { display: block; width: 100%; max-width: 32rem; }
 .asset-text { font-family: inherit; font-size: 0.9rem; white-space: pre-wrap; max-height: 18rem; overflow-y: auto; margin: 0; padding: 0.5rem 0.7rem; background: var(--soft, #f6f4f4); border-radius: 6px; }
+.asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.9rem; margin-top: 0.6rem; }
+.asset-grid audio { width: 100%; }
