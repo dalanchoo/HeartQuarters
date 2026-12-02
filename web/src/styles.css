@@ -1566,3 +1566,6 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 
 /* The controls above the result of a copied thumbnail: ordinary spacing between buttons and between rows. */
 .thumb-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.4rem 0; }
+
+/* The names, controls and pictures of a compared pair sit in rows, so both pictures start level. */
+.compare-columns.thumb-pair { row-gap: 0; }

@@ -751,24 +751,39 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
     }
   };
 
-  const column = (key: string) => {
-    const c = choices.find((x) => x.key === key);
-    if (!c) return <div />;
-    // The version being copied into shows the result as it will be saved, with every control above it.
-    if (direction && source?.file && version && key === current) {
-      return (
-        <div>
-          <strong>{c.label}</strong> <span className="muted small-text">as saved</span>
+  // The pair is laid out in rows, so the two pictures always start level: the names, then the controls (only above the
+  // version being copied into), then the pictures. The version being copied into shows the result as it will be saved.
+  const targetKey = direction && source?.file && version ? current : '';
+  const nameCell = (key: string) => (
+    <div key={`name-${key}`}>
+      <strong>{labelOf(key)}</strong>
+      {key === targetKey && <> <span className="muted small-text">as saved</span></>}
+    </div>
+  );
+  const controlsCell = (key: string) => (
+    <div key={`controls-${key}`}>
+      {key === targetKey && (
+        <>
           <div className="thumb-controls" role="group" aria-label="Save As">
             {THUMBNAIL_MODES.map((m) => (
               <button key={m.id} className={`version small ${mode === m.id ? 'active' : ''}`} disabled={busy} onClick={() => setMode(m.id)}>{m.label}</button>
             ))}
-            {offset !== 0 && <button className="small" disabled={busy} onClick={() => setOffset(0)}>Reset Position</button>}
+            <button className="small" disabled={busy || offset === 0} onClick={() => setOffset(0)}>Reset Position</button>
           </div>
           <div className="thumb-controls">
             <button disabled={busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Apply Changes'}</button>
             <button disabled={busy} onClick={() => { setCopy(false); centre(); setMessage('Changes discarded.'); }}>Discard Changes</button>
           </div>
+        </>
+      )}
+    </div>
+  );
+  const imageCell = (key: string) => {
+    const c = choices.find((x) => x.key === key);
+    if (!c) return <div key={`image-${key}`} />;
+    if (key === targetKey && source?.file && version) {
+      return (
+        <div key={`image-${key}`}>
           <OutlinedImage src={thumbUrl(source.root, source.file.path, 480, fileStamp(source.file))} alt={`${source.label} as saved in ${version.name}`} shown={outlines} result={mode} offset={offset} onOffset={setOffset} />
           <p className="muted small-text" style={{ margin: '0 0 0.3rem' }}>
             {THUMBNAIL_MODES.find((m) => m.id === mode)!.hint} Drag the picture up or down to choose what is cut.
@@ -777,18 +792,17 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
         </div>
       );
     }
-    const src = c.file ? thumbUrl(c.root, c.file.path, 480, fileStamp(c.file)) : '';
     return (
-      <div>
-        <strong>{c.label}</strong>
+      <div key={`image-${key}`}>
         {c.file ? (
           <a href={fileUrl(c.root, c.file.path, fileStamp(c.file))} target="_blank" rel="noreferrer" title="Full size">
-            <OutlinedImage src={src} alt={`${c.label} thumbnail`} shown={outlines} />
+            <OutlinedImage src={thumbUrl(c.root, c.file.path, 480, fileStamp(c.file))} alt={`${c.label} thumbnail`} shown={outlines} />
           </a>
         ) : <div className="thumb-empty">(empty)</div>}
       </div>
     );
   };
+  const sides = shownRight ? [shownLeft, shownRight] : [shownLeft];
 
   const toggle = () => { setCopy((on) => !on); setMessage(''); };
 
@@ -831,9 +845,10 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
             )}
           </div>
           <CopyDirectionFrame left={leftChoice?.label ?? 'Left'} right={rightChoice?.label ?? 'Right'} selected={direction}>
-            <div className={shownRight ? 'compare-columns' : undefined}>
-              {column(shownLeft)}
-              {shownRight && column(shownRight)}
+            <div className={shownRight ? 'compare-columns thumb-pair' : undefined}>
+              {sides.map(nameCell)}
+              {direction && sides.map(controlsCell)}
+              {sides.map(imageCell)}
             </div>
           </CopyDirectionFrame>
           {shownRight && source && locked && version && <p className="lock-hint">Unlock {version.name} to copy a video’s thumbnail into it.</p>}
