@@ -8,6 +8,7 @@ import path from 'node:path';
 import { appDir, config, parseRoot, safeResolve } from './config.js';
 import { pieceAssets } from './piece-assets.js';
 import { videoPreview } from './video-preview.js';
+import { copyClip, relatedPieces, saveStill } from './writing-media.js';
 import { listProjects, readProject } from './projects.js';
 import { deleteFolder, manageInfo, renameFolder, openInCapCut } from './manage.js';
 import { createSeries, createVideoFolder, draftsForVideo, listDrafts, parseKind, suggestPrefix } from './create.js';
@@ -622,6 +623,13 @@ app.post('/api/writing/brief/picks', async (req, res) => {
 app.post('/api/writing/brief/choose', handle((req, res) => {
   res.json(chooseBriefPick(substackSubject(String(req.body?.id ?? '')), req.body?.index));
 }));
+
+// A writing's related videos' longforms and shorts, to look at their assets; Save Still and Copy Clip put a PNG or a clip in the writing's Media folder.
+app.get('/api/writing/related-pieces', handle((req, res) => { res.json(relatedPieces(String(req.query.id ?? ''))); }));
+app.post('/api/writing/still', (req, res) => {
+  saveStill(String(req.body?.id ?? ''), req.body?.file, req.body?.seconds).then((r) => res.json(r), (e: unknown) => res.status(400).json({ error: e instanceof Error ? e.message : String(e) }));
+});
+app.post('/api/writing/clip', handle((req, res) => { res.json(copyClip(String(req.body?.id ?? ''), req.body?.file)); }));
 
 // ?id=: the images made for a writing (Make Image), each conversation with its images and any running job.
 app.get('/api/writing/images', handle((req, res) => {

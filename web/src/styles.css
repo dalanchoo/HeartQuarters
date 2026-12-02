@@ -1612,3 +1612,5 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .asset-group > :last-child { margin-bottom: 0.7rem; }
 .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.9rem; margin-top: 0.6rem; }
 .asset-grid audio { width: 100%; }
+.asset-save { display: flex; gap: 0.4rem; margin-top: 0.35rem; }
+.asset-picker { display: block; margin: 0.4rem 0 0.6rem; }

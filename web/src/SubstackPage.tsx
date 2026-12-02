@@ -4,6 +4,7 @@ import { DocumentEditor } from './DocumentEditor';
 import type { SubmissionStatus, WritingSubmission } from '../../server/writing';
 import type { VideoThumbnail } from '../../server/substack-thumbnail';
 import { RelatedProjects } from './RelatedProjects';
+import { WritingAssets } from './WritingAssets';
 import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { lockDocs, usePackagingDocs } from './PackagingDoc';
 import { ThumbnailImport } from './ThumbnailImport';
@@ -338,6 +339,8 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
         {(piece.submissions.length > 0) && (
           <Submissions id={piece.id} initial={piece.submissions} loadError={piece.submissionStatusError} />
         )}
+
+        {!piece.id.includes('/@') && <WritingAssets key={`assets-${piece.id}`} id={piece.id} onSaved={() => void refresh()} />}
 
         {/* Above the draft, collapsed like the other sections: the photos and videos used in the writing. */}
         {hasMedia && (

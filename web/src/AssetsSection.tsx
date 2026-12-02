@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fileStamp, fileUrl, formatSize, getJson, getText, openInExplorer } from './api';
 import { parseSrt } from './srt';
 import type { AssetFile, AssetGroup } from '../../server/piece-assets';
@@ -9,12 +9,27 @@ import type { AssetFile, AssetGroup } from '../../server/piece-assets';
  * look like the video on a version: a picture with a play button, and the file's name and size under it. The list
  * is asked for when the section is first opened.
  */
+/** What a writing can do with a video file: save a still of the moment shown, or copy the clip. Each returns what it saved. */
+export interface AssetSaver {
+  still: (file: AssetFile, seconds: number) => Promise<string>;
+  clip: (file: AssetFile) => Promise<string>;
+}
+
 export function AssetsSection({ piece }: { piece: string }) {
   const [opened, setOpened] = useState(false);
+  return (
+    <details className="yt-section" onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}>
+      <summary>Assets</summary>
+      {opened && <AssetsBody piece={piece} />}
+    </details>
+  );
+}
+
+/** The groups of a piece's assets (loaded when this is shown). With `save`, each video can give a still or a clip to a writing. */
+export function AssetsBody({ piece, save }: { piece: string; save?: AssetSaver }) {
   const [groups, setGroups] = useState<AssetGroup[] | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (!opened) return;
     let current = true;
     setGroups(null);
     setError('');
@@ -23,27 +38,25 @@ export function AssetsSection({ piece }: { piece: string }) {
       (e: Error) => { if (current) setError(e.message); },
     );
     return () => { current = false; };
-  }, [opened, piece]);
-  const total = groups?.reduce((n, g) => n + g.files.length, 0);
+  }, [piece]);
   return (
-    <details className="yt-section" onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}>
-      <summary>Assets{total !== undefined && <span className="muted">  {total} files</span>}</summary>
+    <>
       {error && <p className="error">{error}</p>}
-      {opened && !groups && !error && <p className="muted">Looking…</p>}
+      {!groups && !error && <p className="muted">Looking…</p>}
       {groups?.length === 0 && <p className="muted">No raw takes, B-Roll, audio, motion graphics or transcripts in this video's folder yet.</p>}
-      {groups?.map((g) => <AssetGroupView key={g.id} group={g} />)}
-    </details>
+      {groups?.map((g) => <AssetGroupView key={g.id} group={g} save={save} />)}
+    </>
   );
 }
 
-function AssetGroupView({ group }: { group: AssetGroup }) {
+function AssetGroupView({ group, save }: { group: AssetGroup; save?: AssetSaver }) {
   const [selected, setSelected] = useState<AssetFile | null>(null);
   const summary = <summary>{group.title}<span className="muted">  {group.files.length} {group.files.length === 1 ? 'file' : 'files'}</span></summary>;
   if (group.kind !== 'text') {
     return (
       <details className="yt-section asset-group">
         {summary}
-        <div className="asset-grid">{group.files.map((f) => (group.kind === 'video' ? <AssetVideo key={f.path} file={f} /> : <AssetAudio key={f.path} file={f} />))}</div>
+        <div className="asset-grid">{group.files.map((f) => (group.kind === 'video' ? <AssetVideo key={f.path} file={f} save={save} /> : <AssetAudio key={f.path} file={f} />))}</div>
       </details>
     );
   }
@@ -73,7 +86,17 @@ function AssetRow({ file, note }: { file: AssetFile; note?: string }) {
   );
 }
 
-function AssetVideo({ file }: { file: AssetFile }) {
+function AssetVideo({ file, save }: { file: AssetFile; save?: AssetSaver }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const doSave = (what: () => Promise<string>) => {
+    setSaving(true);
+    setSaved('');
+    setSaveError('');
+    what().then((name) => setSaved(`Saved ${name} to this writing's Media folder.`), (e: Error) => setSaveError(e.message)).finally(() => setSaving(false));
+  };
   const [playing, setPlaying] = useState(false);
   // 'original' until the browser can't play the file; then a browser-friendly copy is made (server/video-preview.ts).
   const [mode, setMode] = useState<'original' | 'making' | 'copy' | 'failed'>('original');
@@ -96,10 +119,18 @@ function AssetVideo({ file }: { file: AssetFile }) {
   return (
     <div className="video-preview">
       <div className="video-preview-frame">
-        <video key={mode === 'copy' ? 'copy' : 'original'} className="inline-video" src={playing ? src : `${src}#t=0.1`} controls={playing} autoPlay={playing} playsInline preload="metadata" onError={makeCopy} />
+        <video ref={video} key={mode === 'copy' ? 'copy' : 'original'} className="inline-video" src={playing ? src : `${src}#t=0.1`} controls={playing} autoPlay={playing} playsInline preload="metadata" onError={makeCopy} />
         {!playing && mode !== 'failed' && <button type="button" className="video-preview-play" aria-label={`Play ${file.name}`} onClick={() => setPlaying(true)}><span className="video-preview-play-icon" aria-hidden="true">▶</span></button>}
       </div>
       <AssetRow file={file} note={note} />
+      {save && (
+        <div className="asset-save">
+          <button className="small" disabled={saving} onClick={() => doSave(() => save.still(file, video.current?.currentTime ?? 0))}>Save Still</button>
+          <button className="small" disabled={saving} onClick={() => doSave(() => save.clip(file))}>Copy Clip</button>
+        </div>
+      )}
+      {saved && <p className="muted asset-failed">{saved}</p>}
+      {saveError && <p className="error asset-failed">{saveError}</p>}
     </div>
   );
 }
