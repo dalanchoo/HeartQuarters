@@ -1539,13 +1539,20 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .thumb-outlined { position: relative; display: block; max-width: 480px; margin: 0.25rem 0 0.4rem; }
 .thumb-outlined .thumb-whole { margin: 0; max-width: none; }
 /* Dark edges on both sides of each line, so it shows on a light or a dark image. */
-.crop-outline { position: absolute; box-sizing: border-box; pointer-events: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.6); }
-.crop-wide { border: 2px solid #e5252a; }
-.crop-archive { border: 2px solid #1fa84a; }
+.crop-outline { position: absolute; box-sizing: border-box; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); }
+/* Each outline alternates two colours in dashes, so it shows on a light, dark or colourful picture; the two outlines differ in hue, partner colour and dash size. */
+.crop-wide { --a: #ff2d2d; --b: #ffffff; --seg: 14px; }
+.crop-archive { --a: #00d4ff; --b: #000000; --seg: 6px; }
+.crop-outline, .crop-key { --w: 3px; background:
+    repeating-linear-gradient(90deg, var(--a) 0 var(--seg), var(--b) var(--seg) calc(var(--seg) * 2)) top left / 100% var(--w) no-repeat,
+    repeating-linear-gradient(90deg, var(--a) 0 var(--seg), var(--b) var(--seg) calc(var(--seg) * 2)) bottom left / 100% var(--w) no-repeat,
+    repeating-linear-gradient(180deg, var(--a) 0 var(--seg), var(--b) var(--seg) calc(var(--seg) * 2)) top left / var(--w) 100% no-repeat,
+    repeating-linear-gradient(180deg, var(--a) 0 var(--seg), var(--b) var(--seg) calc(var(--seg) * 2)) top right / var(--w) 100% no-repeat;
+}
 .crop-legend { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; margin: 0.2rem 0; }
-.crop-key { display: inline-block; width: 1.6rem; height: 0.7rem; vertical-align: middle; border: 2px solid; box-sizing: border-box; }
-.crop-key.crop-wide { border-color: #e5252a; }
-.crop-key.crop-archive { border-color: #1fa84a; }
+.crop-key { --w: 2px; display: inline-block; width: 1.8rem; height: 0.8rem; vertical-align: middle; }
+.crop-key.crop-wide { --seg: 5px; }
+.crop-key.crop-archive { --seg: 3px; }
 /* The result of using a video's thumbnail: cropped to 1.91:1, or fitted whole onto a 3:2 canvas with a blurred copy behind it. */
 .thumb-result { width: 100%; overflow: hidden; border-radius: 6px; border: 1px solid var(--line); background: #000; }
 .thumb-result-crop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }

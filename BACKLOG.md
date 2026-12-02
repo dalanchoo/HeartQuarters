@@ -34,7 +34,8 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   image with dotted outlines of what Substack shows of it: 1.91:1 in the post list and social previews, 3:2 in the
   public archive (measured from John's screenshots). Substack never stretches an image, but its image server crops
   with content-aware gravity (`c_fill,g_auto` in its image URLs), so the real crop can sit a little off the middle;
-  the boxes are drawn centred and are approximate.
+  the boxes are drawn centred and are approximate. The outlines alternate two colours so they show on any picture
+  (John, 2026-12-01): red and white long dashes for 1.91:1, blue and black short dashes for 3:2.
   "Use in Vxx" has two modes, previewed under the video's thumbnail with the same outlines (John, 2026-12-01: a
   plain crop cut his cheek and the T and D of a 16:9 thumbnail in the 3:2 archive): **Fit Whole Image** (default)
   puts the whole thumbnail, 1200 wide, on a 1200 x 800 canvas with a blurred copy above and below; **Crop to 1.91:1**
