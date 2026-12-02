@@ -443,17 +443,22 @@ function WriteBrief({ piece, hasBrief, hasPicks, research, onChanged }: { piece:
           <BriefBox label="Notes for the AIs" value={boxes.notes} onText={(v) => setBox('notes', v)} images={shots.notes} onImages={(i) => setShots({ ...shots, notes: i })} placeholder="Optional: for example what you don't like about the current thumbnail, or which version is on YouTube" />
           <BriefBox label="vidIQ's answer" value={boxes.vidiq} onText={(v) => setBox('vidiq', v)} images={shots.vidiq} onImages={(i) => setShots({ ...shots, vidiq: i })} placeholder="Paste what vidIQ suggested, such as its title and tag scores" />
           <BriefBox label="Ask Studio's answer" value={boxes.studio} onText={(v) => setBox('studio', v)} images={shots.studio} onImages={(i) => setShots({ ...shots, studio: i })} placeholder="Paste what Ask Studio suggested" />
-          <BriefPlanPicker value={plan} onChange={setPlan} />
-          <div className="claude-buttons">
-            <button className="small" onClick={start}>
-              {hasBrief ? 'Write New Brief' : 'Write Brief'}
-            </button>
-            {hasBrief && (
-              <button className="small" onClick={pick} title={`${aiName(plan.picker)} reads the brief and its reviews and picks the top 3 pairs again (about a minute)`}>
-                {hasPicks ? 'Pick Top 3 Again' : 'Pick Top 3'}
-              </button>
-            )}
-          </div>
+          <BriefPlanPicker
+            value={plan}
+            onChange={setPlan}
+            actions={
+              <>
+                <button className="small" onClick={start}>
+                  {hasBrief ? 'Write New Brief' : 'Write Brief'}
+                </button>
+                {hasBrief && (
+                  <button className="small" onClick={pick} title={`${aiName(plan.picker)} reads the brief and its reviews and picks the top 3 pairs again (about a minute)`}>
+                    {hasPicks ? 'Pick Top 3 Again' : 'Pick Top 3'}
+                  </button>
+                )}
+              </>
+            }
+          />
         </>
       )}
       {job && (

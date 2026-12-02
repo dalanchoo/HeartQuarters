@@ -289,6 +289,8 @@ export function readRanking(piece: string, deps: RankingDeps = {}): PhotoRanking
  * a Substack writing passes its own (substack-photo-ranking.ts).
  */
 export interface RankingPlace {
+  /** What to tell John when no photo matches: a writing has no Shot List to generate one from. */
+  noPhotos?: string;
   drafts: string;
   root: RootId;
   /** The skill file the AI reads first. */
@@ -310,7 +312,7 @@ export async function rankPair(piece: string, pick: BriefPick, deps: RankingDeps
   const ask = deps.ask ?? askAi;
   const drafts = deps.place?.drafts ?? draftsOf(piece);
   const candidates = pairCandidates(piece, pick, deps);
-  if (!candidates.length) throw new Error("No eligible photos matched this pair's expression tags or folders. Thumbs-down photos, and photos marked as not having the gaze or mouth the pair asks for, are left out. Generate one for this pair from the Shot List.");
+  if (!candidates.length) throw new Error(deps.place?.noPhotos ?? "No eligible photos matched this pair's expression tags or folders. Thumbs-down photos, and photos marked as not having the gaze or mouth the pair asks for, are left out. Generate one for this pair from the Shot List.");
   onCandidates?.(candidates.length);
   const small = deps.small ?? ((full: string) => thumbnail(full, 512));
   const root = process.env.VITEST ? path.join(os.tmpdir(), 'hq-ranking-tests') : path.join(appDir, 'data', 'photo-ranking');

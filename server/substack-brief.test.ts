@@ -190,5 +190,6 @@ describe('the top 3 packages', () => {
     expect(page.choice).toMatchObject({ index: 1, photo: null });
     expect(page.choice?.pick.title).toBe('Why Hyperbole Hurts 2');
     expect(page.choice?.pick.substack?.seoTitle).toBe('Hyperbole 2');
+    expect(page.section).toBe('My Wisdom'); // the section the top 3 were written for (here the writing's own folder)
   });
 });

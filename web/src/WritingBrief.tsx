@@ -4,7 +4,7 @@ import type { WritingBrief as WritingBriefState } from '../../server/substack-br
 import type { BriefJob, BriefPick } from './api';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { getJson, getText, openInExplorer, postJson } from './api';
+import { getJson, getText, openInExplorer, postJson, thumbUrl } from './api';
 import { AiSelect, aiName, useAiFor, useRemembered } from './AiChoice';
 import { PhotoPicker } from './PhotoPicker';
 import { BriefBox, BriefPlanPicker, DEFAULT_WRITING_SLOTS, STATE_WORDS, ThumbnailWords, briefPlan, isBriefSlots, useRevokePreviews, type BriefSlots, type Pasted } from './BriefParts';
@@ -93,15 +93,22 @@ export function WritingBrief({ id, onChanged, onDrafts }: { id: string; onChange
       {state.source && !running && (
         <>
           <BriefBox label="Notes for the AIs" value={notes} onText={setNotes} images={shots} onImages={setShots} placeholder="Optional: for example what you want the post to do, or what you don't like about its current title" />
-          <BriefPlanPicker value={plan} onChange={setPlan} vidiq={false} picksWhat="packages" />
-          <div className="claude-buttons">
-            <button className="small" onClick={start}>{hasBrief ? 'Write New Brief' : 'Write Brief'}</button>
-            {hasBrief && (
-              <button className="small" onClick={pick} title={`${aiName(plan.picker)} reads the brief and its reviews and picks the top 3 packages again (about a minute)`}>
-                {state.picks ? 'Pick Top 3 Again' : 'Pick Top 3'}
-              </button>
-            )}
-          </div>
+          <BriefPlanPicker
+            value={plan}
+            onChange={setPlan}
+            vidiq={false}
+            picksWhat="packages"
+            actions={
+              <>
+                <button className="small" onClick={start}>{hasBrief ? 'Write New Brief' : 'Write Brief'}</button>
+                {hasBrief && (
+                  <button className="small" onClick={pick} title={`${aiName(plan.picker)} reads the brief and its reviews and picks the top 3 packages again (about a minute)`}>
+                    {state.picks ? 'Pick Top 3 Again' : 'Pick Top 3'}
+                  </button>
+                )}
+              </>
+            }
+          />
         </>
       )}
       {job && (
@@ -117,19 +124,22 @@ export function WritingBrief({ id, onChanged, onDrafts }: { id: string; onChange
       {job?.kept && <p className="muted small-text">The earlier brief was kept as {job.kept}.</p>}
       {job?.error && <p className="error">{job.error}</p>}
       {error && <p className="error">{error}</p>}
-      {state.picks && <TopPackages id={id} section={section} picks={state.picks} photos={state.photos ?? []} chosen={chosen} busy={busy} onChoose={choose} onDrafts={onDrafts} onChanged={() => void load()} />}
+      {state.picks && <TopPackages id={id} section={section} madeFor={state.section} picks={state.picks} photos={state.photos ?? []} chosen={chosen} busy={busy} onChoose={choose} onDrafts={onDrafts} onChanged={() => void load()} />}
     </div>
   );
 }
 
 /** The top 3 packages, as cards: the title and its thumbnail as a pair, and the Substack text that goes with them. */
-function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDrafts, onChanged }: { id: string; section: string; picks: BriefPick[]; photos: (string | null)[]; chosen: number | null; busy: boolean; onChoose: (index: number) => void; onDrafts?: (first?: string) => Promise<void>; onChanged: () => void }) {
+function TopPackages({ id, section, madeFor, picks, photos, chosen, busy, onChoose, onDrafts, onChanged }: { id: string; section: string; madeFor: string | null; picks: BriefPick[]; photos: (string | null)[]; chosen: number | null; busy: boolean; onChoose: (index: number) => void; onDrafts?: (first?: string) => Promise<void>; onChanged: () => void }) {
   const face = section === 'My Journey';
+  // The brief and top 3 describe John in the picture or not, depending on the section they were written for (older ones assumed he is in it).
+  const wroteFace = (madeFor ?? 'My Journey') === 'My Journey';
+  const stale = wroteFace !== face;
   const query = (index: number) => `id=${encodeURIComponent(id)}&index=${index}`;
   return (
     <div className="top-picks">
-      <h4>Top 3 Packages</h4>
-      <MakeDrafts id={id} section={section} count={picks.length} onDrafts={onDrafts} />
+      <h4>Top 3 Packages <span className="muted small-text">· {section}: {face ? 'your face is on the thumbnail' : 'no face on the thumbnail'}</span></h4>
+      {stale && <p className="error small-text" role="alert">The brief and these packages were written for a post {wroteFace ? 'with your face on the thumbnail' : 'with no face on the thumbnail'}, but this post is now set to {section}. Use Write New Brief so the AIs write them for {section}. Make Drafts waits until you do.</p>}
       <div className="top-picks-grid">
         {picks.map((p, i) => (
           <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}`}>
@@ -139,7 +149,7 @@ function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDra
             <p className="top-pick-title">{p.title}</p>
             {p.substack?.subtitle && <p className="small-text">{p.substack.subtitle}</p>}
             {face && <p className="small-text"><span className="muted">Expression:</span> {p.expression}</p>}
-            {face && <p className="small-text"><span className="muted">Photo:</span> {photos[i] ? photos[i]!.split('/').pop() : 'none picked: the top-ranked one is used'}</p>}
+            {face && <PackagePhoto photo={photos[i] ?? null} />}
             <p className="small-text"><span className="muted">Visual Concept:</span> {p.background}</p>
             <p className="small-text">{p.why}</p>
             {p.substack && (
@@ -154,21 +164,37 @@ function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDra
               </details>
             )}
             {p.backedBy.length > 0 && <p className="muted small-text">Backed by {p.backedBy.join(', ')}</p>}
-            <button className="small" disabled={busy || chosen === i} onClick={() => onChoose(i)}>{chosen === i ? 'Chosen' : 'Choose'}</button>
+            <button className="small" disabled={busy || chosen === i} onClick={() => onChoose(i)}>{face ? (chosen === i ? 'Choosing Its Photo Below' : 'Choose Its Photo') : chosen === i ? 'Chosen' : 'Choose'}</button>
           </div>
         ))}
       </div>
       {face && chosen !== null && picks[chosen] && (
+        <details className="yt-section" open key={chosen}>
+          <summary>Photo for Package {chosen + 1} <span className="muted">{photos[chosen] ? photos[chosen]!.split('/').pop() : 'none picked yet: the top-ranked photo is used'}</span></summary>
         <PhotoPicker
-          key={chosen}
           noun="Package"
           pick={picks[chosen]}
           photo={photos[chosen] ?? null}
           endpoints={{ rankingUrl: `/api/writing/brief/ranking?${query(chosen)}`, rankUrl: '/api/writing/brief/rank-photos', rankBody: { id, index: chosen }, photoUrl: '/api/writing/brief/photo', photoBody: { id, index: chosen } }}
           onChanged={onChanged}
         />
+        </details>
       )}
+      <MakeDrafts id={id} section={section} count={picks.length} blocked={stale} onDrafts={onDrafts} />
     </div>
+  );
+}
+
+/** The photo of John picked for a package: a small picture and its name, or a note that the top-ranked photo will be used. */
+function PackagePhoto({ photo }: { photo: string | null }) {
+  if (!photo) return <p className="small-text"><span className="muted">Photo:</span> none picked yet: the top-ranked one is used</p>;
+  const project = photo.startsWith('project:');
+  return (
+    <p className="small-text">
+      <span className="muted">Photo:</span>{' '}
+      <img src={thumbUrl(project ? 'projects' : 'expressions', project ? photo.slice(8) : photo, 120)} alt="" style={{ height: '2.5rem', width: 'auto', verticalAlign: 'middle', borderRadius: 4 }} />{' '}
+      {photo.split('/').pop()}
+    </p>
   );
 }
 
@@ -176,7 +202,7 @@ function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDra
  * Make Drafts, like a video's Make All Drafts: each of the top 3 packages and each ticked image AI becomes a packaging
  * Draft with its Substack.md and a thumbnail made from that package's title, words and idea. In a My Journey post each package has your face: the photo you picked for it, else its top-ranked photo.
  */
-function MakeDrafts({ id, section, count, onDrafts }: { id: string; section: string; count: number; onDrafts?: (first?: string) => Promise<void> }) {
+function MakeDrafts({ id, section, count, blocked, onDrafts }: { id: string; section: string; count: number; blocked?: boolean; onDrafts?: (first?: string) => Promise<void> }) {
   const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
   const [useCodex, setUseCodex] = useRemembered('hq-batch-codex', true, isBool);
   const [useGemini, setUseGemini] = useRemembered('hq-batch-gemini', true, isBool);
@@ -222,7 +248,7 @@ function MakeDrafts({ id, section, count, onDrafts }: { id: string; section: str
       <div className="batch-thumbs-bar">
         <label className="small-text batch-ai-check"><input type="checkbox" checked={useCodex} disabled={working} onChange={(e) => setUseCodex(e.target.checked)} /> ChatGPT</label>
         <label className="small-text batch-ai-check"><input type="checkbox" checked={useGemini} disabled={working} onChange={(e) => setUseGemini(e.target.checked)} /> Gemini</label>
-        <button className="small" disabled={working} onClick={make}>{working ? 'Making Drafts…' : `Make ${total} ${total === 1 ? 'Draft' : 'Drafts'}`}</button>
+        <button className="small" disabled={working || blocked} onClick={make}>{working ? 'Making Drafts…' : `Make ${total} ${total === 1 ? 'Draft' : 'Drafts'}`}</button>
         {face && imageAis.length > 0 && <AiSelect value={rankAi} onChange={setRankAi} title="Which AI ranks the photos for a package that has none picked" />}
         <span className="muted small-text">{!imageAis.length ? 'No AI is checked, so the drafts have their text only.' : face ? 'Makes a draft with a thumbnail for each package and checked AI, with the photo picked for the package or its top-ranked one.' : 'Makes a draft with a thumbnail for each package and checked AI.'}</span>
       </div>

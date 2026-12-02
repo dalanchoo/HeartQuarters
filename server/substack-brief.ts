@@ -11,6 +11,7 @@ import { CATEGORIES_NOTE, THUMBNAIL_CONCEPT_GUIDANCE, THUMBNAIL_EXPRESSION_GUIDA
 import { IMAGE_RULES, NO_FACE_RULE } from './substack-image.js';
 import { checkFields, slugify, substackSkillFile, tidyTags, type PackagingOption } from './substack-packaging.js';
 import { CHOICE_FILE, DRAFTS_FOLDER, PICKS_FILE, SUBSTACK_PACKAGE_KEYS, parsePicks, readChoice, readPicks, type BriefChoice, type BriefPick, type FileRef } from './projects.js';
+import { readText, writeFile } from './safe-files.js';
 import { draftText, readWriting, writingFolderDir } from './writing.js';
 
 /** Accuracy is a hard rule for Substack packaging too: every claim in a title, subtitle, description or thumbnail must be true to the post. */
@@ -24,6 +25,22 @@ export function sectionOf(value: unknown, id: string): Section {
   return SECTIONS.find((s) => s === value) ?? SECTIONS.find((s) => id.startsWith(`${s}/`)) ?? 'My Wisdom';
 }
 export const hasFace = (section: Section) => section === 'My Journey';
+
+/** Which section the brief and top 3 were written for, so the page can say when John has since chosen one with or without his face. */
+export const SECTION_FILE = 'Section.json';
+
+function saveBriefSection(drafts: string, section: Section): void {
+  writeFile(path.join(drafts, SECTION_FILE), JSON.stringify({ section }) + '\n', undefined, 'writing');
+}
+
+function readBriefSection(drafts: string): Section | null {
+  try {
+    const value = (JSON.parse(readText(path.join(drafts, SECTION_FILE), 'writing')) as { section?: unknown }).section;
+    return SECTIONS.find((s) => s === value) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 const sectionNote = (section: Section) => hasFace(section)
   ? "This post goes in My Journey, so John's own face is on its thumbnail, shown with an expression from his expressions library."
@@ -148,6 +165,7 @@ export function substackSubject(id: string, chosenSection?: unknown): BriefSubje
     reviewerPrompt: (name, source, hasNotes, comparison) => substackReviewerPrompt(name, source, hasNotes, comparison, section),
     picksPrompt: (hasNotes, comparison) => substackPicksPrompt(hasNotes, comparison, section),
     picks: substackPicksFromAnswer,
+    afterPicks: async () => saveBriefSection(path.join(dir, 'Packaging', DRAFTS_FOLDER), section),
   };
 }
 
@@ -158,6 +176,8 @@ export interface WritingBrief {
   brief: FileRef | null;
   picks: BriefPick[] | null;
   choice: BriefChoice | null;
+  /** The section the top 3 were written for; null when saved before the section was asked (those assumed John's face). */
+  section: Section | null;
 }
 
 export function readWritingBrief(id: string): WritingBrief {
@@ -170,6 +190,7 @@ export function readWritingBrief(id: string): WritingBrief {
     brief: stat?.isFile() ? { name: 'Brief.md', path: path.relative(safeResolve('writing', ''), file).split(path.sep).join('/'), size: stat.size, modified: Math.round(stat.mtimeMs) } : null,
     picks: readPicks(path.join(subject.drafts, PICKS_FILE)),
     choice: readChoice(path.join(subject.drafts, CHOICE_FILE)),
+    section: readBriefSection(subject.drafts),
   };
 }
 

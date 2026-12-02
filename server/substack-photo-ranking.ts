@@ -32,7 +32,7 @@ export function substackRankingPrompt(pick: BriefPick, list: RankingPhoto[], ski
 
 /** Where a writing's rankings are kept and how the AI is asked. */
 export function writingPlace(id: string): RankingPlace {
-  return { drafts: draftsFolder(id), root: 'writing', skill: path.join(config.skillsDir, 'HMF_Skills', 'thumbnails-and-titles', 'SKILL.md'), prompt: substackRankingPrompt };
+  return { noPhotos: "No photos in the expressions library matched this package's expression tags or folders. Thumbs-down photos, and photos marked as not having the gaze or mouth the package asks for, are left out. Pick one of your starred photos, or any photo from another category, yourself.", drafts: draftsFolder(id), root: 'writing', skill: path.join(config.skillsDir, 'HMF_Skills', 'thumbnails-and-titles', 'SKILL.md'), prompt: substackRankingPrompt };
 }
 
 function packageAt(id: string, index: unknown): BriefPick {

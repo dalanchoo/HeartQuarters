@@ -74,8 +74,11 @@ export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; ph
   const face = hasFace(sectionOf(input.section, id));
   const chosen = face && typeof input.photo === 'string' ? input.photo : '';
   const rankAi: AiId = parseAi(input.rankAi ?? 'claude');
-  const picks = readWritingBrief(id).picks;
+  const written = readWritingBrief(id);
+  const picks = written.picks;
   if (!picks?.length) throw new Error('Write the brief and pick the top 3 first.');
+  // The packages describe John in the picture or not; ones written for the other kind of post don't fit this one.
+  if (written.section && hasFace(written.section) !== face) throw new Error(`The brief and top 3 were written for a ${written.section} post. Write a new brief for ${sectionOf(input.section, id)} first.`);
   const make = deps.make ?? makeImage;
   const shape = deps.shape ?? shapeThumbnail;
   const now = deps.now ?? new Date();

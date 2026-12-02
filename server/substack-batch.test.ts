@@ -151,6 +151,14 @@ describe('Make Drafts from the top 3', () => {
     expect(asked).toHaveLength(1); // only package 1 had a photo to make a thumbnail with
   });
 
+  it('refuses top 3 that were written for a post with or without John’s face when the section now says the other', () => {
+    savePicks(1);
+    fs.writeFileSync(packaging('Drafts', 'Section.json'), JSON.stringify({ section: 'My Journey' }));
+    expect(() => startDraftsFromPicks(ID, { imageAis: [], section: 'My Wisdom' }, { make: fakeMake(), shape })).toThrow(/written for a My Journey post/);
+    fs.writeFileSync(packaging('Drafts', 'Section.json'), JSON.stringify({ section: 'My Reflections' }));
+    expect(() => startDraftsFromPicks(ID, { imageAis: [], section: 'My Wisdom' }, { make: fakeMake(), shape })).not.toThrow(); // both without his face
+  });
+
   it('needs the top 3 first', () => {
     expect(() => startDraftsFromPicks(ID, {}, { make: fakeMake(), shape })).toThrow(/top 3 first/);
   });
