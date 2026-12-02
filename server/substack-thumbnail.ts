@@ -1,9 +1,10 @@
 // Using a related video's thumbnail for a Substack writing. A writing's Packaging\Vxx\Thumbnail\Thumbnail.png is what
 // Substack wants for the post's social preview: at least 1200 x 630 (1.91:1). Substack shows one image in two shapes:
 // 1.91:1 (post list, social previews) and 3:2 (public archive). A YouTube thumbnail is 16:9, so there are two ways in:
-//   crop  scaled to fill 1200 x 630 and trimmed top and bottom (the sides of the 3:2 archive view are then cut)
-//   fit   the whole thumbnail, 1200 wide, centred on a 1200 x 800 (3:2) canvas whose top and bottom are a blurred copy
-//         of the thumbnail, so nothing is cut in the archive and the post list trims only a sliver
+//   crop  a 1.91:1 area of it, 1200 x 630, that John slides up or down over the original (like an account photo)
+//   fit   the whole thumbnail, 1200 wide, centred
+// Either is centred on a 1200 x 800 (3:2) canvas whose top and bottom are a blurred copy of the thumbnail, so nothing
+// is cut in the archive and the post list shows the sharp part. (A crop can instead be saved alone, 1200 x 630.)
 //   Thumbnail\Thumbnail.png        the resulting image
 //   Thumbnail\Source\              the video's full-size thumbnail it came from
 //   Thumbnail\Backups\             a thumbnail that was there before ("Replaced ..."): nothing is deleted
@@ -42,24 +43,28 @@ export function parseOffset(value: unknown): number {
   return Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, value));
 }
 
-/** Makes `out` from `source` in the shape `mode` says, with the picture moved `offset` (see parseOffset). Tests pass a fake. */
-export type Shape = (source: string, out: string, mode: ThumbnailMode, offset: number) => Promise<void>;
+/**
+ * Makes `out` from `source`: the sharp part (the whole picture for a fit; for a crop, the 1.91:1 area moved `offset` up or
+ * down, see parseOffset) centred on a blurred background. A crop with `blur` false is saved alone. Tests pass a fake.
+ */
+export type Shape = (source: string, out: string, mode: ThumbnailMode, offset: number, blur: boolean) => Promise<void>;
 
 /** The real shaping, with ffmpeg. */
-export const shapeThumbnail: Shape = async (source, out, mode, offset) => {
-  if (mode === 'crop') {
-    // Scaled to fill the frame, then the frame is cut out of it: centred sideways, and moved up or down within the spare height.
-    const { width: w, height: h } = SUBSTACK_THUMBNAIL;
-    const dy = Math.round(offset * h);
-    await run('ffmpeg', ['-v', 'error', '-y', '-i', source, '-vf',
-      `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h}:'(iw-ow)/2':'min(max((ih-oh)/2-(${dy}),0),ih-oh)'`,
-      '-frames:v', '1', out]);
+export const shapeThumbnail: Shape = async (source, out, mode, offset, blur) => {
+  const { width: cw, height: ch } = SUBSTACK_FIT;
+  const { width: fw, height: fh } = SUBSTACK_THUMBNAIL;
+  const dy = Math.round(offset * fh);
+  // The sharp part: scaled to fill the 1.91:1 frame and cut out of it (centred sideways, moved up or down within the
+  // spare height), or the whole picture scaled to fit the canvas.
+  const sharp = mode === 'crop'
+    ? `scale=${fw}:${fh}:force_original_aspect_ratio=increase:flags=lanczos,crop=${fw}:${fh}:'(iw-ow)/2':'min(max((ih-oh)/2-(${dy}),0),ih-oh)'`
+    : `scale=${cw}:${ch}:force_original_aspect_ratio=decrease:flags=lanczos`;
+  if (mode === 'crop' && !blur) {
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', source, '-vf', sharp, '-frames:v', '1', out]);
     return;
   }
-  // The whole picture, centred: equal blur above and below.
-  const { width: w, height: h } = SUBSTACK_FIT;
   await run('ffmpeg', ['-v', 'error', '-y', '-i', source, '-filter_complex',
-    `[0:v]split=2[a][b];[b]scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},gblur=sigma=30[bg];[a]scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`,
+    `[0:v]split=2[a][b];[b]scale=${cw}:${ch}:force_original_aspect_ratio=increase:flags=lanczos,crop=${cw}:${ch},gblur=sigma=30[bg];[a]${sharp}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`,
     '-frames:v', '1', out]);
 };
 
@@ -99,7 +104,7 @@ const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1)
  * fitted (`mode`), and saves it as the thumbnail of one of the writing's versions or drafts. A thumbnail already there is only replaced when the page
  * says what it looked like (`expected`), and it moves to Thumbnail\Backups first.
  */
-export async function useVideoThumbnail(id: string, version: string, cover: string, expected?: { size: number; modified: number }, mode: ThumbnailMode = 'crop', offset = 0, shape: Shape = shapeThumbnail, when = new Date()): Promise<{ path: string; replaced: boolean }> {
+export async function useVideoThumbnail(id: string, version: string, cover: string, expected?: { size: number; modified: number }, mode: ThumbnailMode = 'crop', offset = 0, blur = true, shape: Shape = shapeThumbnail, when = new Date()): Promise<{ path: string; replaced: boolean }> {
   if (expected !== undefined && !(expected && Number.isFinite(expected.size) && Number.isFinite(expected.modified))) throw new Error('Reload before replacing the thumbnail.');
   const moved = mode === 'crop' ? parseOffset(offset) : 0; // a fit stays centred
   const pick = relatedVideoThumbnails(id).find((t) => t.file.path === cover);
@@ -123,7 +128,7 @@ export async function useVideoThumbnail(id: string, version: string, cover: stri
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'hq-substack-thumb-'));
   try {
     const cropped = path.join(work, 'Thumbnail.png');
-    await shape(source, cropped, mode, moved);
+    await shape(source, cropped, mode, moved, blur);
     if (!fs.existsSync(cropped)) throw new Error("The thumbnail couldn't be resized.");
     const dest = writable(path.join(folder, 'Thumbnail.png'), 'writing');
 
@@ -149,9 +154,12 @@ export async function useVideoThumbnail(id: string, version: string, cover: stri
   if (!fs.existsSync(writable(original, 'writing'))) fs.copyFileSync(source, writable(original, 'writing'), fs.constants.COPYFILE_EXCL);
   const notes = path.join(dir, NOTES_FILE);
   const had = fs.existsSync(writable(notes, 'writing')) && readText(notes, 'writing').trim() !== '';
-  const how = mode === 'crop'
-    ? `cropped to ${SUBSTACK_THUMBNAIL.width} × ${SUBSTACK_THUMBNAIL.height}`
-    : `fitted whole onto ${SUBSTACK_FIT.width} × ${SUBSTACK_FIT.height} with blurred edges`;
+  const canvas = `a blurred ${SUBSTACK_FIT.width} × ${SUBSTACK_FIT.height} background`;
+  const how = mode === 'fit'
+    ? `whole picture centred on ${canvas}`
+    : blur
+      ? `selected ${SUBSTACK_THUMBNAIL.width} × ${SUBSTACK_THUMBNAIL.height} area centred on ${canvas}`
+      : `cropped to ${SUBSTACK_THUMBNAIL.width} × ${SUBSTACK_THUMBNAIL.height}`;
   const percent = Math.round(Math.abs(moved) * 100);
   const where = percent > 0 ? `, moved ${moved > 0 ? 'down' : 'up'} ${percent}%` : '';
   appendText(notes, `${had ? '\n' : ''}Thumbnail from ${pick.label} ${pick.version}, ${how}${where} on ${today(when)}.\n`, 'writing');

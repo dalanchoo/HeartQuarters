@@ -586,28 +586,36 @@ const SUBSTACK_CROPS = [
   { ratio: 3 / 2, className: 'crop-archive', label: '3:2 · Public Archive' },
 ];
 
-/** The two ways a video's thumbnail can be saved for Substack (server/substack-thumbnail.ts). */
+/** The two ways a video's thumbnail can be used for Substack (server/substack-thumbnail.ts): the whole picture, or a 1.91:1 area of it. */
 const THUMBNAIL_MODES = [
-  { id: 'fit', label: 'Fit Whole Image', hint: 'Keeps the whole thumbnail, centered, and fills the top and bottom with a blurred copy, so nothing is cut in the public archive.' },
-  { id: 'crop', label: 'Crop to 1.91:1', hint: 'Fills the frame and trims the top and bottom. The public archive then cuts the sides as well.' },
+  { id: 'fit', label: 'Fit Whole Image' },
+  { id: 'crop', label: 'Crop to 1.91:1' },
 ] as const;
 type ThumbnailMode = (typeof THUMBNAIL_MODES)[number]['id'];
 
+/** What an OutlinedImage can show: the whole image (nothing), a 1.91:1 area, the whole image on a blurred 3:2 canvas, or a 1.91:1 area on one. */
+type ResultShape = 'crop' | 'fit' | 'cropblur';
+
 /**
  * An image with an outline for each shape Substack shows of it that is ticked. By default it is the whole image; with
- * `result` it is the image as it would be saved: cropped to 1.91:1, or fitted whole onto a 3:2 canvas, centred. A crop
- * can be dragged up or down (or moved with the arrow keys) to choose what is cut: `offset` is how far the picture has
- * moved down (positive) or up, as a share of the result's height.
+ * `result` it is a picture as it would be saved. A 'crop' (a 1.91:1 area) can be dragged up or down (or moved with the
+ * arrow keys) to choose which part of the original is kept: `offset` is how far the picture has moved down (positive) or
+ * up, as a share of the frame's height. The other shapes only show where `offset` has put the area.
  */
-function OutlinedImage({ src, alt, shown, result, offset = 0, onOffset }: { src: string; alt: string; shown: string[]; result?: ThumbnailMode; offset?: number; onOffset?: (offset: number) => void }) {
+function OutlinedImage({ src, alt, shown, result, offset = 0, onOffset }: { src: string; alt: string; shown: string[]; result?: ResultShape; offset?: number; onOffset?: (offset: number) => void }) {
   const [natural, setNatural] = useState<number | null>(null);
   const drag = useRef<{ y: number; start: number } | null>(null);
-  const ratio = result === 'crop' ? SUBSTACK_CROPS[0].ratio : result === 'fit' ? 3 / 2 : natural;
-  // A crop can only move as far as the picture's spare height: the picture is that much taller than the frame.
-  const spare = result === 'crop' && natural ? Math.max(0, SUBSTACK_CROPS[0].ratio / natural - 1) : 0;
-  const limit = result === 'crop' ? spare / 2 : 0; // a fit stays centred
+  const wide = SUBSTACK_CROPS[0].ratio;
+  const ratio = result === 'crop' ? wide : result ? 3 / 2 : natural;
+  // The area can only move as far as the picture's spare height: the picture is that much taller than the 1.91:1 frame.
+  const spare = (result === 'crop' || result === 'cropblur') && natural ? Math.max(0, wide / natural - 1) : 0;
+  const limit = result === 'crop' ? spare / 2 : 0;
   const move = (next: number) => onOffset?.(Math.max(-limit, Math.min(limit, next)));
   const movable = !!result && !!onOffset && limit > 0;
+  const position = { objectPosition: `50% ${(spare > 0 ? 0.5 - offset / spare : 0.5) * 100}%` };
+  const picture = (className: string, style?: { objectPosition: string }) => (
+    <img className={className} src={src} alt={alt} draggable={false} style={style} onLoad={(e) => setNatural(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
+  );
   return (
     <span
       className={result ? `thumb-outlined thumb-result${movable ? ' thumb-movable' : ''}` : 'thumb-outlined'}
@@ -622,15 +630,10 @@ function OutlinedImage({ src, alt, shown, result, offset = 0, onOffset }: { src:
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(offset + (e.key === 'ArrowDown' ? 0.01 : -0.01)); }
       } : undefined}
     >
-      {result === 'fit' && <img className="thumb-fit-bg" src={src} alt="" aria-hidden="true" draggable={false} />}
-      <img
-        className={result === 'crop' ? 'thumb-result-crop' : result === 'fit' ? 'thumb-fit-fg' : 'thumb-whole'}
-        src={src}
-        alt={alt}
-        draggable={false}
-        style={result === 'crop' ? { objectPosition: `50% ${(spare > 0 ? 0.5 - offset / spare : 0.5) * 100}%` } : undefined}
-        onLoad={(e) => setNatural(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
-      />
+      {(result === 'fit' || result === 'cropblur') && <img className="thumb-fit-bg" src={src} alt="" aria-hidden="true" draggable={false} />}
+      {result === 'cropblur'
+        ? <span className="thumb-window">{picture('thumb-result-crop', position)}</span>
+        : picture(result === 'crop' ? 'thumb-result-crop' : result === 'fit' ? 'thumb-fit-fg' : 'thumb-whole', result === 'crop' ? position : undefined)}
       {ratio && SUBSTACK_CROPS.filter((c) => shown.includes(c.className)).map((c) => {
         // The part of this image that has the shape: full height when the image is wider, full width when it is taller.
         const width = ratio > c.ratio ? c.ratio / ratio : 1;
@@ -673,12 +676,11 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
   const [right, setRight] = useState<string | null>(null); // null: pick one for me; '': nothing
   const [outlines, setOutlines] = useState(SUBSTACK_CROPS.map((c) => c.className)); // which outlines are drawn
   const [copy, setCopy] = useState(false); // a video's thumbnail is selected to go into the version
-  const [mode, setMode] = useState<ThumbnailMode>('fit'); // how a video's thumbnail is saved
-  // How far the picture was dragged down (positive) or up, as a share of the result's height. Each way of saving keeps its own, so switching back and forth loses nothing.
-  const [offsets, setOffsets] = useState<Record<ThumbnailMode, number>>({ fit: 0, crop: 0 });
-  const offset = offsets[mode];
-  const setOffset = (value: number) => setOffsets((all) => ({ ...all, [mode]: value }));
-  const centre = () => setOffsets({ fit: 0, crop: 0 });
+  const [mode, setMode] = useState<ThumbnailMode>('crop'); // the whole picture, or a 1.91:1 area of it
+  const [blur, setBlur] = useState(true); // a crop is centred on a blurred background (off: saved on its own)
+  // How far the 1.91:1 area was moved: the picture dragged down (positive) or up, as a share of the frame's height.
+  const [offset, setOffset] = useState(0);
+  const centre = () => setOffset(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -723,9 +725,12 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
   const source = targetIsLeft ? rightChoice?.video && rightChoice : targetIsRight ? leftChoice?.video && leftChoice : null;
   const canCopy = !!source && !locked;
   const direction = copy && canCopy ? localCopyDirection(true, targetIsRight) : null;
+  // What Apply Changes will make: the picture on the right shows it.
+  const resultShape: ResultShape = mode === 'fit' ? 'fit' : blur ? 'cropblur' : 'crop';
+  const resultWords = mode === 'fit' ? 'the whole picture centered on a blurred background' : blur ? 'the selected 1.91:1 area centered on a blurred background' : 'the selected 1.91:1 area, cropped';
 
-  // A different pair starts with nothing selected and both ways of saving centred again.
-  useEffect(() => { setCopy(false); setOffsets({ fit: 0, crop: 0 }); }, [shownLeft, shownRight]);
+  // A different pair starts with nothing selected and the area centred again.
+  useEffect(() => { setCopy(false); setOffset(0); }, [shownLeft, shownRight]);
 
   const apply = async () => {
     if (!version || !source || !source.video || !source.file) return;
@@ -734,13 +739,13 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
     setError('');
     try {
       await postJson('/api/writing/packaging/use-video-thumbnail', {
-        id, version: version.path, cover: source.file.path, mode, offset: Math.round(offset * 10000) / 10000,
+        id, version: version.path, cover: source.file.path, mode, blur, offset: Math.round(offset * 10000) / 10000,
         expected: currentThumbnail ? { size: currentThumbnail.size, modified: currentThumbnail.modified } : undefined,
       });
       await onUsed();
       setCopy(false);
       centre();
-      setMessage(`${version.name} now uses ${source.label}'s thumbnail, ${mode === 'fit' ? 'fitted whole onto 1200 × 800' : 'cropped to 1200 × 630'}.`);
+      setMessage(`${version.name} now uses ${source.label}'s thumbnail: ${resultWords}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -748,26 +753,35 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
     }
   };
 
-  // The pair is laid out in rows, so the two pictures always start level: the names, then the controls (only above the
-  // version being copied into), then the pictures. The version being copied into shows the result as it will be saved.
-  const targetKey = direction && source?.file && version ? current : '';
+  // The pair is laid out in rows, so the two pictures always start level: the names, then the controls (above the video's
+  // original, where you choose what to keep), then the pictures. The original is dragged to choose the area; the version's
+  // side shows what Apply Changes will make.
+  const sourceKey = direction && source?.file && version ? source.key : '';
+  const targetKey = sourceKey ? current : '';
+  const hint = mode === 'fit'
+    ? 'The whole thumbnail, centered on a blurred background, so nothing is cut in the public archive.'
+    : `Drag the picture up or down to choose the 1.91:1 area to keep. ${blur ? 'The area is centered on a blurred background.' : 'The area is saved on its own, without a blurred background.'}`;
   const nameCell = (key: string) => (
     <div key={`name-${key}`}>
       <strong>{labelOf(key)}</strong>
+      {key === sourceKey && <> <span className="muted small-text">{mode === 'fit' ? 'whole picture' : 'selected area'}</span></>}
       {key === targetKey && <> <span className="muted small-text">as saved</span></>}
     </div>
   );
   const controlsCell = (key: string) => (
     <div key={`controls-${key}`}>
-      {key === targetKey && (
+      {key === sourceKey && (
         <>
-          <div className="thumb-controls" role="group" aria-label="Save As">
+          <div className="thumb-controls" role="group" aria-label="Use As">
             {THUMBNAIL_MODES.map((m) => (
               <button key={m.id} className={`version small ${mode === m.id ? 'active' : ''}`} disabled={busy} onClick={() => setMode(m.id)}>{m.label}</button>
             ))}
-            <button className="small" disabled={busy || offset === 0} onClick={() => setOffset(0)}>Reset Position</button>
+            <button className="small" disabled={busy || mode === 'fit' || offset === 0} onClick={centre}>Reset Position</button>
           </div>
           <div className="thumb-controls">
+            {mode === 'crop' && (
+              <label className="small-text"><input type="checkbox" checked={blur} disabled={busy} onChange={(e) => setBlur(e.target.checked)} /> Blurred Background</label>
+            )}
             <button disabled={busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Apply Changes'}</button>
             <button disabled={busy} onClick={() => { setCopy(false); centre(); setMessage('Changes discarded.'); }}>Discard Changes</button>
           </div>
@@ -778,14 +792,22 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
   const imageCell = (key: string) => {
     const c = choices.find((x) => x.key === key);
     if (!c) return <div key={`image-${key}`} />;
+    const picture = (file: FileRef, root: ThumbnailChoice['root']) => thumbUrl(root, file.path, 480, fileStamp(file));
+    // The video's original: drag it to choose the area (a crop), or see the whole picture (a fit).
+    if (key === sourceKey && source?.file) {
+      return (
+        <div key={`image-${key}`}>
+          <OutlinedImage src={picture(source.file, source.root)} alt={`${source.label}, the area to keep`} shown={[]} result={mode === 'crop' ? 'crop' : undefined} offset={offset} onOffset={mode === 'crop' ? setOffset : undefined} />
+          <p className="muted small-text" style={{ margin: '0 0 0.3rem' }}>{hint}</p>
+        </div>
+      );
+    }
+    // The version: what Apply Changes will make.
     if (key === targetKey && source?.file && version) {
       return (
         <div key={`image-${key}`}>
-          <OutlinedImage src={thumbUrl(source.root, source.file.path, 480, fileStamp(source.file))} alt={`${source.label} as saved in ${version.name}`} shown={outlines} result={mode} offset={offset} onOffset={setOffset} />
-          <p className="muted small-text" style={{ margin: '0 0 0.3rem' }}>
-            {THUMBNAIL_MODES.find((m) => m.id === mode)!.hint}{mode === 'crop' ? ' Drag the picture up or down to choose what is cut.' : ''}
-            {currentThumbnail ? ` It replaces ${version.name}’s current thumbnail; the old one moves to Thumbnail\\Backups.` : ''}
-          </p>
+          <OutlinedImage src={picture(source.file, source.root)} alt={`${source.label} as saved in ${version.name}`} shown={outlines} result={resultShape} offset={offset} />
+          {currentThumbnail && <p className="muted small-text" style={{ margin: '0 0 0.3rem' }}>It replaces {version.name}’s current thumbnail; the old one moves to Thumbnail\Backups.</p>}
         </div>
       );
     }
@@ -793,7 +815,7 @@ function WritingThumbnailCompare({ id, versions, version, locked, unlocked, onTo
       <div key={`image-${key}`}>
         {c.file ? (
           <a href={fileUrl(c.root, c.file.path, fileStamp(c.file))} target="_blank" rel="noreferrer" title="Full size">
-            <OutlinedImage src={thumbUrl(c.root, c.file.path, 480, fileStamp(c.file))} alt={`${c.label} thumbnail`} shown={outlines} />
+            <OutlinedImage src={picture(c.file, c.root)} alt={`${c.label} thumbnail`} shown={outlines} />
           </a>
         ) : <div className="thumb-empty">(empty)</div>}
       </div>

@@ -548,7 +548,7 @@ app.get('/api/writing/video-thumbnails', handle((req, res) => {
 }));
 
 app.post('/api/writing/packaging/use-video-thumbnail', handle(async (req, res) => {
-  res.json(await useVideoThumbnail(String(req.body?.id ?? ''), String(req.body?.version ?? ''), String(req.body?.cover ?? ''), req.body?.expected, parseMode(req.body?.mode), parseOffset(req.body?.offset)));
+  res.json(await useVideoThumbnail(String(req.body?.id ?? ''), String(req.body?.version ?? ''), String(req.body?.cover ?? ''), req.body?.expected, parseMode(req.body?.mode), parseOffset(req.body?.offset), req.body?.blur !== false));
 }));
 
 app.post('/api/writing/submission/status', handle((req, res) => {

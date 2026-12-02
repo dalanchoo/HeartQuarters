@@ -13,8 +13,8 @@ let original: { videoProjectsDir: string; writingDir: string };
 
 const packaging = (...parts: string[]) => path.join(root, 'Writing', WRITING, 'Packaging', ...parts);
 /** A fake ffmpeg: records the mode and position asked for and writes an image. */
-const asked: [string, number][] = [];
-const grow: Shape = async (_source, out, mode, offset) => { asked.push([mode, offset]); fs.writeFileSync(out, 'cropped'); };
+const asked: [string, number, boolean][] = [];
+const grow: Shape = async (_source, out, mode, offset, blur) => { asked.push([mode, offset, blur]); fs.writeFileSync(out, 'cropped'); };
 
 beforeEach(() => {
   asked.length = 0;
@@ -50,31 +50,37 @@ describe('using a video thumbnail for a writing', () => {
   const cover = () => relatedVideoThumbnails(WRITING)[0].file.path;
   const version = `${WRITING}/Packaging/V01`;
 
-  it('crops it to 1200 x 630, keeps the original in Source and notes where it came from', async () => {
-    const made = await useVideoThumbnail(WRITING, version, cover(), undefined, 'crop', 0, grow, new Date(2026, 11, 1));
-    expect(asked).toEqual([['crop', 0]]);
+  it('centres the selected 1.91:1 area on a blurred background, keeps the original in Source and notes where it came from', async () => {
+    const made = await useVideoThumbnail(WRITING, version, cover(), undefined, 'crop', 0, true, grow, new Date(2026, 11, 1));
+    expect(asked).toEqual([['crop', 0, true]]);
     expect(made).toEqual({ path: `${WRITING}/Packaging/V01/Thumbnail/Thumbnail.png`, replaced: false });
     expect(fs.readFileSync(packaging('V01', 'Thumbnail', 'Thumbnail.png'), 'utf8')).toBe('cropped');
     expect(fs.readFileSync(packaging('V01', 'Thumbnail', 'Source', `${VIDEO} V02.jpg`), 'utf8')).toBe('newest-art');
-    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toBe(`Thumbnail from ${VIDEO} V02, cropped to 1200 × 630 on 2026-12-01.\n`);
+    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toBe(`Thumbnail from ${VIDEO} V02, selected 1200 × 630 area centred on a blurred 1200 × 800 background on 2026-12-01.\n`);
   });
 
   it('can fit the whole thumbnail instead, and says so in the notes', async () => {
-    await useVideoThumbnail(WRITING, version, cover(), undefined, 'fit', 0, grow, new Date(2026, 11, 1));
-    expect(asked).toEqual([['fit', 0]]);
-    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toBe(`Thumbnail from ${VIDEO} V02, fitted whole onto 1200 × 800 with blurred edges on 2026-12-01.\n`);
+    await useVideoThumbnail(WRITING, version, cover(), undefined, 'fit', 0, true, grow, new Date(2026, 11, 1));
+    expect(asked).toEqual([['fit', 0, true]]);
+    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toBe(`Thumbnail from ${VIDEO} V02, whole picture centred on a blurred 1200 × 800 background on 2026-12-01.\n`);
   });
 
   it('passes on how far a crop was dragged, and says so in the notes', async () => {
-    await useVideoThumbnail(WRITING, version, cover(), undefined, 'crop', 0.03, grow, new Date(2026, 11, 1));
-    expect(asked).toEqual([['crop', 0.03]]);
-    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toContain('cropped to 1200 × 630, moved down 3% on 2026-12-01.');
+    await useVideoThumbnail(WRITING, version, cover(), undefined, 'crop', 0.03, true, grow, new Date(2026, 11, 1));
+    expect(asked).toEqual([['crop', 0.03, true]]);
+    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toContain('selected 1200 × 630 area centred on a blurred 1200 × 800 background, moved down 3% on 2026-12-01.');
+  });
+
+  it('can save a crop alone, without the blurred background', async () => {
+    await useVideoThumbnail(WRITING, version, cover(), undefined, 'crop', 0, false, grow, new Date(2026, 11, 1));
+    expect(asked).toEqual([['crop', 0, false]]);
+    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toContain('cropped to 1200 × 630 on 2026-12-01.');
   });
 
   it('keeps a fitted picture centred, whatever position is sent', async () => {
-    await useVideoThumbnail(WRITING, version, cover(), undefined, 'fit', 0.12, grow, new Date(2026, 11, 1));
-    expect(asked).toEqual([['fit', 0]]);
-    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toContain('with blurred edges on 2026-12-01.');
+    await useVideoThumbnail(WRITING, version, cover(), undefined, 'fit', 0.12, true, grow, new Date(2026, 11, 1));
+    expect(asked).toEqual([['fit', 0, true]]);
+    expect(fs.readFileSync(packaging('V01', 'Notes.md'), 'utf8')).toContain('whole picture centred on a blurred 1200 × 800 background on 2026-12-01.');
   });
 
   it('keeps a drag within range and refuses a non-number', () => {
@@ -89,21 +95,21 @@ describe('using a video thumbnail for a writing', () => {
   });
 
   it('refuses a thumbnail that is not one of the related videos', async () => {
-    await expect(useVideoThumbnail(WRITING, version, `${VIDEO}/Longform/Packaging/V01/Thumbnail/Thumbnail.png`, undefined, 'crop', 0, grow)).rejects.toThrow(/related videos/);
-    await expect(useVideoThumbnail(WRITING, version, '../../secret.png', undefined, 'crop', 0, grow)).rejects.toThrow(/related videos/);
+    await expect(useVideoThumbnail(WRITING, version, `${VIDEO}/Longform/Packaging/V01/Thumbnail/Thumbnail.png`, undefined, 'crop', 0, true, grow)).rejects.toThrow(/related videos/);
+    await expect(useVideoThumbnail(WRITING, version, '../../secret.png', undefined, 'crop', 0, true, grow)).rejects.toThrow(/related videos/);
   });
 
   it('never replaces a thumbnail unless the page knows which one, and backs the old one up', async () => {
-    await useVideoThumbnail(WRITING, version, cover(), undefined, 'crop', 0, grow);
+    await useVideoThumbnail(WRITING, version, cover(), undefined, 'crop', 0, true, grow);
     const file = packaging('V01', 'Thumbnail', 'Thumbnail.png');
-    await expect(useVideoThumbnail(WRITING, version, cover(), undefined, 'crop', 0, grow)).rejects.toThrow(/already has/);
+    await expect(useVideoThumbnail(WRITING, version, cover(), undefined, 'crop', 0, true, grow)).rejects.toThrow(/already has/);
     const stat = fs.statSync(file);
-    await expect(useVideoThumbnail(WRITING, version, cover(), { size: stat.size + 1, modified: Math.round(stat.mtimeMs) }, 'crop', 0, grow)).rejects.toThrow(/changed/);
+    await expect(useVideoThumbnail(WRITING, version, cover(), { size: stat.size + 1, modified: Math.round(stat.mtimeMs) }, 'crop', 0, true, grow)).rejects.toThrow(/changed/);
     expect(fs.readFileSync(file, 'utf8')).toBe('cropped');
 
     fs.writeFileSync(file, 'hand-made');
     const now = fs.statSync(file);
-    const made = await useVideoThumbnail(WRITING, version, cover(), { size: now.size, modified: Math.round(now.mtimeMs) }, 'crop', 0, grow);
+    const made = await useVideoThumbnail(WRITING, version, cover(), { size: now.size, modified: Math.round(now.mtimeMs) }, 'crop', 0, true, grow);
     expect(made.replaced).toBe(true);
     expect(fs.readFileSync(file, 'utf8')).toBe('cropped');
     const backups = fs.readdirSync(packaging('V01', 'Thumbnail', 'Backups'));
@@ -112,7 +118,7 @@ describe('using a video thumbnail for a writing', () => {
   });
 
   it('only writes into a version of this writing', async () => {
-    await expect(useVideoThumbnail(WRITING, `${VIDEO}/Longform/Packaging/V01`, cover(), undefined, 'crop', 0, grow)).rejects.toThrow();
+    await expect(useVideoThumbnail(WRITING, `${VIDEO}/Longform/Packaging/V01`, cover(), undefined, 'crop', 0, true, grow)).rejects.toThrow();
     expect(fs.existsSync(path.join(config.videoProjectsDir, VIDEO, 'Longform', 'Packaging', 'V01', 'Thumbnail', 'Backups'))).toBe(false);
   });
 });

@@ -1569,3 +1569,6 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 
 /* The names, controls and pictures of a compared pair sit in rows, so both pictures start level. */
 .compare-columns.thumb-pair { row-gap: 0; }
+
+/* The 1.91:1 area on a blurred 3:2 canvas: the sharp window is centred, 630 of the canvas's 800 pixels high. */
+.thumb-window { position: absolute; left: 0; right: 0; top: 10.625%; height: 78.75%; overflow: hidden; }
