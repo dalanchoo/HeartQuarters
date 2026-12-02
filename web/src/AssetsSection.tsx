@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fileStamp, fileUrl, formatSize, getJson, getText, openInExplorer } from './api';
+import { parseSrt } from './srt';
 import type { AssetFile, AssetGroup } from '../../server/piece-assets';
 
 /**
@@ -49,12 +50,12 @@ function AssetGroupView({ group }: { group: AssetGroup }) {
   return (
     <details className="yt-section asset-group">
       {summary}
-      {selected && <AssetText key={selected.path} file={selected} />}
       <div className="asset-list">
         {group.files.map((f) => (
           <button key={f.path} className={`small${selected?.path === f.path ? ' active' : ''}`} onClick={() => setSelected(f)} title={`${f.name} · ${formatSize(f.size)}`}>{f.name}</button>
         ))}
       </div>
+      {selected && <AssetText key={selected.path} file={selected} />}
     </details>
   );
 }
@@ -62,8 +63,12 @@ function AssetGroupView({ group }: { group: AssetGroup }) {
 function AssetRow({ file, failed }: { file: AssetFile; failed?: boolean }) {
   return (
     <>
-      <div className="export-row" title={file.name}><span className="ellipsis">{file.name}</span><span className="muted">{formatSize(file.size)}</span></div>
-      {failed && <p className="muted">This browser can't play this file (some motion graphics have a see-through background). <button className="small" onClick={() => { void openInExplorer('projects', file.path); }}>Show in Folder</button></p>}
+      <div className="export-row" title={file.name}>
+        <span className="ellipsis">{file.name}</span>
+        <span className="muted">{formatSize(file.size)}</span>
+        <button className="small" onClick={() => { void openInExplorer('projects', file.path); }}>Show in Folder</button>
+      </div>
+      {failed && <p className="muted asset-failed">This browser can't play this file (some motion graphics have a see-through background). Use Show in Folder to open it.</p>}
     </>
   );
 }
@@ -93,6 +98,18 @@ function AssetAudio({ file }: { file: AssetFile }) {
   );
 }
 
+/** Subtitles as one line per cue with its time in front; any other text as paragraphs. */
+function TranscriptText({ file, text }: { file: AssetFile; text: string }) {
+  const cues = file.name.toLowerCase().endsWith('.srt') ? parseSrt(text) : [];
+  return (
+    <div className="asset-text">
+      {cues.length > 0
+        ? cues.map((c, i) => <div key={i} className="asset-cue"><span className="asset-time">{c.start}</span><span>{c.text}</span></div>)
+        : text.split(/\n\s*\n/).filter((p) => p.trim()).map((p, i) => <p key={i}>{p.trim()}</p>)}
+    </div>
+  );
+}
+
 function AssetText({ file }: { file: AssetFile }) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -104,7 +121,7 @@ function AssetText({ file }: { file: AssetFile }) {
   return (
     <div className="asset-player">
       <AssetRow file={file} />
-      {error ? <p className="error">{error}</p> : <pre className="asset-text">{text ?? 'Loading…'}</pre>}
+      {error ? <p className="error">{error}</p> : text === null ? <p className="muted">Loading…</p> : <TranscriptText file={file} text={text} />}
     </div>
   );
 }
