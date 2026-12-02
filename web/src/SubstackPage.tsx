@@ -648,7 +648,8 @@ function OutlinedImage({ src, alt, shown, result, offset = 0, onOffset }: { src:
  * Compare Thumbnails: the thumbnails of this writing's versions and of its related videos (each video's newest version
  * with one), one or two at a time, shown the way Substack cuts them (1.91:1 and 3:2). It copies like View and Compare
  * Packaging: with the selected, unlocked version on one side and a video's thumbnail on the other, choose the copy
- * direction, pick how the picture is saved (fitted whole or cropped, and where), then Apply Changes. The engine keeps
+ * direction, and the version's side becomes the result as it will be saved, with every control above it: how it is saved
+ * (fitted whole or cropped), where (drag it), Apply Changes and Discard Changes. The engine keeps
  * the video's original in the version's Source folder and backs up any thumbnail it replaces.
  */
 interface ThumbnailChoice {
@@ -752,6 +753,29 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
   const column = (key: string) => {
     const c = choices.find((x) => x.key === key);
     if (!c) return <div />;
+    // The version being copied into shows the result as it will be saved, with every control above it.
+    if (direction && source?.file && version && key === current) {
+      return (
+        <div>
+          <strong>{c.label}</strong> <span className="muted small-text">as saved</span>
+          <div className="versions" role="group" aria-label="Save As">
+            {THUMBNAIL_MODES.map((m) => (
+              <button key={m.id} className={`version small ${mode === m.id ? 'active' : ''}`} disabled={busy} onClick={() => setMode(m.id)}>{m.label}</button>
+            ))}
+            {offset !== 0 && <button className="small" disabled={busy} onClick={() => setOffset(0)}>Reset Position</button>}
+          </div>
+          <div className="versions">
+            <button disabled={busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Apply Changes'}</button>
+            <button disabled={busy} onClick={() => { setCopy(false); centre(); setMessage('Changes discarded.'); }}>Discard Changes</button>
+          </div>
+          <OutlinedImage src={thumbUrl(source.root, source.file.path, 480, fileStamp(source.file))} alt={`${source.label} as saved in ${version.name}`} shown={outlines} result={mode} offset={offset} onOffset={setOffset} />
+          <p className="muted small-text" style={{ margin: '0 0 0.3rem' }}>
+            {THUMBNAIL_MODES.find((m) => m.id === mode)!.hint} Drag the picture up or down to choose what is cut.
+            {currentThumbnail ? ` It replaces ${version.name}’s current thumbnail; the old one moves to Thumbnail\\Backups.` : ''}
+          </p>
+        </div>
+      );
+    }
     const src = c.file ? thumbUrl(c.root, c.file.path, 480, fileStamp(c.file)) : '';
     return (
       <div>
@@ -807,30 +831,6 @@ function WritingThumbnailCompare({ id, versions, version, locked, onUsed }: {
           </CopyDirectionFrame>
           {shownRight && source && locked && version && <p className="lock-hint">Unlock {version.name} to copy a video’s thumbnail into it.</p>}
           {shownRight && !source && <p className="muted small-text">To copy, put the selected version ({version?.name ?? 'a version'}) on one side and a related video’s thumbnail on the other.</p>}
-          <div className={`push-summary${direction ? ' has-changes' : ''}`}>
-            {direction && source && version ? (
-              <>
-                <strong>Apply Changes Will:</strong>
-                <ul>
-                  <li>Use {source.label}’s thumbnail in {version.name}{currentThumbnail ? ` (replaces its current thumbnail; the old one moves to Thumbnail\\Backups)` : ''}</li>
-                </ul>
-                <div className="versions" role="group" aria-label="Save As">
-                  {THUMBNAIL_MODES.map((m) => (
-                    <button key={m.id} className={`version small ${mode === m.id ? 'active' : ''}`} onClick={() => setMode(m.id)}>{m.label}</button>
-                  ))}
-                </div>
-                <p className="muted small-text" style={{ margin: '0.2rem 0' }}>{THUMBNAIL_MODES.find((m) => m.id === mode)!.hint}</p>
-                <div className="yt-linkbar-row">
-                  <strong className="small-text">Result in {version.name}</strong>
-                  <span className="muted small-text">Drag the picture up or down to choose what is cut</span>
-                  {offset !== 0 && <button className="small" onClick={() => setOffset(0)}>Reset Position</button>}
-                </div>
-                {source.file && <OutlinedImage src={thumbUrl(source.root, source.file.path, 480, fileStamp(source.file))} alt={`${source.label} as saved`} shown={outlines} result={mode} offset={offset} onOffset={setOffset} />}
-              </>
-            ) : <span className="muted small-text">No Changes Selected.</span>}
-          </div>
-          <button disabled={!direction || busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Apply Changes'}</button>{' '}
-          <button disabled={!direction || busy} onClick={() => { setCopy(false); centre(); setMessage('Changes discarded.'); }}>Discard Changes</button>
           {message && <p role="status">{message}</p>}
         </>
       )}

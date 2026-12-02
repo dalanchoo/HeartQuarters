@@ -41,8 +41,9 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   puts the whole thumbnail, 1200 wide, on a 1200 x 800 canvas with a blurred copy above and below; **Crop to 1.91:1**
   makes 1200 x 630. Copying works like View and Compare Packaging (John, 2026-12-01): the selected unlocked version on
   one side and a video's thumbnail on the other, No Copy / "video → V01" controls above (the order is fixed, lower on the left, like Video Projects: related videos'
-  thumbnails first, then drafts, then versions; the video starts on the left and the selected version on the right), a big blue box, then "Apply
-  Changes Will:" with the two modes and the draggable result, and Apply Changes / Discard Changes. The empty "Compare
+  thumbnails first, then drafts, then versions; the video starts on the left and the selected version on the right), a big blue box in which the
+  version's side becomes the draggable result as it will be saved, with every control above it (the two modes, Reset
+  Position, Apply Changes, Discard Changes); there is no separate "Apply Changes Will" box. The empty "Compare
   With" choice now says "Nothing" (also in Video Projects). Notes.md says which mode was used. The Result preview can be dragged up or down (or moved with the arrow
   keys; Reset Position puts it back) to choose what is cut, such as less shirt and more room above the text; a fit can
   move up to 20% of its height, a crop only as far as its spare picture. The engine applies the same move. "Use in Vxx" crops the video's thumbnail to 1200 x 630 into the selected, unlocked version; the original
