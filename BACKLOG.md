@@ -32,7 +32,9 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
   Versions) shows the writing's version thumbnails and each related Longform's newest version that has one, one or
   two at a time, cropped as Substack shows a social preview (1200 x 630, 1.91:1). Show Full Frame shows the whole
   image with dotted outlines of what Substack shows of it: 1.91:1 in the post list and social previews, 3:2 in the
-  public archive (measured from John's screenshots; Substack centre-crops one image, never stretches it). "Use in Vxx" crops the video's thumbnail to 1200 x 630 into the selected, unlocked version; the original
+  public archive (measured from John's screenshots). Substack never stretches an image, but its image server crops
+  with content-aware gravity (`c_fill,g_auto` in its image URLs), so the real crop can sit a little off the middle;
+  the boxes are drawn centred and are approximate. "Use in Vxx" crops the video's thumbnail to 1200 x 630 into the selected, unlocked version; the original
   goes to `Thumbnail\Source`, a replaced thumbnail to `Thumbnail\Backups`, and Notes.md gets a line.
 - **AI conversations on a video's cards are kept (2026-11-30).** They're saved in `data/conversations.json` and
   survive page reloads and engine restarts; only Clear Conversation forgets one. This replaces the 2026-11-12
