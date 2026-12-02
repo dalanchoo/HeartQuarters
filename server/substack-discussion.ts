@@ -24,7 +24,7 @@ import {
 import { draftText, readWriting, writingFolderDir } from './writing.js';
 
 /** What the AI is told about the draft: its packaging fields. */
-export interface DraftPair { title: string; subtitle: string; thumbnailText: string; thumbnailIdea: string }
+export interface DraftPair { title: string; subtitle: string; section: string; thumbnailText: string; thumbnailIdea: string }
 
 const pieceKey = (id: string) => `writing:${id}`;
 
@@ -44,7 +44,7 @@ export function draftPair(id: string, conversation: string): DraftPair | null {
   if (!draft) return null;
   try {
     const fields = parseSubstackAnswer(readText(path.join(versionFolder(id, `${id}/Packaging/${draft}`, 'writing'), 'Substack.md'), 'writing'));
-    return { title: fields.Title ?? '', subtitle: fields.Subtitle ?? '', thumbnailText: fields['Thumbnail Text'] ?? '', thumbnailIdea: fields['Thumbnail Idea'] ?? '' };
+    return { title: fields.Title ?? '', subtitle: fields.Subtitle ?? '', section: fields.Section ?? '', thumbnailText: fields['Thumbnail Text'] ?? '', thumbnailIdea: fields['Thumbnail Idea'] ?? '' };
   } catch { return null; }
 }
 

@@ -81,11 +81,12 @@ export function WritingBrief({ id, onChanged, onDrafts }: { id: string; onChange
   const chosen = state.choice && state.picks && state.picks[state.choice.index]?.title === state.choice.pick.title ? state.choice.index : null;
   return (
     <div className="write-brief">
-      <div className="thumb-controls">
-        <label className="small-text">Which Section Will This Post Go In?{' '}
-          <select value={section} disabled={running} onChange={(e) => setSection(e.target.value)}>{SECTIONS.map((s) => <option key={s}>{s}</option>)}</select>
-        </label>
-        <span className="muted small-text">{section === 'My Journey' ? 'Your face is on the thumbnail, with one of your expressions.' : 'Your face is not on the thumbnail: a scene, objects or a symbol, and never a close-up of one person.'}</span>
+      <div className="brief-box section-choice">
+        <span>Which Section Will This Post Go In?</span>
+        <div className="section-choice-row">
+          <select aria-label="Section" value={section} disabled={running} onChange={(e) => setSection(e.target.value)}>{SECTIONS.map((s) => <option key={s}>{s}</option>)}</select>
+          <span className="muted small-text">{section === 'My Journey' ? 'A new brief puts your face on the thumbnail, with one of your expressions.' : 'A new brief has no face on the thumbnail: a scene, objects or a symbol, and never a close-up of one person.'} Packages you already have keep the section they were written for.</span>
+        </div>
       </div>
       <p className="muted small-text">
         {state.source
@@ -135,28 +136,32 @@ export function WritingBrief({ id, onChanged, onDrafts }: { id: string; onChange
 /** The top 3 packages, as cards: the title and its thumbnail as a pair, and the Substack text that goes with them. */
 function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDrafts, onChanged }: { id: string; section: string; picks: BriefPick[]; photos: (string | null)[]; chosen: number | null; busy: boolean; onChoose: (index: number) => void; onDrafts?: (first?: string) => Promise<void>; onChanged: () => void }) {
   const face = section === 'My Journey';
-  // A package describes John in the picture or not, depending on the section it was written for (older ones assumed he is in it).
+  // A package describes John in the picture or not, by the section it was written for, and Make Drafts follows that, not the
+  // dropdown (which is for the next brief). One saved before the section was recorded assumed his face, so it is out of date
+  // only when the dropdown is now a section without it.
   const writtenForFace = (p: BriefPick) => (p.substack?.section ?? 'My Journey') === 'My Journey';
-  const outOfDate = (p: BriefPick) => writtenForFace(p) !== face;
+  const outOfDate = (p: BriefPick) => !p.substack?.section && !face;
+  const anyFace = picks.some(writtenForFace);
   const stale = picks.some(outOfDate);
   const query = (index: number) => `id=${encodeURIComponent(id)}&index=${index}`;
   return (
     <div className="top-picks">
-      <h4>Top 3 Packages <span className="muted small-text">· {section}: {face ? 'your face is on the thumbnail' : 'no face on the thumbnail'}</span></h4>
+      <h4>Top 3 Packages</h4>
       {stale && <p className="error small-text" role="alert">Use Write New Brief to update the out-of-date packages for {section}. Make Drafts waits until you do.</p>}
-      <MakeDrafts id={id} section={section} count={picks.length} blocked={stale} onDrafts={onDrafts} />
+      <MakeDrafts id={id} section={section} anyFace={anyFace} count={picks.length} blocked={stale} onDrafts={onDrafts} />
       <div className="top-picks-grid">
         {picks.map((p, i) => (
           <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}${outOfDate(p) ? ' out-of-date' : ''}`}>
             {outOfDate(p) && <p className="error small-text">Out of date: written for a post {writtenForFace(p) ? 'with your face on the thumbnail' : 'with no face on the thumbnail'}, but this post is now {section}.</p>}
-            <div className="top-pick-actions"><button className="small" disabled={busy || chosen === i} onClick={() => onChoose(i)}>{face ? (chosen === i ? 'Choosing Its Photo Below' : 'Choose Its Photo') : chosen === i ? 'Chosen' : 'Choose'}</button></div>
+            <div className="top-pick-actions"><button className="small" disabled={busy || chosen === i} onClick={() => onChoose(i)}>{writtenForFace(p) ? (chosen === i ? 'Choosing Its Photo Below' : 'Choose Its Photo') : chosen === i ? 'Chosen' : 'Choose'}</button></div>
             <div className="top-pick-text">
               {p.thumbnailText ? <ThumbnailWords text={p.thumbnailText} accent={p.accent} /> : <span className="muted small-text">No words on the thumbnail</span>}
             </div>
             <p className="top-pick-title">{p.title}</p>
             {p.substack?.subtitle && <p className="small-text">{p.substack.subtitle}</p>}
-            {face && <p className="small-text"><span className="muted">Expression:</span> {p.expression}</p>}
-            {face && <PackagePhoto photo={photos[i] ?? null} />}
+            {p.substack && <p className="small-text"><span className="muted">Section:</span> {p.substack.section ?? 'Not recorded'}</p>}
+            {writtenForFace(p) && <p className="small-text"><span className="muted">Expression:</span> {p.expression}</p>}
+            {writtenForFace(p) && <PackagePhoto photo={photos[i] ?? null} />}
             <p className="small-text"><span className="muted">Visual Concept:</span> {p.background}</p>
             <p className="small-text">{p.why}</p>
             {p.substack && (
@@ -175,7 +180,7 @@ function TopPackages({ id, section, picks, photos, chosen, busy, onChoose, onDra
           </div>
         ))}
       </div>
-      {face && chosen !== null && picks[chosen] && (
+      {chosen !== null && picks[chosen] && writtenForFace(picks[chosen]) && (
         <details className="yt-section" open key={chosen}>
           <summary>Photo for Package {chosen + 1} <span className="muted">{photos[chosen] ? photos[chosen]!.split('/').pop() : 'none picked yet: the top-ranked photo is used'}</span></summary>
         <PhotoPicker
@@ -208,7 +213,7 @@ function PackagePhoto({ photo }: { photo: string | null }) {
  * Make Drafts, like a video's Make All Drafts: each of the top 3 packages and each ticked image AI becomes a packaging
  * Draft with its Substack.md and a thumbnail made from that package's title, words and idea. In a My Journey post each package has your face: the photo you picked for it, else its top-ranked photo.
  */
-function MakeDrafts({ id, section, count, blocked, onDrafts }: { id: string; section: string; count: number; blocked?: boolean; onDrafts?: (first?: string) => Promise<void> }) {
+function MakeDrafts({ id, section, anyFace, count, blocked, onDrafts }: { id: string; section: string; /** Whether any package has John's face (a My Journey one), so photos are involved. */ anyFace: boolean; count: number; blocked?: boolean; onDrafts?: (first?: string) => Promise<void> }) {
   const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
   const [useCodex, setUseCodex] = useRemembered('hq-batch-codex', true, isBool);
   const [useGemini, setUseGemini] = useRemembered('hq-batch-gemini', true, isBool);
@@ -243,7 +248,7 @@ function MakeDrafts({ id, section, count, blocked, onDrafts }: { id: string; sec
 
   const imageAis = [...(useCodex ? ['codex' as const] : []), ...(useGemini ? ['gemini' as const] : [])];
   const total = count * Math.max(1, imageAis.length);
-  const face = section === 'My Journey';
+  const face = anyFace;
   const make = () => {
     setError('');
     told.current = '0:0';

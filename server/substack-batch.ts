@@ -13,7 +13,7 @@ import { NOTES_FILE } from './projects.js';
 import { appendText } from './safe-files.js';
 import { installDraftThumbnail } from './substack-draft-image.js';
 import { packagingImageRequest, startWritingImage } from './substack-image.js';
-import { hasFace, packageFromPick, readWritingBrief, sectionOf } from './substack-brief.js';
+import { SECTIONS, hasFace, packageFromPick, readWritingBrief, sectionOf } from './substack-brief.js';
 import { photoForPackage } from './substack-photo-ranking.js';
 import { parseAi, type AiId } from './ai.js';
 import type { RankingDeps } from './photo-ranking.js';
@@ -70,15 +70,17 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; photo?: unknown; section?: unknown; rankAi?: unknown }, deps: PackagingBatchDeps = {}): { job: PackagingBatchJob; finished: Promise<void> } {
   if (jobs.get(id)?.state === 'making') throw new Error('Drafts are already being made for this writing.');
   const imageAis = parseImageAis(input.imageAis);
-  // Only a My Journey post has John's face. Any other section never gets one.
-  const face = hasFace(sectionOf(input.section, id));
-  const chosen = face && typeof input.photo === 'string' ? input.photo : '';
+  const chosen = typeof input.photo === 'string' ? input.photo : '';
   const rankAi: AiId = parseAi(input.rankAi ?? 'claude');
   const written = readWritingBrief(id);
   const picks = written.picks;
   if (!picks?.length) throw new Error('Write the brief and pick the top 3 first.');
-  // The packages describe John in the picture or not; ones written for the other kind of post don't fit this one.
-  if (written.section && hasFace(written.section) !== face) throw new Error(`The brief and top 3 were written for a ${written.section} post. Write a new brief for ${sectionOf(input.section, id)} first.`);
+  // Each package makes its draft for the section it was written for, and only a My Journey package has John's face. One
+  // written before the section was recorded assumed his face, so it fits only when the post is a My Journey one.
+  const chosenSection = sectionOf(input.section, id);
+  const sections = picks.map((p) => SECTIONS.find((s) => s === p.substack?.section) ?? (hasFace(chosenSection) ? chosenSection : null));
+  if (sections.some((s) => s === null)) throw new Error(`These packages were written before the section was recorded, for a post with John's face. Write a new brief for ${chosenSection} first.`);
+  const faces = sections.map((s) => hasFace(s!));
   const make = deps.make ?? makeImage;
   const shape = deps.shape ?? shapeThumbnail;
   const now = deps.now ?? new Date();
@@ -86,14 +88,14 @@ export function startDraftsFromPicks(id: string, input: { imageAis?: unknown; ph
   const job: PackagingBatchJob = { id, imageAis, state: 'making', drafts: [] };
   jobs.set(id, job);
   // The photo for each package, found together: John's pick, else the top of its ranking.
-  const findPhotos = face && imageAis.length > 0 && !chosen;
   type Found = { photo?: string; error?: string };
-  const photos: Promise<Found>[] = picks.map((_, index) => (findPhotos ? photoForPackage(id, index, rankAi, deps.rank).then((p): Found => ({ photo: p }), (e: unknown): Found => ({ error: message(e) })) : Promise.resolve<Found>({ photo: chosen })));
-  if (findPhotos) { job.choosing = true; void Promise.all(photos).then(() => { job.choosing = false; }); }
+  const finding = (index: number) => faces[index] && imageAis.length > 0 && !chosen;
+  const photos: Promise<Found>[] = picks.map((_, index) => (finding(index) ? photoForPackage(id, index, rankAi, deps.rank).then((p): Found => ({ photo: p }), (e: unknown): Found => ({ error: message(e) })) : Promise.resolve<Found>({ photo: faces[index] ? chosen : '' })));
+  if (picks.some((_, index) => finding(index))) { job.choosing = true; void Promise.all(photos).then(() => { job.choosing = false; }); }
 
   const finished = (async () => {
     for (const [index, pick] of picks.entries()) {
-      const option = packageFromPick(pick, sectionOf(input.section, id));
+      const option = packageFromPick(pick, sections[index]!);
       // Each draft is made now, one after another, so the numbers are in order; the thumbnails are then made together.
       const makers: (ImageAi | null)[] = imageAis.length ? imageAis : [null];
       const started = makers.map((ai) => {

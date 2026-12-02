@@ -1587,3 +1587,5 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .make-drafts { margin: 0 0 0.8rem; }
 /* A package written for the other kind of post is faded: it needs a new brief. */
 .top-pick.out-of-date > :not(.error) { opacity: 0.55; }
+/* The section dropdown sits under its label, at the left, with the note beside it. */
+.section-choice-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; }

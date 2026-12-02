@@ -100,6 +100,7 @@ function WritingConversation({ id, conversation, onChange }: { id: string; conve
         <div className="draft-pair">
           <div className="draft-pair-title">{pair.title}</div>
           {pair.subtitle && <div className="muted">{pair.subtitle}</div>}
+          <div className="muted small-text">Section: {pair.section || 'Not Recorded'}</div>
           <div className="muted small-text">Thumbnail Text: {pair.thumbnailText ? pair.thumbnailText.toUpperCase() : 'None'}</div>
           {pair.thumbnailIdea && (
             <details className="yt-section">

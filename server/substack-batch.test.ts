@@ -40,9 +40,11 @@ const shape: Shape = async (source, out) => { fs.copyFileSync(source, out); };
 
 const packaging = (...p: string[]) => path.join(config.writingDir, ID, 'Packaging', ...p);
 const text = (...p: string[]) => fs.readFileSync(packaging(...p), 'utf8');
-const savePicks = (n = 3) => {
+/** The top 3, each written for `section` (a package says which; `null` is one saved before the section was recorded). */
+const savePicks = (n = 3, section: string | null = 'My Wisdom') => {
   fs.mkdirSync(packaging('Drafts'), { recursive: true });
-  fs.writeFileSync(packaging('Drafts', 'Picks.json'), JSON.stringify({ picks: [1, 2, 3].slice(0, n).map(pick) }));
+  const withSection = (n2: number) => { const p = pick(n2); return section ? { ...p, substack: { ...p.substack, section } } : p; };
+  fs.writeFileSync(packaging('Drafts', 'Picks.json'), JSON.stringify({ picks: [1, 2, 3].slice(0, n).map(withSection) }));
 };
 
 beforeEach(() => {
@@ -88,7 +90,7 @@ describe('a pick as a package', () => {
 
 describe('Make Drafts from the top 3', () => {
   it('makes a draft for every package and image AI, each with its text and thumbnail', async () => {
-    savePicks();
+    savePicks(3, 'My Journey');
     const { job, finished } = startDraftsFromPicks(ID, { imageAis: ['codex', 'gemini'], photo: 'Calm/Me.jpg', section: 'My Journey' }, { make: fakeMake(), shape, now: new Date(2026, 11, 1) });
     expect(job.state).toBe('making');
     await finished;
@@ -126,7 +128,7 @@ describe('Make Drafts from the top 3', () => {
   });
 
   it('gives a My Journey package the photo John picked, else its top-ranked photo, and says when none suits', async () => {
-    savePicks(3);
+    savePicks(3, 'My Journey');
     for (const n of ['A', 'B']) { fs.mkdirSync(path.join(config.expressionsDir, 'Composure', 'Calm'), { recursive: true }); fs.writeFileSync(path.join(config.expressionsDir, 'Composure', 'Calm', `${n}.jpg`), 'face'); }
     const library = ['A', 'B'].map((n) => ({ path: `Composure/Calm/${n}.jpg`, name: `${n}.jpg`, category: 'Composure/Calm', tags: [] }));
     const ask: AskAi = async (_ai, _prompt, cwd) => (fs.readdirSync(cwd).length === 0 ? '' : JSON.stringify({ ranked: pick3.ranked }));
@@ -151,18 +153,25 @@ describe('Make Drafts from the top 3', () => {
     expect(asked).toHaveLength(1); // only package 1 had a photo to make a thumbnail with
   });
 
-  it('refuses top 3 that were written for a post with or without John’s face when the section now says the other', () => {
-    savePicks(1);
-    const writtenFor = (section: string) => fs.writeFileSync(packaging('Drafts', 'Picks.json'), JSON.stringify({ picks: [{ ...pick(1), substack: { ...pick(1).substack, section } }] }));
-    writtenFor('My Journey');
-    expect(() => startDraftsFromPicks(ID, { imageAis: [], section: 'My Wisdom' }, { make: fakeMake(), shape })).toThrow(/written for a My Journey post/);
-    writtenFor('My Reflections');
-    expect(() => startDraftsFromPicks(ID, { imageAis: [], section: 'My Wisdom' }, { make: fakeMake(), shape })).not.toThrow(); // both without his face
+  it('makes each draft for the section its package was written for, whatever the dropdown now says', async () => {
+    savePicks(1, 'My Wisdom');
+    const run = startDraftsFromPicks(ID, { imageAis: ['codex'], photo: 'Calm/Me.jpg', section: 'My Journey' }, { make: fakeMake(), shape });
+    await run.finished;
+    expect(text('D01', 'Substack.md')).toContain('## Section\nMy Wisdom');
+    expect(asked[0].photo).toBeUndefined(); // a My Wisdom package has no face, even with the dropdown on My Journey
+    expect(asked[0].prompt).toContain('never as a close-up of one person');
   });
 
-  it('records the section in each draft’s Substack.md, as John chose it', async () => {
-    savePicks(1);
-    await startDraftsFromPicks(ID, { imageAis: [], section: 'My Reflections' }, { make: fakeMake(), shape }).finished;
+  it('treats a package saved before the section was recorded as one with John’s face', async () => {
+    savePicks(1, null);
+    expect(() => startDraftsFromPicks(ID, { imageAis: [], section: 'My Wisdom' }, { make: fakeMake(), shape })).toThrow(/written before the section was recorded/);
+    await startDraftsFromPicks(ID, { imageAis: [], section: 'My Journey' }, { make: fakeMake(), shape }).finished;
+    expect(text('D01', 'Substack.md')).toContain('## Section\nMy Journey');
+  });
+
+  it('records the section in each draft’s Substack.md, from its package', async () => {
+    savePicks(1, 'My Reflections');
+    await startDraftsFromPicks(ID, { imageAis: [], section: 'My Wisdom' }, { make: fakeMake(), shape }).finished;
     expect(text('D01', 'Substack.md')).toContain('## Section\nMy Reflections');
     expect(packageFromPick(pick(1), 'My Journey').fields.Section).toBe('My Journey');
     expect(packageFromPick(pick(1)).fields.Section).toBe('');
@@ -220,7 +229,7 @@ describe('changing a draft’s thumbnail', () => {
 
 describe('a draft whose thumbnail never arrived', () => {
   it('makes one from the title, words and idea in its Substack.md, with the face its last try used', async () => {
-    savePicks(1);
+    savePicks(1, 'My Journey');
     const failing = startDraftsFromPicks(ID, { imageAis: ['gemini'], photo: 'Calm/Me.jpg', section: 'My Journey' }, { make: fakeMake('gemini'), shape });
     await failing.finished;
     expect(failing.job.drafts[0]).toMatchObject({ draft: 'D01', state: 'failed' });

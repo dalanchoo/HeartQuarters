@@ -24,7 +24,7 @@ beforeEach(() => {
   asked.length = 0;
   root = makeTree({
     [`Writing/${ID}/Packaging/V01/Substack.md`]: '## Title\nOld\n',
-    [`Writing/${ID}/Packaging/D01/Substack.md`]: '## Title\nWhy Hyperbole Hurts\n## Subtitle\nA claim that grows.\n## Thumbnail Text\nWE ALWAYS WORK LATE\n## Thumbnail Idea\nA tired team.\n',
+    [`Writing/${ID}/Packaging/D01/Substack.md`]: '## Title\nWhy Hyperbole Hurts\n## Subtitle\nA claim that grows.\n## Section\nMy Wisdom\n## Thumbnail Text\nWE ALWAYS WORK LATE\n## Thumbnail Idea\nA tired team.\n',
     [`Writing/${ID}/Packaging/Drafts/Brief.md`]: '# Brief: Hyperbole\n',
     [`Writing/${ID}/Packaging/Thumbnail Drafts/ChatGPT 01/01.png`]: 'art',
     [`Writing/${ID}/Packaging/Thumbnail Drafts/ChatGPT 01/Conversation.json`]: JSON.stringify({ ai: 'codex', session: 's-1', photo: '', draft: 'D01' }),
@@ -48,7 +48,7 @@ afterEach(() => {
 
 describe('discussing a Substack draft’s thumbnail', () => {
   it('knows the draft’s title, subtitle, thumbnail words and idea', () => {
-    expect(draftPair(ID, CONVERSATION)).toEqual({ title: 'Why Hyperbole Hurts', subtitle: 'A claim that grows.', thumbnailText: 'WE ALWAYS WORK LATE', thumbnailIdea: 'A tired team.' });
+    expect(draftPair(ID, CONVERSATION)).toEqual({ title: 'Why Hyperbole Hurts', subtitle: 'A claim that grows.', section: 'My Wisdom', thumbnailText: 'WE ALWAYS WORK LATE', thumbnailIdea: 'A tired team.' });
     expect(draftPair(ID, `${ID}/Packaging/Thumbnail Drafts/Nope`)).toBeNull();
   });
 
