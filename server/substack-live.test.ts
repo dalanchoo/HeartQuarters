@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
-import { compareWithSubstack, copyDownFromSubstack, postParts, readLivePost, readSubstackFields, saveNote, setSubstackFields } from './substack-live';
+import { compareWithSubstack, copyDownFromSubstack, postParts, readDraftLink, readLivePost, readSubstackFields, saveDraftLink, saveNote, setSubstackFields } from './substack-live';
 import { makeTree, removeTree } from './testing';
 
 const ID = 'My Wisdom/SDAM & Grief';
@@ -105,6 +105,26 @@ describe('the note kept with a version', () => {
 
   it('refuses a line that would be read as another field', () => {
     expect(() => saveNote(ID, 'V01', 'Hello\n## Title\nX')).toThrow(/packaging heading/);
+  });
+});
+
+describe('the secret draft link', () => {
+  const DRAFT = 'https://heartmindfusion.substack.com/p/c2997df1-31c6';
+  const unpublished = async (url: string) => (url.endsWith('c2997df1-31c6') ? fake(200, { ...POST, is_published: false })() : fake(404, {})());
+
+  it('is saved, refused when it is not a post address, and cleared by an empty one', () => {
+    expect(saveDraftLink(ID, ` ${DRAFT} `)).toBe(DRAFT);
+    expect(readDraftLink(ID)).toBe(DRAFT);
+    expect(() => saveDraftLink(ID, 'https://localhost/p/x')).toThrow(/public Substack address/);
+    expect(saveDraftLink(ID, '')).toBe('');
+    expect(readDraftLink(ID)).toBe('');
+  });
+
+  it('is read while the post link is not public yet, for comparing and copying down', async () => {
+    saveDraftLink(ID, DRAFT);
+    expect(await compareWithSubstack(ID, 'V01', unpublished)).toMatchObject({ url: DRAFT, draft: true, live: { fields: { Title: 'Live Title' } } });
+    expect(await copyDownFromSubstack(ID, 'V01', ['Title'], unpublished)).toEqual({ Title: 'Live Title' });
+    expect(await compareWithSubstack(ID, 'V01', fake(200, POST))).toMatchObject({ url: LINK, draft: false });
   });
 });
 

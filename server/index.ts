@@ -8,7 +8,7 @@ import path from 'node:path';
 import { appDir, config, parseRoot, safeResolve } from './config.js';
 import { pieceAssets } from './piece-assets.js';
 import { videoPreview } from './video-preview.js';
-import { compareWithSubstack, copyDownFromSubstack, saveNote } from './substack-live.js';
+import { compareWithSubstack, copyDownFromSubstack, readDraftLink, saveDraftLink, saveNote } from './substack-live.js';
 import { copyClip, relatedPieces, saveStill } from './writing-media.js';
 import { listProjects, readProject } from './projects.js';
 import { deleteFolder, manageInfo, renameFolder, openInCapCut } from './manage.js';
@@ -630,6 +630,14 @@ app.post('/api/writing/brief/choose', handle((req, res) => {
 app.get('/api/writing/substack-live', (req, res) => {
   compareWithSubstack(String(req.query.id ?? ''), String(req.query.version ?? ''), undefined, req.query.live !== '0').then((r) => res.json(r), (e: unknown) => res.status(400).json({ error: e instanceof Error ? e.message : String(e) }));
 });
+app.get('/api/writing/draft-link', handle((req, res) => {
+  res.json({ url: readDraftLink(String(req.query.id ?? '')) });
+}));
+
+app.post('/api/writing/draft-link', handle((req, res) => {
+  res.json({ url: saveDraftLink(String(req.body?.id ?? ''), req.body?.url) });
+}));
+
 app.post('/api/writing/substack-live/note', handle((req, res) => {
   res.json({ note: saveNote(String(req.body?.id ?? ''), String(req.body?.version ?? ''), req.body?.note) });
 }));

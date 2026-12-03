@@ -21,9 +21,14 @@ export interface LivePost {
   date: string;
 }
 
+/** The secret draft link, which shows a post before it is published. Kept beside "Substack Link.txt". */
+export const DRAFT_LINK_FILE = 'Substack Draft Link.txt';
+
 export interface LiveComparison {
-  /** The link in "Substack Link.txt", or '' when there is none. */
+  /** The link that was (or would be) read: the post's, or else the secret draft link. '' when there is neither. */
   url: string;
+  /** True when it was the secret draft link. */
+  draft?: boolean;
   /** The version's own fields. */
   local: Record<string, string>;
   live: LivePost | null;
@@ -86,6 +91,36 @@ export async function readLivePost(link: string, fetcher: Fetcher = fetch as unk
   };
 }
 
+// ---- The secret draft link -----------------------------------------------------------------------------------------
+
+export function readDraftLink(id: string): string {
+  const file = path.join(writingFolderDir(id).dir, DRAFT_LINK_FILE);
+  return fs.existsSync(file) ? readText(file, 'writing').trim() : '';
+}
+
+/** Saves the secret draft link; an empty one clears it. */
+export function saveDraftLink(id: string, link: unknown): string {
+  if (typeof link !== 'string') throw new Error('Paste the secret draft link.');
+  const url = link.trim();
+  if (url) postParts(url);
+  const file = path.join(writingFolderDir(id).dir, DRAFT_LINK_FILE);
+  writeFile(writable(file, 'writing'), url ? `${url}\n` : '', undefined, 'writing');
+  return url;
+}
+
+/** The post from its public link, or from the secret draft link while it isn't public. */
+async function readEither(publicUrl: string, draftUrl: string, fetcher?: Fetcher): Promise<{ url: string; draft: boolean; live: LivePost }> {
+  if (publicUrl) {
+    try {
+      return { url: publicUrl, draft: false, live: await readLivePost(publicUrl, fetcher) };
+    } catch (e) {
+      if (!draftUrl) throw e;
+    }
+  }
+  const live = await readLivePost(draftUrl, fetcher);
+  return { url: draftUrl, draft: !live.published, live };
+}
+
 // ---- A version's Substack.md ---------------------------------------------------------------------------------------
 
 function versionFile(id: string, version: string): string {
@@ -132,27 +167,31 @@ export function setSubstackFields(markdown: string, values: Record<string, strin
   return crlf ? text.replace(/\n/g, '\r\n') : text;
 }
 
-/** The version's fields and, when the writing has a Substack link (and `withLive`), the live post's. A post that can't be read is reported, not thrown. */
+/** The version's fields and, when the writing has a link (and `withLive`), the post's. A post that can't be read is reported, not thrown. */
 export async function compareWithSubstack(id: string, version: string, fetcher?: Fetcher, withLive = true): Promise<LiveComparison> {
   const file = versionFile(id, version);
   const local = fs.existsSync(file) ? readSubstackFields(readText(file, 'writing')) : {};
-  const url = readWriting(id).substackUrl ?? '';
+  const publicUrl = readWriting(id).substackUrl ?? '';
+  const draftUrl = readDraftLink(id);
+  const url = publicUrl || draftUrl;
   if (!url || !withLive) return { url, local, live: null };
   try {
-    return { url, local, live: await readLivePost(url, fetcher) };
+    const read = await readEither(publicUrl, draftUrl, fetcher);
+    return { url: read.url, draft: read.draft, local, live: read.live };
   } catch (e) {
     return { url, local, live: null, error: e instanceof Error ? e.message : String(e) };
   }
 }
 
-/** Copies the live post's values for `labels` into the version's Substack.md. Returns what was written. */
+/** Copies the post's values for `labels` into the version's Substack.md. Returns what was written. */
 export async function copyDownFromSubstack(id: string, version: string, labels: unknown, fetcher?: Fetcher): Promise<Record<string, string>> {
   if (!Array.isArray(labels) || !labels.length || !labels.every((l) => typeof l === 'string' && (LIVE_LABELS as readonly string[]).includes(l))) throw new Error('Choose which fields to copy down.');
   const file = versionFile(id, version);
   if (!fs.existsSync(file)) throw new Error(`${version} has no Substack.md.`);
-  const url = readWriting(id).substackUrl;
-  if (!url) throw new Error('Save the Substack Link first.');
-  const live = await readLivePost(url, fetcher);
+  const publicUrl = readWriting(id).substackUrl ?? '';
+  const draftUrl = readDraftLink(id);
+  if (!publicUrl && !draftUrl) throw new Error('Save the Substack Link or the Secret Draft Link first.');
+  const { live } = await readEither(publicUrl, draftUrl, fetcher);
   const values: Record<string, string> = {};
   for (const label of labels as LiveLabel[]) values[label] = live.fields[label];
   writeFile(writable(file, 'writing'), setSubstackFields(readText(file, 'writing'), values), undefined, 'writing');

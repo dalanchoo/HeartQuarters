@@ -124,7 +124,7 @@ export function PublishChecklist({ id, version, locked, thumbnail, hasMedia, onC
             {tick('publish')}
             <div className="checklist-body">
               <div className="checklist-head"><strong>Preview and Publish</strong></div>
-              <div className="muted small-text">Look at Substack's preview, then publish it yourself. Afterwards paste the post's address into Substack Link above and open Local vs Substack to check it.</div>
+              <div className="muted small-text">Look at Substack's preview, then publish it yourself. Afterwards paste the post\'s address into Substack Link above. To check it, open View and Compare Packaging and choose Substack under Compare With.</div>
             </div>
           </li>
           <li className={done.note ? 'checklist-done' : undefined}>
@@ -145,14 +145,57 @@ export function PublishChecklist({ id, version, locked, thumbnail, hasMedia, onC
   );
 }
 
-// ---- Local vs Substack ----------------------------------------------------------------------------------------------
+// ---- The secret draft link ------------------------------------------------------------------------------------------
+
+/** Under the Substack Link: the link that shows a post before it is published, so it can be compared early. */
+export function SecretDraftLink({ id }: { id: string }) {
+  const [saved, setSaved] = useState('');
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    getJson<{ url: string }>(`/api/writing/draft-link?id=${encodeURIComponent(id)}`).then(
+      (r) => { setSaved(r.url); setUrl(r.url); },
+      (e: Error) => setError(e.message),
+    );
+  }, [id]);
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const r = await postJson<{ url: string }>('/api/writing/draft-link', { id, url });
+      setSaved(r.url);
+      setUrl(r.url);
+      setMessage(r.url ? 'Saved to Substack Draft Link.txt.' : 'Secret draft link removed.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p className="muted small-text" style={{ margin: '0.5rem 0 0.3rem' }}>Secret Draft Link, for comparing before the post is public. Anyone who has it can read the draft.</p>
+      <div className="yt-linkbar-row">
+        <input className="yt-link-input" aria-label="Secret Draft Link" value={url} disabled={busy} onChange={(e) => { setUrl(e.target.value); setError(''); setMessage(''); }} placeholder="Paste it from Post settings in Substack" />
+        <button className="small" disabled={busy || url.trim() === saved} onClick={() => void save()}>{busy ? 'Saving…' : 'Save Draft Link'}</button>
+        {saved && <a className="button-link small" href={saved} target="_blank" rel="noreferrer">Open Draft ↗</a>}
+      </div>
+      {error && <p className="error small-text" style={{ margin: '0.3rem 0 0' }}>{error}</p>}
+      {message && <p className="muted small-text" style={{ margin: '0.3rem 0 0' }}>{message}</p>}
+    </>
+  );
+}
+
+// ---- A version beside Substack --------------------------------------------------------------------------------------
 
 type View = 'diff' | 'local' | 'substack';
 const VIEWS: { id: View; label: string }[] = [{ id: 'diff', label: 'Differences' }, { id: 'local', label: 'Local' }, { id: 'substack', label: 'Substack' }];
 
-/** The selected version beside the published post: one switch for all fields, and per field a way to use either side. */
-export function LocalVsSubstack({ id, version, locked, thumbnail, onChanged }: { id: string; version: { name: string; path: string }; locked: boolean; thumbnail?: FileRef; onChanged: () => Promise<void> | void }) {
-  const [opened, setOpened] = useState(false);
+/** In View and Compare Packaging, a version beside the post on Substack: one switch for all fields, and per field a way to use either side. */
+export function SubstackComparison({ id, version, locked, thumbnail, onChanged }: { id: string; version: { name: string; path: string }; locked: boolean; thumbnail?: FileRef; onChanged: () => Promise<void> | void }) {
   const [data, setData] = useState<LiveComparison | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -165,7 +208,7 @@ export function LocalVsSubstack({ id, version, locked, thumbnail, onChanged }: {
       .then(setData, (e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, [id, version.name]);
-  useEffect(() => { if (opened) void read(); }, [opened, read]);
+  useEffect(() => { void read(); }, [read]);
 
   const live = data?.live ?? null;
   const rows = FIELDS.map((label) => {
@@ -190,11 +233,11 @@ export function LocalVsSubstack({ id, version, locked, thumbnail, onChanged }: {
   };
 
   return (
-    <details className="yt-section" onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}>
-      <summary>Local vs Substack <span className="muted">{version.name}{live ? ` · ${different.length ? `${different.length} different` : 'all the same'}` : ''}</span></summary>
+    <div>
+      {live && <p className="muted small-text">{data?.draft ? 'Read from the unpublished draft. ' : ''}{different.length ? `${different.length} different` : 'All the same'}</p>}
       {error && <p className="error">{error}</p>}
-      {opened && loading && !data && <p className="muted">Reading the post from Substack…</p>}
-      {data && !data.url && <p className="muted">Save the Substack Link (the Substack section above) once the post is published. Then this shows the post beside {version.name}.</p>}
+      {loading && !data && <p className="muted">Reading the post from Substack…</p>}
+      {data && !data.url && <p className="muted">Save the Secret Draft Link or the Substack Link in the Substack section at the top. Then this shows the post beside {version.name}.</p>}
       {data?.url && data.error && <p className="error">{data.error}</p>}
       {data?.url && (
         <div className="lvs-bar">
@@ -203,7 +246,7 @@ export function LocalVsSubstack({ id, version, locked, thumbnail, onChanged }: {
           </div>
           <button className="small" disabled={loading || busy} onClick={() => void read()}>{loading ? 'Reading…' : 'Reload from Substack'}</button>
           {live && different.length > 0 && <button className="small" disabled={busy || locked} title={locked ? `Unlock ${version.name} first` : `Puts Substack's value into ${version.name} for every field that is different`} onClick={() => void copyDown(different)}>Use All of Substack's</button>}
-          <a className="button-link small" href={data.url} target="_blank" rel="noreferrer">Open Post ↗</a>
+          <a className="button-link small" href={data.url} target="_blank" rel="noreferrer">{data.draft ? 'Open Draft' : 'Open Post'} ↗</a>
         </div>
       )}
       {live && locked && different.length > 0 && <p className="lock-hint">Unlock {version.name} to copy Substack's values into it.</p>}
@@ -247,7 +290,7 @@ export function LocalVsSubstack({ id, version, locked, thumbnail, onChanged }: {
           </div>
         </ComparisonRow>
       )}
-      {live && <p className="muted small-text">HeartQuarters only reads the post. To change Substack, copy a field with Copy Local and paste it into Substack's settings.{live.date ? ` Published ${live.date.slice(0, 10)}.` : ''}</p>}
-    </details>
+      {live && <p className="muted small-text">HeartQuarters only reads the post. To change Substack, copy a field with Copy Local and paste it into Substack's settings.{live.published && live.date ? ` Published ${live.date.slice(0, 10)}.` : ''}</p>}
+    </div>
   );
 }

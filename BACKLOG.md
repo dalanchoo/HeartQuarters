@@ -22,6 +22,9 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
+- **Substack is compared inside View and Compare Packaging (John, 2026-12-02),** as a choice under Compare With, like
+  YouTube in Video Projects; the separate Local vs Substack section is gone. A Secret Draft Link (saved to
+  `Substack Draft Link.txt`) is read while the post link isn't public yet. HeartQuarters still only reads Substack.
 - **Packaging has a Note (John, 2026-12-02).** The short Substack Note scheduled after a post goes out. Generate
   Packaging writes one; it is edited in an unlocked version in View and Compare Packaging (a version without one
   gets Add Note) or the last step of the Publish Checklist, and

@@ -5,7 +5,7 @@ import type { SubmissionStatus, WritingSubmission } from '../../server/writing';
 import type { VideoThumbnail } from '../../server/substack-thumbnail';
 import { RelatedProjects } from './RelatedProjects';
 import { WritingAssets } from './WritingAssets';
-import { LocalVsSubstack, PublishChecklist } from './SubstackLive';
+import { PublishChecklist, SecretDraftLink, SubstackComparison } from './SubstackLive';
 import { SubstackIcon, SubstackOpenLink } from './SubstackIcon';
 import { lockDocs, usePackagingDocs } from './PackagingDoc';
 import { ThumbnailImport } from './ThumbnailImport';
@@ -288,6 +288,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
           </div>
           {linkError && <p className="error small-text" style={{ margin: '0.3rem 0 0' }}>{linkError}</p>}
           {linkSaved && <p className="muted small-text" style={{ margin: '0.3rem 0 0' }}>Saved to Substack Link.txt.</p>}
+          <SecretDraftLink key={piece.id} id={piece.id} />
         </details>
 
         {!piece.id.includes('/@') && <RelatedProjects key={piece.id} from="writing" id={piece.id} />}
@@ -587,9 +588,8 @@ function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; onChange
       </details>
       {piece.drafts.length > 0 && <GenerateWritingPackaging id={piece.id} refreshKey={madeImages} onImageChanged={() => { void onChanged(); setMadeImages((n) => n + 1); }} onDrafts={async (first) => { await onChanged(); setMadeImages((n) => n + 1); if (first) { setChosen(first); setUnlocked(null); } }} />}
       <WritingThumbnailCompare id={piece.id} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onUsed={onChanged} sourcesKey={madeImages} />
-      {version && <WritingPackagingCompare key={version.path} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onChanged={onChanged} />}
+      {version && <WritingPackagingCompare key={version.path} id={piece.id} versions={versions} version={version} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} onChanged={onChanged} />}
       {version && !isDraft && <PublishChecklist key={`publish-${version.path}`} id={piece.id} version={version} locked={locked} thumbnail={thumbnail} hasMedia={piece.images.length > 0} onChanged={onChanged} />}
-      {version && !isDraft && <LocalVsSubstack key={`live-${version.path}`} id={piece.id} version={version} locked={locked} thumbnail={thumbnail} onChanged={onChanged} />}
     </>
   );
 }
@@ -923,11 +923,15 @@ function GenerateWritingPackaging({ id, refreshKey, onImageChanged, onDrafts }: 
   );
 }
 
+/** The "Compare With" choice that is the post on Substack rather than a version. */
+const SUBSTACK = 'substack';
+
 /**
  * View and Compare Packaging, like a video's: view one version's Substack.md, or put two side by side and copy fields
- * (or the thumbnail) from one into the unlocked one. Substack can't be written to, so there's no Substack column.
+ * (or the thumbnail) from one into the unlocked one. Substack can't be written to: choosing it under Compare With only reads the post.
  */
-function WritingPackagingCompare({ versions, version, locked, unlocked, onToggleLock, onChanged }: {
+function WritingPackagingCompare({ id, versions, version, locked, unlocked, onToggleLock, onChanged }: {
+  id: string;
   versions: WritingDetail['packaging'];
   version: WritingDetail['packaging'][number];
   locked: boolean;
@@ -959,9 +963,10 @@ function WritingPackagingCompare({ versions, version, locked, unlocked, onToggle
     setDirty(false);
     if (side === 'left') {
       setLeft(value);
-      if (order.indexOf(right) <= order.indexOf(value)) setRight('');
+      if (right !== SUBSTACK && order.indexOf(right) <= order.indexOf(value)) setRight('');
     } else setRight(value);
   };
+  const leftVersion = versions.find((v) => v.path === left);
   const shown = (right ? [left, right] : [left]).map((p) => versions.find((v) => v.path === p)).filter((v): v is typeof version => !!v);
 
   return (
@@ -971,7 +976,7 @@ function WritingPackagingCompare({ versions, version, locked, unlocked, onToggle
         <>
           <div className="compare-columns">
             <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="First Selection" value={left} options={order} label={label} onChange={(v) => change('left', v)} /></div>
-            <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Compare With" value={right} options={['', ...order.slice(order.indexOf(left) + 1)]} label={(v) => (v ? label(v) : 'Nothing')} onChange={(v) => change('right', v)} /></div>
+            <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Compare With" value={right} options={['', SUBSTACK, ...order.slice(order.indexOf(left) + 1)]} label={(v) => (v === SUBSTACK ? 'Substack' : v ? label(v) : 'Nothing')} onChange={(v) => change('right', v)} /></div>
           </div>
           <div className={right ? 'compare-columns compare-names' : 'compare-names'}>
             {shown.map((v) => (
@@ -980,10 +985,13 @@ function WritingPackagingCompare({ versions, version, locked, unlocked, onToggle
                 <LockSwitch locked={unlocked !== v.path} name={v.name} onToggle={() => onToggleLock(v.path)} />
               </div>
             ))}
+            {right === SUBSTACK && <div className="compare-name"><strong>Substack</strong></div>}
           </div>
-          {shown.length > 0 && !shown.some((v) => v.path === unlocked) && <p className="lock-hint">Unlock {shown.map((v) => v.name).join(' or ')} to edit it or copy into it.</p>}
+          {right !== SUBSTACK && shown.length > 0 && !shown.some((v) => v.path === unlocked) && <p className="lock-hint">Unlock {shown.map((v) => v.name).join(' or ')} to edit it or copy into it.</p>}
           <div ref={bodyRef} style={heldHeight ? { minHeight: heldHeight } : undefined}>
-            {doc ? (
+            {right === SUBSTACK && leftVersion ? (
+              <SubstackComparison key={left} id={id} version={leftVersion} locked={unlocked !== left} thumbnail={leftVersion.covers.find((c) => /(^|\/)thumbnail\.(png|jpe?g)$/i.test(c.name))} onChanged={onChanged} />
+            ) : doc ? (
               <VersionCompare key={`${left}|${right}|${unlocked ?? ''}`} versions={withFile} version={version} doc={doc} locked={locked} onChanged={() => void onChanged()} left={left} right={right} onDirty={setDirty} onReady={(ready) => { if (ready) setHeldHeight(null); }} root="writing" file={SUBSTACK_FILE_RE} />
             ) : <p className="muted">Loading Version…</p>}
           </div>
