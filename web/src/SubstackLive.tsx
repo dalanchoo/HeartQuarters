@@ -15,18 +15,22 @@ import type { LiveComparison } from '../../server/substack-live';
 const FIELDS = ['Title', 'Subtitle', 'SEO Title', 'SEO Description', 'Social Title', 'Social Description', 'Post URL', 'Tags'] as const;
 type Field = (typeof FIELDS)[number];
 
-const WHERE: Record<Field, string> = {
+const WHERE: Record<Field | 'Section', string> = {
   Title: 'The post editor, the big title line.',
   Subtitle: 'The post editor, under the title.',
-  'SEO Title': 'Settings, then SEO: Search engine title.',
-  'SEO Description': 'Settings, then SEO: Search engine description.',
-  'Social Title': 'Settings, then Social: the title shown when the post is shared.',
-  'Social Description': 'Settings, then Social: the description shown when the post is shared.',
-  'Post URL': 'Settings: the end of the post address (the slug).',
-  Tags: 'Settings: type each tag, then press Enter.',
+  Section: 'Post settings: "This post belongs in".',
+  Tags: 'Post settings: "Add tags". Type each tag, then press Enter.',
+  'Social Title': 'Post settings: "Social preview", then Edit. This is the title on the card when the link is shared; left alone, it is the post title.',
+  'Social Description': 'Post settings: "Social preview", then Edit. The text on that card; left alone, it is the subtitle.',
+  'SEO Title': 'Post settings: "SEO Options", SEO title.',
+  'SEO Description': 'Post settings: "SEO Options", SEO description. Then click Save.',
+  'Post URL': 'Post settings: "Post URL", under SEO Options. Then click Save.',
 };
 
-const SUBSTACK_COLOURS = { local: 'local', substack: 'youtube' } as const;
+/** Substack's editor with a blank post, on John's publication. */
+const NEW_POST_URL = 'https://heartmindfusion.substack.com/publish/post?type=newsletter';
+
+const SUBSTACK_COLOURS= { local: 'local', substack: 'youtube' } as const;
 
 // ---- Publish Checklist ---------------------------------------------------------------------------------------------
 
@@ -45,7 +49,7 @@ export function PublishChecklist({ id, version, thumbnail, hasMedia }: { id: str
   const tick = (key: string) => (
     <input type="checkbox" aria-label={`${key} done`} checked={!!done[key]} onChange={(e) => setDone({ ...done, [key]: e.target.checked })} />
   );
-  const field = (label: Field) => {
+  const field = (label: Field | 'Section') => {
     const value = local?.[label] ?? '';
     return (
       <li key={label} className={done[label] ? 'checklist-done' : undefined}>
@@ -62,30 +66,18 @@ export function PublishChecklist({ id, version, thumbnail, hasMedia }: { id: str
     <details className="yt-section" onToggle={(e) => { if (e.currentTarget.open) load(); }}>
       <summary>Publish Checklist <span className="muted">{version.name}</span></summary>
       <p className="muted small-text">HeartQuarters can't send a post to Substack, so work down this list in Substack's editor. Copy each field with its button.</p>
+      <p><a className="button-link small" href={NEW_POST_URL} target="_blank" rel="noreferrer">New Post on Substack ↗</a></p>
       {error && <p className="error">{error}</p>}
       {!local && !error && <p className="muted">Reading {version.name}…</p>}
       {local && (
         <ol className="publish-checklist">
+          {field('Title')}
+          {field('Subtitle')}
           <li className={done.draft ? 'checklist-done' : undefined}>
             {tick('draft')}
             <div className="checklist-body">
               <div className="checklist-head"><strong>Draft</strong></div>
               <div className="muted small-text">In the Draft section above, click Copy Draft, then paste it into the new post in Substack. Check any pictures; they may not come across.</div>
-            </div>
-          </li>
-          {field('Title')}
-          {field('Subtitle')}
-          <li className={done.thumbnail ? 'checklist-done' : undefined}>
-            {tick('thumbnail')}
-            <div className="checklist-body">
-              <div className="checklist-head">
-                <strong>Thumbnail</strong>
-                {thumbnail
-                  ? <button className="small" onClick={() => { void openInExplorer('writing', thumbnail.path); }}>Show Thumbnail in Folder</button>
-                  : <span className="muted small-text">{version.name} has no thumbnail yet</span>}
-              </div>
-              {thumbnail && <img className="checklist-thumb" src={thumbUrl('writing', thumbnail.path, 320, fileStamp(thumbnail))} alt={`${version.name} thumbnail`} />}
-              <div className="muted small-text">Settings, then the post image. Upload this file.</div>
             </div>
           </li>
           {hasMedia && (
@@ -97,7 +89,21 @@ export function PublishChecklist({ id, version, thumbnail, hasMedia }: { id: str
               </div>
             </li>
           )}
-          {(['SEO Title', 'SEO Description', 'Social Title', 'Social Description', 'Post URL', 'Tags'] as const).map(field)}
+          {(['Section', 'Tags'] as const).map(field)}
+          <li className={done.thumbnail ? 'checklist-done' : undefined}>
+            {tick('thumbnail')}
+            <div className="checklist-body">
+              <div className="checklist-head">
+                <strong>Thumbnail</strong>
+                {thumbnail
+                  ? <button className="small" onClick={() => { void openInExplorer('writing', thumbnail.path); }}>Show Thumbnail in Folder</button>
+                  : <span className="muted small-text">{version.name} has no thumbnail yet</span>}
+              </div>
+              {thumbnail && <img className="checklist-thumb" src={thumbUrl('writing', thumbnail.path, 320, fileStamp(thumbnail))} alt={`${version.name} thumbnail`} />}
+              <div className="muted small-text">Post settings: "Social preview", then Edit. Upload this file.</div>
+            </div>
+          </li>
+          {(['Social Title', 'Social Description', 'SEO Title', 'SEO Description', 'Post URL'] as const).map(field)}
           <li className={done.publish ? 'checklist-done' : undefined}>
             {tick('publish')}
             <div className="checklist-body">
