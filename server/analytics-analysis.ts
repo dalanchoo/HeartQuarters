@@ -213,6 +213,28 @@ export function channelAnalysisReports(): ChannelAnalysisReport[] {
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/** Move one report's run folder, intact, into a new HeartQuarters Trash slot. `folder` is already checked as writable. */
+export function moveReportToTrash(folder: string, label: string, name: string): string {
+  if (!config.trashDir) throw new Error('No HeartQuarters Trash folder is configured.');
+  const trash = path.resolve(config.trashDir);
+  const projects = path.resolve(config.videoProjectsDir);
+  const realProjects = fs.realpathSync.native(projects);
+  const realTrash = realPathOfNearest(trash);
+  if (!realTrash || realTrash.toLowerCase() !== trash.toLowerCase()
+    || [projects, realProjects].some(root => isInside(root, trash) || isInside(trash, root))) {
+    throw new Error('Choose a real HeartQuarters Trash folder outside Video Projects.');
+  }
+  const slot = trashSlot(label);
+  const trashPath = path.join(slot, name);
+  try {
+    fs.renameSync(writable(folder), trashPath);
+  } catch (error) {
+    try { fs.rmdirSync(slot); } catch { /* The report was not moved. */ }
+    throw error;
+  }
+  return trashPath;
+}
+
 /** Move only the selected report to HeartQuarters Trash, with its original run folder intact. */
 export function trashChannelReport(snapshot: unknown, id: unknown): { trashPath: string } {
   if (typeof id !== 'string' || !ANALYSIS_ID.test(id)) throw new Error('Invalid analysis name.');
@@ -224,23 +246,7 @@ export function trashChannelReport(snapshot: unknown, id: unknown): { trashPath:
   if (jobs.get(jobId)?.state === 'working' || summaryJobs.get(jobId)?.state === 'working') {
     throw new Error('Wait for the report to finish before moving it to Trash.');
   }
-  if (!config.trashDir) throw new Error('No HeartQuarters Trash folder is configured.');
-  const trash = path.resolve(config.trashDir);
-  const projects = path.resolve(config.videoProjectsDir);
-  const realProjects = fs.realpathSync.native(projects);
-  const realTrash = realPathOfNearest(trash);
-  if (!realTrash || realTrash.toLowerCase() !== trash.toLowerCase()
-    || [projects, realProjects].some(root => isInside(root, trash) || isInside(trash, root))) {
-    throw new Error('Choose a real HeartQuarters Trash folder outside Video Projects.');
-  }
-  const slot = trashSlot(`Channel Report ${snapshot}`);
-  const trashPath = path.join(slot, id);
-  try {
-    fs.renameSync(writable(folder), trashPath);
-  } catch (error) {
-    try { fs.rmdirSync(slot); } catch { /* The report was not moved. */ }
-    throw error;
-  }
+  const trashPath = moveReportToTrash(folder, `Channel Report ${snapshot}`, id);
   jobs.delete(jobId);
   summaryJobs.delete(jobId);
   return { trashPath };

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { AiSelect, useAiFor } from './AiChoice';
-import { getJson, postJson } from './api';
+import { AI_OPTIONS, aiName, useRemembered } from './AiChoice';
+import { analyticsSummarySections } from './analyticsSummary';
+import { AnalysisPlanPicker, DEFAULT_PLAN, isPlan, type AnalysisPlan } from './AnalyticsAnalysis';
+import { getJson, openInExplorer, postJson } from './api';
 import { rowName } from './channelRows';
 import type { ReviewedShort, ShortsReview } from '../../server/shorts-review';
-import type { shortsAnalysis } from '../../server/shorts-analysis';
+import type { SavedShortsReport, shortsAnalysis } from '../../server/shorts-analysis';
 
 type SortKey = 'viewsIndex' | 'views' | 'percentViewed' | 'percentDiff' | 'seconds' | 'publishedAt';
 const COLUMNS: [SortKey, string][] = [
@@ -15,14 +17,53 @@ const COLUMNS: [SortKey, string][] = [
 const times = (n: number | null) => (n === null ? '–' : `${n.toFixed(2)}×`);
 const points = (n: number | null) => (n === null ? '–' : `${n > 0 ? '+' : ''}${n.toFixed(0)} pts`);
 
-function Analysis() {
-  const [data, setData] = useState<ReturnType<typeof shortsAnalysis> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [ai, setAi] = useAiFor('shorts-review');
-  const [starting, setStarting] = useState(false);
-  const working = data?.job?.state === 'working';
+type Analyses = ReturnType<typeof shortsAnalysis>;
+const Markdown = ({ children }: { children: string }) => <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{children}</ReactMarkdown></div>;
+const reportLabel = (report: SavedShortsReport) => `${report.name}${report.state === 'saved' ? '' : report.state === 'running' ? ' · Running' : ' · Incomplete'}`;
 
-  const load = () => getJson<ReturnType<typeof shortsAnalysis>>('/api/channel/shorts-analysis').then(setData, (e: Error) => setError(e.message));
+function Report({ report, busy, onTrash }: { report: SavedShortsReport; busy: boolean; onTrash: () => void }) {
+  return (
+    <details className="yt-section" open>
+      <summary style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <span>Report {reportLabel(report)}</span>
+        <span className="yt-linkbar-row" style={{ marginLeft: 'auto' }}>
+          <button type="button" className="danger-outline" disabled={busy || report.state === 'running'} onClick={(e) => { e.preventDefault(); onTrash(); }}>Move Report to Trash</button>
+          <button type="button" onClick={(e) => { e.preventDefault(); void openInExplorer('projects', `_HeartQuarters/Shorts Review/${report.name}`); }}>Open Analysis Folder</button>
+        </span>
+      </summary>
+      {report.failure && <p className="error">{report.failure}</p>}
+      {report.state === 'incomplete' && !report.failure && <p className="small-text">This run ended before recommendations were saved.</p>}
+      {report.summary && (
+        <details className="yt-section" open>
+          <summary>Summary for John</summary>
+          {analyticsSummarySections(report.summary).map((section, i) => section.title
+            ? <details className="yt-section" open key={i}><summary>{section.title}</summary><Markdown>{section.body}</Markdown></details>
+            : <Markdown key={i}>{section.body}</Markdown>)}
+        </details>
+      )}
+      {([['Detailed Recommendations', report.recommendations], ['Claude Review', report.claude], ['ChatGPT Review', report.codex], ['Gemini Review', report.gemini]] as const)
+        .map(([name, content]) => content && (
+          <details className="yt-section" key={name} open={name === 'Detailed Recommendations' && !report.summary ? true : undefined}>
+            <summary>{name}</summary><Markdown>{content}</Markdown>
+          </details>
+        ))}
+    </details>
+  );
+}
+
+function Analysis() {
+  const [data, setData] = useState<Analyses | null>(null);
+  const [selected, setSelected] = useState('');
+  const [history, setHistory] = useState<string | null>(null);
+  const [plan, setPlan] = useRemembered<AnalysisPlan>('hq-shorts-plan', DEFAULT_PLAN, isPlan);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const job = data?.job;
+  const working = job?.state === 'working';
+  const report = data?.reports.find((r) => r.name === selected) ?? data?.reports.find((r) => r.state !== 'incomplete') ?? data?.reports[0];
+
+  const load = () => getJson<Analyses>('/api/channel/shorts-analysis').then(setData, (e: Error) => setError(e.message));
   useEffect(() => { void load(); }, []);
   useEffect(() => {
     if (!working) return;
@@ -30,34 +71,50 @@ function Analysis() {
     return () => clearInterval(timer);
   }, [working]);
 
-  const start = async () => {
-    setStarting(true); setError(null);
-    try { await postJson('/api/channel/shorts-analysis', { ai }); await load(); }
+  /** Do one thing on the engine, then show what it saved. */
+  const act = async (work: () => Promise<string | void>) => {
+    setBusy(true); setError(''); setNotice('');
+    try { setNotice(await work() ?? ''); await load(); }
     catch (e) { setError((e as Error).message); }
-    finally { setStarting(false); }
+    finally { setBusy(false); }
+  };
+  const start = () => act(async () => { await postJson('/api/channel/shorts-analysis', { plan }); setSelected(''); });
+  const saveHistory = () => act(async () => { await postJson('/api/channel/shorts-analysis/style-history', { text: history ?? '' }); setHistory(null); return 'Style history saved.'; });
+  const trash = (name: string) => {
+    if (!window.confirm(`Move this report to HeartQuarters Trash?\n\n${name}`)) return;
+    void act(async () => { await postJson('/api/channel/shorts-analysis/trash', { name }); setSelected(''); return 'Report moved to HeartQuarters Trash.'; });
   };
 
+  if (!data) return error ? <p className="error" role="alert">{error}</p> : <p className="muted">Loading reports…</p>;
   return (
-    <details className="yt-section" open>
-      <summary>What Separates Strong From Weak <span className="muted">{data ? `${data.reports.length} reports` : ''}</span></summary>
-      <p className="muted">
-        An AI compares up to 20 Strong and 20 Weak Shorts: their transcripts, a frame from the start, titles, lengths and retention.
-        It proposes changes to how clips are picked, but changes nothing. This takes several minutes.
-      </p>
-      <p>
-        <AiSelect value={ai} onChange={setAi} disabled={{}} />{' '}
-        <button type="button" className="small" disabled={starting || working} onClick={() => void start()}>Analyze Strong and Weak Shorts</button>
-        {working && <span className="muted" role="status"> {data!.job!.progress}</span>}
-      </p>
+    <section className="card" aria-label="What Separates Strong From Weak">
+      <h2>What Separates Strong From Weak</h2>
+      {data.reports.length ? (
+        <div className="yt-linkbar-row">
+          <label>Saved Report <select value={report?.name ?? ''} onChange={(e) => { setSelected(e.target.value); setNotice(''); }}>
+            {data.reports.map((r) => <option key={r.name} value={r.name}>{reportLabel(r)}</option>)}
+          </select></label>
+        </div>
+      ) : <p className="muted">No saved reports yet.</p>}
+      <details className="yt-section" open={data.reports.length === 0 || working ? true : undefined}>
+        <summary>New Report</summary>
+        <p className="muted small-text">Each chosen AI compares up to 20 Strong and 20 Weak Shorts on its own, then one combines their reviews and writes the summary. Nothing in your skills is changed.</p>
+        <div className="yt-linkbar-row">
+          <AnalysisPlanPicker plan={plan} onChange={setPlan} />
+          <button type="button" disabled={busy || working} onClick={() => void start()}>Generate New Report</button>
+        </div>
+        {job && working && <p role="status">{job.progress} <span className="muted">{AI_OPTIONS.filter((a) => job.models[a.id].match(/working|done|failed/)).map((a) => `${aiName(a.id)}: ${job.models[a.id]}`).join('; ')}</span></p>}
+      </details>
+      <details className="yt-section">
+        <summary>Style History <span className="muted">when the look of your Shorts changed</span></summary>
+        <textarea aria-label="Style History" rows={4} style={{ width: '100%', font: 'inherit' }} value={history ?? data.styleHistory} onChange={(e) => setHistory(e.target.value)} />
+        <button type="button" disabled={busy || history === null || history === data.styleHistory} onClick={() => void saveHistory()}>Save Style History</button>
+      </details>
+      {notice && <p className="muted small-text" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {data?.job?.state === 'failed' && <p className="error" role="alert">The analysis failed: {data.job.error}</p>}
-      {data?.reports.map((report, index) => (
-        <details key={report.name} className="yt-section" open={index === 0}>
-          <summary>Report {report.name}</summary>
-          <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{report.text}</ReactMarkdown></div>
-        </details>
-      ))}
-    </details>
+      {job?.state === 'failed' && <p className="error" role="alert">The analysis failed: {job.error}</p>}
+      {report && <Report key={report.name} report={report} busy={busy} onTrash={() => trash(report.name)} />}
+    </section>
   );
 }
 
@@ -87,6 +144,8 @@ export function ShortsReviewView({ refresh }: { refresh: number }) {
   const sortBy = (next: SortKey) => { if (next === key) setDescending(!descending); else { setKey(next); setDescending(true); } };
 
   return (
+    <>
+    <Analysis />
     <div className="card">
       <p className="muted">
         {review.shorts.length} public Shorts, from YouTube data saved {new Date(review.updatedAt).toLocaleString()}.
@@ -94,7 +153,6 @@ export function ShortsReviewView({ refresh }: { refresh: number }) {
         {' '}“Compared With Its Time” is views divided by the typical views of Shorts published within 45 days: 1.00× is typical,
         1.5× or more is Strong, 0.67× or less is Weak. “Compared With Its Length” is average percentage viewed against Shorts of a similar length.
       </p>
-      <Analysis />
       <details className="yt-section" open>
         <summary>By Length</summary>
         <table className="channel-table shorts-review">
@@ -146,5 +204,6 @@ export function ShortsReviewView({ refresh }: { refresh: number }) {
         </div>
       </details>
     </div>
+    </>
   );
 }

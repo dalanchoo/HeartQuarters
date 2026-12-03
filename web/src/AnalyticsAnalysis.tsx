@@ -9,12 +9,12 @@ import { AI_OPTIONS, AiSelect, aiName, useRemembered } from './AiChoice';
 import type { AiId } from './api';
 
 /** Which AIs review independently, and which one combines their reviews into recommendations (and writes the summary). */
-type AnalysisPlan = { reviewers: AiId[]; combiner: AiId };
-const DEFAULT_PLAN: AnalysisPlan = { reviewers: ['claude', 'codex', 'gemini'], combiner: 'claude' };
+export type AnalysisPlan = { reviewers: AiId[]; combiner: AiId };
+export const DEFAULT_PLAN: AnalysisPlan = { reviewers: ['claude', 'codex', 'gemini'], combiner: 'claude' };
 const isAi = (v: unknown): v is AiId => v === 'claude' || v === 'codex' || v === 'gemini';
-const isPlan = (v: unknown): v is AnalysisPlan => !!v && Array.isArray((v as AnalysisPlan).reviewers) && (v as AnalysisPlan).reviewers.length > 0 && (v as AnalysisPlan).reviewers.every(isAi) && isAi((v as AnalysisPlan).combiner);
+export const isPlan = (v: unknown): v is AnalysisPlan => !!v && Array.isArray((v as AnalysisPlan).reviewers) && (v as AnalysisPlan).reviewers.length > 0 && (v as AnalysisPlan).reviewers.every(isAi) && isAi((v as AnalysisPlan).combiner);
 
-function AnalysisPlanPicker({ plan, onChange }: { plan: AnalysisPlan; onChange: (p: AnalysisPlan) => void }) {
+export function AnalysisPlanPicker({ plan, onChange }: { plan: AnalysisPlan; onChange: (p: AnalysisPlan) => void }) {
   const toggle = (ai: AiId, on: boolean) => {
     const reviewers = AI_OPTIONS.map((a) => a.id).filter((id) => (id === ai ? on : plan.reviewers.includes(id)));
     if (reviewers.length) onChange({ ...plan, reviewers });
