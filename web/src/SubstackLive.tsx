@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { fileStamp, getJson, openInExplorer, postJson, thumbUrl, type FileRef } from './api';
 import { ComparisonRow, isLongComparisonField } from './ComparisonRow';
 import { copyValuesMatch, metadataDiff } from './metadataDiff';
-import { CopyButton } from './PackagingDoc';
-import { DiffText } from './YouTubeCard';
+import { CopyButton, type LoadedDoc } from './PackagingDoc';
+import { undoFieldEdit } from './packaging';
+import { useStagedDoc } from './useStagedDoc';
+import { DiffText, EditableComparisonValue } from './YouTubeCard';
 import type { LiveComparison } from '../../server/substack-live';
 
 // Publishing a post (John, 2026-12-05). HeartQuarters never sends anything to Substack: it has no way in that Substack
@@ -195,7 +197,13 @@ type View = 'diff' | 'local' | 'substack';
 const VIEWS: { id: View; label: string }[] = [{ id: 'diff', label: 'Differences' }, { id: 'local', label: 'Local' }, { id: 'substack', label: 'Substack' }];
 
 /** In View and Compare Packaging, a version beside the post on Substack: one switch for all fields, and per field a way to use either side. */
-export function SubstackComparison({ id, version, locked, thumbnail, onChanged }: { id: string; version: { name: string; path: string }; locked: boolean; thumbnail?: FileRef; onChanged: () => Promise<void> | void }) {
+export function SubstackComparison({ id, version, doc: original, locked, thumbnail, onChanged, onDirty }: { id: string; version: { name: string; path: string }; doc: LoadedDoc; locked: boolean; thumbnail?: FileRef; onChanged: () => Promise<void> | void; onDirty: (dirty: boolean) => void }) {
+  // Editing works as against YouTube: changes wait in a draft until Apply Changes. Only the selected version can be
+  // unlocked, and `original` is its file.
+  const draft = useStagedDoc(original);
+  const doc = draft.doc;
+  const dirty = draft.pending;
+  useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
   const [data, setData] = useState<LiveComparison | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -217,6 +225,19 @@ export function SubstackComparison({ id, version, locked, thumbnail, onChanged }
     const same = local !== null && remote !== null && copyValuesMatch(label, local, remote);
     return { label, local, remote, same };
   });
+  const apply = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await draft.apply();
+      await read();
+      await onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const different = rows.filter((r) => live && r.local !== null && !r.same).map((r) => r.label);
   const copyDown = async (labels: Field[]) => {
     setBusy(true);
@@ -245,7 +266,7 @@ export function SubstackComparison({ id, version, locked, thumbnail, onChanged }
             {VIEWS.map((v) => <button key={v.id} type="button" className={`small${view === v.id ? ' active' : ''}`} aria-pressed={view === v.id} onClick={() => setView(v.id)}>{v.label}</button>)}
           </div>
           <button className="small" disabled={loading || busy} onClick={() => void read()}>{loading ? 'Reading…' : 'Reload from Substack'}</button>
-          {live && different.length > 0 && <button className="small" disabled={busy || locked} title={locked ? `Unlock ${version.name} first` : `Puts Substack's value into ${version.name} for every field that is different`} onClick={() => void copyDown(different)}>Use All of Substack's</button>}
+          {live && different.length > 0 && <button className="small" disabled={busy || locked || dirty} title={locked ? `Unlock ${version.name} first` : dirty ? 'Apply or discard your edits first' : `Puts Substack's value into ${version.name} for every field that is different`} onClick={() => void copyDown(different)}>Use All of Substack's</button>}
           <a className="button-link small" href={data.url} target="_blank" rel="noreferrer">{data.draft ? 'Open Draft' : 'Open Post'} ↗</a>
         </div>
       )}
@@ -256,6 +277,11 @@ export function SubstackComparison({ id, version, locked, thumbnail, onChanged }
         const shown = (text: string | null, side: keyof typeof SUBSTACK_COLOURS) => (
           <pre className="lvy-value">{text === null ? '(not provided)' : !text ? '(empty)' : view === 'diff' && diff ? <DiffText parts={side === 'local' ? diff.left : diff.right} side={SUBSTACK_COLOURS[side]} /> : text}</pre>
         );
+        const index = locked ? -1 : (doc.fields ?? []).findIndex((f) => f.label.toLowerCase() === label.toLowerCase());
+        const edited = draft.changes.some((f) => f.toLowerCase() === label.toLowerCase());
+        const mine = () => (index < 0 ? shown(local, 'local') : (
+          <EditableComparisonValue doc={doc} index={index} field={doc.fields![index]} current={shown(local, 'local')} savedValue={local ?? ''} edited={edited} copySelected={false} busy={busy} cancelCopy={() => {}} undoEdit={async () => { if (original.text !== null) await doc.save((t) => undoFieldEdit(t, original.text!, label)); }} />
+        ));
         return (
           <ComparisonRow
             key={label}
@@ -265,12 +291,12 @@ export function SubstackComparison({ id, version, locked, thumbnail, onChanged }
             actions={!same && local !== null ? (
               <>
                 {local && <CopyButton text={local} label="Copy Local" />}
-                <button className="small" disabled={busy || locked} title={locked ? `Unlock ${version.name} first` : `Puts Substack's ${label} into ${version.name}`} onClick={() => void copyDown([label])}>Use Substack's</button>
+                <button className="small" disabled={busy || locked || dirty} title={locked ? `Unlock ${version.name} first` : dirty ? 'Apply or discard your edits first' : `Puts Substack's ${label} into ${version.name}`} onClick={() => void copyDown([label])}>Use Substack's</button>
               </>
             ) : undefined}
           >
             <div className={view === 'diff' ? 'compare-columns' : undefined}>
-              {(view !== 'substack') && <div><div className="muted small-text">{version.name}</div>{shown(local, 'local')}</div>}
+              {(view !== 'substack') && <div><div className="muted small-text">{version.name}</div>{mine()}</div>}
               {(view !== 'local') && <div><div className="muted small-text">Substack</div>{shown(remote, 'substack')}</div>}
             </div>
           </ComparisonRow>
@@ -290,6 +316,14 @@ export function SubstackComparison({ id, version, locked, thumbnail, onChanged }
           </div>
         </ComparisonRow>
       )}
+      {dirty && (
+        <div className="push-summary has-changes">
+          {draft.clashes.length > 0 && <p className="error-note" role="alert">{draft.clashes.join(', ')} also changed outside this page since you started editing. Copy your edit, click Discard Changes, then put it back.</p>}
+          <strong>Apply Changes Will:</strong>
+          <ul>{draft.changes.map((label) => <li key={label}>Save Edited {label} to {version.name}</li>)}</ul>
+        </div>
+      )}
+      {!locked && <p><button disabled={!dirty || busy} onClick={() => void apply()}>Apply Changes</button>{' '}<button disabled={!dirty || busy} onClick={draft.discard}>Discard Changes</button></p>}
       {live && <p className="muted small-text">HeartQuarters only reads the post. To change Substack, copy a field with Copy Local and paste it into Substack's settings.{live.published && live.date ? ` Published ${live.date.slice(0, 10)}.` : ''}</p>}
     </div>
   );

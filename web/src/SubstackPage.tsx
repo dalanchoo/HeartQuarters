@@ -989,8 +989,8 @@ function WritingPackagingCompare({ id, versions, version, locked, unlocked, onTo
           </div>
           {right !== SUBSTACK && shown.length > 0 && !shown.some((v) => v.path === unlocked) && <p className="lock-hint">Unlock {shown.map((v) => v.name).join(' or ')} to edit it or copy into it.</p>}
           <div ref={bodyRef} style={heldHeight ? { minHeight: heldHeight } : undefined}>
-            {right === SUBSTACK && leftVersion ? (
-              <SubstackComparison key={left} id={id} version={leftVersion} locked={unlocked !== left} thumbnail={leftVersion.covers.find((c) => /(^|\/)thumbnail\.(png|jpe?g)$/i.test(c.name))} onChanged={onChanged} />
+            {right === SUBSTACK && leftVersion && doc ? (
+              <SubstackComparison key={left} id={id} version={leftVersion} doc={doc} onDirty={setDirty} locked={unlocked !== left} thumbnail={leftVersion.covers.find((c) => /(^|\/)thumbnail\.(png|jpe?g)$/i.test(c.name))} onChanged={onChanged} />
             ) : doc ? (
               <VersionCompare key={`${left}|${right}|${unlocked ?? ''}`} versions={withFile} version={version} doc={doc} locked={locked} onChanged={() => void onChanged()} left={left} right={right} onDirty={setDirty} onReady={(ready) => { if (ready) setHeldHeight(null); }} root="writing" file={SUBSTACK_FILE_RE} />
             ) : <p className="muted">Loading Version…</p>}
