@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
-import { changeThumbnail, fallbackGeneratedImage, firstRequest, geminiImageArgs, isShort, lastReply, newestImage, nextConversationName, noImageError, sessionFrom, startThumbnail, thumbJobs, type MakeImage } from './thumbnails';
+import { changeThumbnail, fallbackGeneratedImage, firstRequest, geminiImageArgs, isShort, lastReply, newestImage, nextConversationName, noImageError, pasteDraftThumbnail, sessionFrom, startThumbnail, thumbJobs, type MakeImage } from './thumbnails';
 import { makeTree, removeTree } from './testing';
 import { readProject, type BriefPick } from './projects';
 import { checkedPick } from './thumbnail-feedback';
@@ -348,5 +348,16 @@ describe('small helpers', () => {
     } finally {
       removeTree(fakeHome);
     }
+  });
+
+  it('saves a pasted thumbnail image as the next round in a draft conversation', () => {
+    const convDir = path.join(drafts(), 'Gemini 02');
+    fs.mkdirSync(convDir, { recursive: true });
+    fs.writeFileSync(path.join(convDir, 'Conversation.json'), JSON.stringify({ ai: 'gemini', session: 'g2', photo: 'p.jpg', pick: PICK }));
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString('base64');
+    const res = pasteDraftThumbnail(LONGFORM, `${LONGFORM}/Packaging/Drafts/Gemini 02`, `data:image/png;base64,${png}`);
+    expect(res.round).toBe('01');
+    expect(fs.existsSync(path.join(convDir, '01.png'))).toBe(true);
+    expect(fs.readFileSync(path.join(convDir, 'Requests.md'), 'utf8')).toContain('## 01 (pasted by John)');
   });
 });

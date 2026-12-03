@@ -13,7 +13,7 @@ import { CHOICE_FILE, DRAFTS_FOLDER, readChoice, type BriefChoice, type BriefPic
 import { appendDiscussionMessages } from './thumbnail-discussion.js';
 import { archiveDraftRound } from './packaging-version.js';
 import { appendText, makeFolder, readText, writable, writeFile } from './safe-files.js';
-import { CONVERSATION_FILE, REFERENCES_FOLDER, REQUESTS_FILE, imageJob, imageJobs, newestImage, nextConversationName, nextImageName, parseImageAi, runJob, saveReferences, workFolder, makeImage, type ChangeRefs, type ImageAi, type ImageJob, type MakeImage } from './image-ai.js';
+import { CONVERSATION_FILE, REFERENCES_FOLDER, REQUESTS_FILE, decodeReference, imageJob, imageJobs, newestImage, nextConversationName, nextImageName, parseImageAi, runJob, saveReferences, workFolder, makeImage, type ChangeRefs, type ImageAi, type ImageJob, type MakeImage } from './image-ai.js';
 import { applyRoundPackaging, roundNumber, roundPackagingIn, thumbnailIdea, type RoundPackaging } from './round-packaging.js';
 
 // The image engine lives in image-ai.ts; these names are re-exported because other features still import them from here.
@@ -235,4 +235,24 @@ export function changeThumbnail(piece: string, conversation: string, text: unkno
       try { fs.rmSync(work, { recursive: true, force: true }); } catch { /* ignore busy temp cleanup */ }
     }
   });
+}
+
+/** Saves an image John pasted (e.g. from the Gemini desktop app) as the next round in this draft conversation. */
+export function pasteDraftThumbnail(piece: string, conversation: string, data: unknown): { file: string; round: string } {
+  const drafts = draftsFolder(piece);
+  const folder = safeResolve('projects', conversation);
+  if (path.dirname(folder).toLowerCase() !== drafts.toLowerCase()) throw new Error("That isn't one of this video's drafts.");
+  const running = imageJob(rel(folder));
+  if (running?.state === 'working') throw new Error(`${AI_NAMES[running.ai]} is still working on this one.`);
+  const raw = String(data ?? '').replace(/^data:image\/[^;]+;base64,/, '');
+  const { ext, data: bytes } = decodeReference(raw);
+  const out = nextImageName(folder).replace(/\.png$/i, `.${ext.replace(/^\./, '')}`);
+  const number = roundNumber(out)!;
+  const saved = path.join(folder, out);
+  writeFile(saved, bytes);
+  const info = readConversation(folder);
+  appendText(path.join(folder, REQUESTS_FILE), `\n## ${number} (pasted by John)\n\nPasted from clipboard.\n`);
+  appendDiscussionMessages(piece, folder, [{ from: 'john', text: `Pasted round ${number}.` }]);
+  archiveDraftRound(piece, saved, info?.pick ?? null, `Draft ${path.basename(folder)}, round ${number}, pasted by John.`);
+  return { file: rel(saved), round: number };
 }

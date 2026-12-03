@@ -72,7 +72,7 @@ import { aiOverview, chooseAiModel, isAiId, parseAi } from './ai.js';
 import { aiSignIns, openSignIn } from './ai-signin.js';
 import { getRun, parseShortsJob, sendNote, startShortsProposal, stopRun } from './claude.js';
 import { askAi, briefSource, briefSourceText, chooseBriefPhoto, chooseBriefPick, getBrief, parseBriefPlan, startBrief, startPicks } from './brief.js';
-import { changeThumbnail, parseImageAi, startThumbnail, thumbJobs } from './thumbnails.js';
+import { changeThumbnail, parseImageAi, pasteDraftThumbnail, startThumbnail, thumbJobs } from './thumbnails.js';
 import { batchThumbJob, parseBatchAis, startBatchThumbnails } from './thumbnail-batch.js';
 import { startThumbnailReview, thumbnailReviews } from './thumbnail-feedback.js';
 import { useDraft } from './use-draft.js';
@@ -133,6 +133,7 @@ app.use('/api/shorts/retention', express.json({ limit: '40mb' })); // a pasted s
 app.use('/api/packaging/import-thumbnail', express.json({ limit: '3mb' }));
 app.use('/api/expressions/inbox/import', express.json({ limit: '24mb' }));
 app.use('/api/thumbs/change', express.json({ limit: '80mb' })); // up to 4 pasted reference images
+app.use('/api/thumbs/paste', express.json({ limit: '20mb' })); // a pasted thumbnail image
 app.use('/api/writing/images/change', express.json({ limit: '80mb' })); // the same, for a writing's image
 app.use(['/api/thumbs/discussion', '/api/writing/discussion'], express.json({ limit: '80mb' })); // up to 4 pasted images in a Discuss message
 app.use(['/api/brief/start', '/api/brief/picks', '/api/writing/brief/start', '/api/writing/brief/picks'], express.json({ limit: '120mb' })); // screenshots pasted into the brief's boxes
@@ -998,6 +999,9 @@ app.post('/api/thumbs/make-all', handle((req, res) => {
 // { piece, conversation, text, pasted, drafts, photo, ai }: a change request, with any reference images (pasted, or drafts of this video), to the conversation that made that draft.
 app.post('/api/thumbs/change', handle((req, res) => {
   res.json(changeThumbnail(String(req.body?.piece ?? ''), String(req.body?.conversation ?? ''), req.body?.text, undefined, { pasted: req.body?.pasted, drafts: req.body?.drafts, photo: req.body?.photo, ai: req.body?.ai }).job);
+}));
+app.post('/api/thumbs/paste', handle((req, res) => {
+  res.json(pasteDraftThumbnail(String(req.body?.piece ?? ''), String(req.body?.conversation ?? ''), req.body?.data));
 }));
 
 // { piece, index }: John chose one of the top 3 pairs (saved as Drafts\Choice.json).

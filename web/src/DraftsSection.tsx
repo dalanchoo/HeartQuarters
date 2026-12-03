@@ -65,7 +65,7 @@ export function DraftsSection({ piece, drafts, research, onChanged }: { piece: s
               <summary>Generated Packages <span className="muted">{conversations} {conversations === 1 ? 'conversation' : 'conversations'} · {images} {images === 1 ? 'image' : 'images'}{thumbs.jobs.some((j) => j.state === 'working') ? ' · some still being made' : ''}</span></summary>
               <div className="drafts-grid">
                 {orderDraftConversations(drafts.conversations).map((c) => (
-                  <Conversation key={c.path} piece={piece} conversation={c} chosenPhoto={drafts.choice?.photo ?? null} job={thumbs.jobs.find((j) => j.conversation === c.path)} thumbs={thumbs} />
+                  <Conversation key={c.path} piece={piece} conversation={c} chosenPhoto={drafts.choice?.photo ?? null} job={thumbs.jobs.find((j) => j.conversation === c.path)} thumbs={thumbs} onChanged={onChanged} />
                 ))}
               </div>
             </details>
@@ -492,7 +492,7 @@ function WriteBrief({ piece, hasBrief, hasPicks, folder, briefFile, research, on
 }
 
 
-function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece: string; conversation: DraftConversation; chosenPhoto: string | null; job?: ThumbJob; thumbs: ThumbJobs }) {
+function Conversation({ piece, conversation, chosenPhoto, job, thumbs, onChanged }: { piece: string; conversation: DraftConversation; chosenPhoto: string | null; job?: ThumbJob; thumbs: ThumbJobs; onChanged?: () => void }) {
   // A photo of John chosen since this conversation started can go with a new round, as its new identity reference.
   const newPhoto = chosenPhoto && chosenPhoto !== conversation.photo ? chosenPhoto : null;
   const [sendPhoto, setSendPhoto] = useState(false);
@@ -501,6 +501,7 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece
   const current = rounds.find((r) => r.path === shown) ?? rounds[0];
   const pick = (current && conversation.roundPicks?.[current.name]) ?? conversation.pick;
   const [using, setUsing] = useState(false);
+  const [pasting, setPasting] = useState(false);
   const [used, setUsed] = useState('');
   const [error, setError] = useState('');
   const [copiedPath, setCopiedPath] = useState('');
@@ -520,15 +521,63 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece
       (e: Error) => setError(e.message),
     );
   };
+  const savePastedFile = (file: File) => {
+    setPasting(true);
+    setError('');
+    const reader = new FileReader();
+    reader.onerror = () => { setPasting(false); setError('Could not read the pasted image.'); };
+    reader.onload = () => {
+      postJson<{ round: string }>('/api/thumbs/paste', { piece, conversation: conversation.path, data: String(reader.result ?? '') })
+        .then(
+          (res) => {
+            setShown(undefined);
+            setUsed(`Pasted round ${res.round}.`);
+            thumbs.refresh();
+            onChanged?.();
+          },
+          (e: Error) => setError(e.message),
+        )
+        .finally(() => setPasting(false));
+    };
+    reader.readAsDataURL(file);
+  };
+  const onPasteImage = (e: React.ClipboardEvent) => {
+    if (working || pasting) return;
+    const item = [...e.clipboardData.items].find((i) => /^image\/(png|jpeg|webp)$/i.test(i.type));
+    const file = item?.getAsFile();
+    if (!file) return;
+    e.preventDefault();
+    savePastedFile(file);
+  };
+  const pasteFromClipboard = async () => {
+    if (working || pasting) return;
+    setError('');
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const type = item.types.find((t) => /^image\/(png|jpeg|webp)$/i.test(t));
+        if (type) {
+          const blob = await item.getType(type);
+          savePastedFile(new File([blob], 'pasted', { type }));
+          return;
+        }
+      }
+      setError('No PNG, JPEG, or WebP image found in clipboard. Copy the image first, or click the thumbnail area and press Ctrl+V.');
+    } catch {
+      setError('Click the thumbnail area above and press Ctrl+V to paste.');
+    }
+  };
   const draftContent = (
     <>
-      {current ? (
-        <a href={fileUrl('projects', current.path)} target="_blank" rel="noreferrer" title="Open full size">
-          <img src={thumbUrl('projects', current.path, 640)} alt={`${conversation.name}, ${current.name}`} />
-        </a>
-      ) : (
-        <NoThumbnail />
-      )}
+      <div onPaste={onPasteImage} tabIndex={0} title="Click here and press Ctrl+V to paste a thumbnail image">
+        {current ? (
+          <a href={fileUrl('projects', current.path)} target="_blank" rel="noreferrer" title="Open full size">
+            <img src={thumbUrl('projects', current.path, 640)} alt={`${conversation.name}, ${current.name}`} />
+          </a>
+        ) : (
+          <NoThumbnail />
+        )}
+      </div>
       {rounds.length > 1 && (
         <div className="draft-rounds">
           {rounds.map((r) => (
@@ -569,6 +618,9 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs }: { piece
         onGenerate={generateRound}
       />
       <div className="draft-use">
+        <button className="small" disabled={working || pasting} onClick={() => void pasteFromClipboard()}>
+          {pasting ? 'Pasting…' : 'Paste Image'}
+        </button>
         <button
           className="small"
           disabled={!current || working || using || copiedPath === current.path}
