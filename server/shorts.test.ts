@@ -649,6 +649,19 @@ describe('Make this short', { timeout: 30_000 }, () => {
     );
   });
 
+  it('builds a recut from the correct plan and captions segments in playback order', async () => {
+    savePlan(NUMBERED, [{ id: 'S01', title: 'A Cold Open', start: 10, end: 50, structure: 'cold_open',
+      segments: [{ start: 40, end: 43 }, { start: 10, end: 19 }, { start: 43, end: 50 }],
+      visuals: 'Music: none.' }], [], 'recut');
+    const run = await makeShort(NUMBERED, 'S01', NUMBERED, 'claude', 'recut');
+    expect(run.prompt).toContain("Shorts Plan - Recut.json");
+    expect(run.prompt).toContain("40–43s, 10–19s, 43–50s");
+    expect(run.prompt).toContain("--segment 40 43 --segment 10 19 --segment 43 50");
+    expect(run.prompt).toContain("Music: none.");
+    expect(run.prompt).not.toMatch(/keep that stretch/i);
+    await settled();
+  });
+
   it('makes the folder and a copy of the CapCut project, marks the row, and starts Claude', async () => {
     await makeShort(NUMBERED, 'S01', NUMBERED, 'claude');
     const folder = path.join(tmp, 'Videos', NUMBERED, 'Shorts', NAME);

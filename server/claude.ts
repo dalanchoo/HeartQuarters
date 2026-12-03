@@ -26,6 +26,7 @@ import {
 } from './ai.js';
 import { appDir, config, safeResolve } from './config.js';
 import { findDraft } from './create.js';
+import type { ShortSegment, ShortsStrategy } from './shorts.js';
 
 export interface ClaudeMessage {
   /** "claude" is whichever AI said it. "app" is HeartQuarters noting something, such as a change of AI. */
@@ -214,20 +215,35 @@ export interface ShortToBuild {
   name: string;
   /** The longform's CapCut project it was copied from. */
   source: string;
+  planFile?: string;
+  strategy?: ShortsStrategy;
+  segments?: ShortSegment[];
   /** What the plan says about this clip, such as what to drop. */
   notes?: string;
 }
 
 /** The first message of one short's conversation. */
 export function buildPrompt(videoDir: string, short: ShortToBuild): string {
+  const segments = short.segments ?? [];
+  const planFile = short.planFile ?? "Shorts Plan.json";
+  const cut = segments.length
+    ? [
+      `Keep these source segments on every retained track and assemble them back to back from 0 in this exact playback order: ${segments.map(({ start, end }) => `${start}–${end}s`).join(", ")}.`,
+      "Use the segment boundaries for the edit. The overall source span is only a reference.",
+    ]
+    : [`The clip runs from ${short.start} to ${short.end} seconds on the longform's timeline. Keep that stretch on every retained track, moved to start at 0.`];
+  const captionTimes = segments.length
+    ? segments.map(({ start, end }) => `--segment ${start} ${end}`).join(" ")
+    : `${short.start} ${short.end}`;
   return [
     `Use the shorts-from-longform skill, "Build each short", to build one short for the video in "${videoDir}".`,
     `Its folder is "Shorts\\${short.name}". Its CapCut project is "${short.name}" in "${config.capcutDraftsDir}":`,
     `HeartQuarters has just made it as a full copy of the longform's project "${short.source}", so don't copy anything.`,
-    `The clip runs from ${short.start} to ${short.end} seconds on the longform's timeline.`,
-    'Build the picture and the captions: keep that stretch on every track, moved to start at 0, then 9:16, John framed',
-    "so his head stays on screen, B-roll and graphics refitted to the portrait frame, and captions, all as the skill says.",
-    `Run add_captions.py with --subtitles "${path.join(videoDir, 'Shorts', short.name)}", so the short's .srt and .txt for YouTube are made with its captions.`,
+    `Use the approved row ${short.id} in "Shorts\\${planFile}" for this build.`,
+    ...cut,
+    "Set the project to 9:16, frame John, and refit retained B-roll and graphics as the skill says.",
+    ...(short.strategy === "recut" ? ["Follow the approved recut music choice. Use a clean Short-length bed or no music."] : []),
+    `Run add_captions.py with the project and source transcript, then ${captionTimes} --subtitles "${path.join(videoDir, 'Shorts', short.name)}", so captions and subtitles follow the assembled timeline. If a cut boundary changes during the build, use the final boundaries.`,
     ...(short.notes ? [`The plan's notes on this clip, which you must follow: ${short.notes}`] : []),
     'Leave the cover and packaging until John asks. Start by checking how this project is actually built.',
     `Before you report, run "${path.join(config.skillsDir, 'HMF_Skills', 'shorts-from-longform', 'scripts', 'check_short.py')}" on the project and fix every PROBLEM it prints.`,

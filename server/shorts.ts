@@ -427,11 +427,11 @@ async function makeShortLocked(
   const now = readPlan(video, strategy) ?? plan;
   const mark = (s: PlannedShort) => (s.id === id ? { ...s, made: name } : s);
   writePlan(video, { shorts: now.shorts.map(mark), rejected: now.rejected.map(mark) }, strategy);
-  const segmentNote = row.segments?.length
-    ? `Segments in playback order: ${row.segments.map((seg) => `${seg.role ? `${seg.role} ` : ''}${seg.start}-${seg.end}s`).join(', ')}.`
-    : '';
-  const notes = [segmentNote, row.visuals, row.why].filter(Boolean).join(' ');
-  return startShortBuild(video, { id, title: row.title, start: row.start, end: row.end, name, source, notes }, ai);
+  const notes = [row.visuals, row.why].filter(Boolean).join(' ');
+  return startShortBuild(video, {
+    id, title: row.title, start: row.start, end: row.end, name, source, notes,
+    strategy, planFile: planFileName(strategy), segments: row.segments,
+  }, ai);
 }
 
 export async function makeShort(video: string, id: string, sourceDraft: string, ai: AiId, strategy: ShortsStrategy = 'direct'): Promise<ClaudeRun> {
