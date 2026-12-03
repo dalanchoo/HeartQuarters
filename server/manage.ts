@@ -59,7 +59,7 @@ export function checkManageable(id: string): string[] {
   const isVideo = (p: string[]) => (p.length === 1 && isTop(p[0])) || (p.length === 2 && isTop(p[0]) && SERIES_RE.test(p[1]));
   const ok =
     isVideo(s) ||
-    (s.length >= 3 && ['Shorts', 'Reels'].includes(s.at(-2)!) && isVideo(s.slice(0, -2))) ||
+    (s.length >= 3 && s.at(-2) === 'Shorts' && isVideo(s.slice(0, -2))) ||
     (s.length === 3 && s[0] === STANDALONE_GROUP && /^\d{4}$/.test(s[1]));
   if (!ok) throw bad();
   const full = safeResolve('projects', id);
@@ -78,7 +78,7 @@ function videoNames(dir: string): string[] {
     }
   };
   const addPieces = (d: string) => {
-    for (const group of ['Shorts', 'Reels']) names.push(...subs(path.join(d, group)));
+    names.push(...subs(path.join(d, 'Shorts')));
   };
   addPieces(dir);
   for (const part of subs(dir).filter((d) => SERIES_RE.test(d))) {
@@ -146,7 +146,7 @@ export function requireCapCutClosed() {
 
 /** Where a folder's page lives after a change: its parent video, or the list. */
 function parentPage(segments: string[]): string {
-  if (segments.length >= 3 && ['Shorts', 'Reels'].includes(segments.at(-2)!)) return segments.slice(0, -2).join('/');
+  if (segments.length >= 3 && segments.at(-2) === 'Shorts') return segments.slice(0, -2).join('/');
   if (segments.length === 2) return segments[0];
   return '';
 }

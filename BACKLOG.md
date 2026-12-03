@@ -281,7 +281,7 @@ John wants to discuss the recommendations and get feedback on ideas of his own.
 
 ## Done: Milestone 1, the project dashboard (v0.1)
 
-- Projects: every `Video Projects` folder, with Longform, Shorts and Reels;
+- Projects: every `Video Projects` folder, with Longform, Shorts and Portrait Longform;
   exports play in the app; covers shown; `Packaging\Vxx\*.md` split into fields
   with Copy buttons; Open folder buttons. (Metadata already lives in
   `Packaging\Vxx\YouTube.md`, so no new `project.md` file was needed.)

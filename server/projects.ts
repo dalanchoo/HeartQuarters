@@ -6,7 +6,7 @@
 //     Longform\Packaging\V01\YouTube.md, Notes.md, Thumbnail\Thumbnail.png (Thumbnail\Source\ for the art)
 //     Longform\Exports\*.mp4
 //     Shorts\<short>\Packaging\V01\..., Exports\...
-//     Reels\<reel>\...
+//     Portrait Longform\Packaging\V01\..., Exports\...
 // Series projects (e.g. 005 - Ayahuasca) hold one folder per video: 005A - ..., 005B - ...
 import fs from 'node:fs';
 import path from 'node:path';
@@ -387,21 +387,21 @@ function readVideo(dir: string, name: string, looseKind: 'longform' | 'short' = 
   for (const child of subfolders(path.join(dir, 'Shorts'))) {
     pieces.push(readPiece(path.join(dir, 'Shorts', child), 'short', child));
   }
-  if (children.includes('Reels')) {
-    const reelsDir = path.join(dir, 'Reels');
-    const reelSubs = subfolders(reelsDir);
-    if (reelSubs.includes('Packaging') || reelSubs.includes('Exports')) {
-      pieces.push(readPiece(reelsDir, 'reel', 'Portrait Longform'));
+  if (children.includes('Portrait Longform')) {
+    const portraitDir = path.join(dir, 'Portrait Longform');
+    const portraitSubs = subfolders(portraitDir);
+    if (portraitSubs.includes('Packaging') || portraitSubs.includes('Exports')) {
+      pieces.push(readPiece(portraitDir, 'reel', 'Portrait Longform'));
     } else {
-      for (const child of reelSubs) {
-        pieces.push(readPiece(path.join(reelsDir, child), 'reel', child));
+      for (const child of portraitSubs) {
+        pieces.push(readPiece(path.join(portraitDir, child), 'reel', child));
       }
     }
   }
   return { name, path: rel(dir), pieces };
 }
 
-const VIDEO_FOLDERS = ['Longform', 'Shorts', 'Reels', 'Packaging', 'Exports'];
+const VIDEO_FOLDERS = ['Longform', 'Shorts', 'Portrait Longform', 'Packaging', 'Exports'];
 
 /** "005A - Night One" -> 005A / Night One; "999-2026-18 - Cafe" -> 999-2026-18 / Cafe; "2026" -> 2026 */
 function splitName(folder: string): { number: string | null; title: string } {

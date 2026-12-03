@@ -382,7 +382,11 @@ function TreeItem({ node, selected, filter, search }: { node: ProjectNode; selec
   if (filter !== 'all' && !relevant.some((item) => matchesFilter(item, checks, filter, cleanup))) return null;
   const nodeMatches = matchesProjectSearch(node.id, node.title, search);
   if (search.trim() && !nodeMatches && !relevant.some(item => matchesFilter(item, checks, filter, cleanup) && matchesVideoSearch(item, search))) return null;
-  const shorts = node.kind !== 'short' ? items.filter((item) => item.projectId === node.id && (item.kind === 'short' || item.kind === 'reel') && matchesFilter(item, checks, filter, cleanup) && (nodeMatches || matchesVideoSearch(item, search))) : [];
+  const shorts = node.kind !== 'short'
+    ? items
+        .filter((item) => item.projectId === node.id && (item.kind === 'short' || item.kind === 'reel') && matchesFilter(item, checks, filter, cleanup) && (nodeMatches || matchesVideoSearch(item, search)))
+        .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'reel' ? 1 : -1))
+    : [];
   if (node.children.length === 0 && shorts.length === 0) {
     return (
       <div className="tree-leaf">
@@ -514,7 +518,7 @@ function ProjectView({
       ) : (
         project.videos.map((video) => (
           <div key={video.path} className="video">
-            {video.pieces.length === 0 && <p className="muted">No Longform, Shorts or Reels folders found.</p>}
+            {video.pieces.length === 0 && <p className="muted">No Longform, Shorts or Portrait Longform folders found.</p>}
             {video.pieces
               .filter((p) => p.kind === 'longform' || project.kind === 'short')
               .map((p) =>
@@ -545,13 +549,6 @@ function ProjectView({
                 onManaged={onManaged}
               />
             )}
-            {video.pieces
-              .filter((p) => p.kind === 'reel')
-              .map((p) => (
-                <Section key={p.path} name="portrait-longform" title="Portrait Longform" detail={pieceSummary(p)}>
-                  <PieceCard piece={p} plain onChanged={refresh} manage={{ path: p.path, onDone: onManaged }} />
-                </Section>
-              ))}
           </div>
         ))
       )}
@@ -559,6 +556,15 @@ function ProjectView({
         <Section name="make-shorts" title="Make Shorts">
           <ShortsPlanCard video={project.id} onChanged={refresh} />
         </Section>
+      )}
+      {project.videos.flatMap((video) =>
+        video.pieces
+          .filter((p) => p.kind === 'reel')
+          .map((p) => (
+            <Section key={p.path} name="portrait-longform" title="Portrait Longform" detail={pieceSummary(p)}>
+              <PieceCard piece={p} plain onChanged={refresh} manage={{ path: p.path, onDone: onManaged }} />
+            </Section>
+          )),
       )}
     </div>
   );

@@ -7,7 +7,7 @@ import { makeTree, removeTree } from './testing.js';
 vi.mock('./youtube-auth.js', () => ({ youtubeAccessToken: async () => 'test-token', youtubeStatus: () => ({ reportingAccess: false }) }));
 vi.mock('./projects.js', () => ({
   listProjectVideos: () => [{ projectId: 'x', video: { name: 'x', path: '016 - Ocean', pieces: [
-    { kind: 'longform', path: '016 - Ocean/Longform' }, { kind: 'short', path: '016 - Ocean/Shorts/S01' }, { kind: 'reel', path: '016 - Ocean/Reels/R01' }, { kind: 'short', path: '016 - Ocean/Shorts/Missing' },
+    { kind: 'longform', path: '016 - Ocean/Longform' }, { kind: 'short', path: '016 - Ocean/Shorts/S01' }, { kind: 'reel', path: '016 - Ocean/Portrait Longform' }, { kind: 'short', path: '016 - Ocean/Shorts/Missing' },
   ] } }],
 }));
 import { linkFileVideoId, saveLinkFile } from './link-files.js';
@@ -17,7 +17,7 @@ import { linkedVideos } from './youtube.js';
 let root: string; let jobs: string; let previous: string;
 const record = (piece: string, videoId: string, createdAt: string) => fs.writeFileSync(path.join(jobs, `${Math.random().toString(16).slice(2)}.json`), JSON.stringify({ id: 'a', piece, video: '', status: 'done', videoId, sent: 0, total: 0, createdAt }));
 beforeEach(() => {
-  root = makeTree({ '016 - Ocean/Longform/': '', '016 - Ocean/Shorts/S01/': '', '016 - Ocean/Reels/R01/': '' });
+  root = makeTree({ '016 - Ocean/Longform/': '', '016 - Ocean/Shorts/S01/': '', '016 - Ocean/Portrait Longform/': '' });
   jobs = makeTree({});
   process.env.HQ_YOUTUBE_JOBS_DIR = jobs;
   previous = config.videoProjectsDir; config.videoProjectsDir = root;
@@ -26,11 +26,11 @@ afterEach(() => { delete process.env.HQ_YOUTUBE_JOBS_DIR; config.videoProjectsDi
 
 it('writes a missing link file from the record, and skips reels and folders that do not exist', () => {
   record('016 - Ocean/Longform', 'AAAAAAAAAAA', '2026-01-01T00:00:00Z');
-  record('016 - Ocean/Reels/R01', 'BBBBBBBBBBB', '2026-01-01T00:00:00Z');
+  record('016 - Ocean/Portrait Longform', 'BBBBBBBBBBB', '2026-01-01T00:00:00Z');
   record('016 - Ocean/Shorts/Missing', 'CCCCCCCCCCC', '2026-01-01T00:00:00Z');
   expect(syncLinkFiles()).toEqual({ written: 1, restored: 0 });
   expect(fs.readFileSync(path.join(root, '016 - Ocean/Longform/YouTube Link.txt'), 'utf8')).toBe('https://www.youtube.com/watch?v=AAAAAAAAAAA\n');
-  expect(fs.existsSync(path.join(root, '016 - Ocean/Reels/R01/YouTube Link.txt'))).toBe(false);
+  expect(fs.existsSync(path.join(root, '016 - Ocean/Portrait Longform/YouTube Link.txt'))).toBe(false);
 });
 
 it('uses the newest record when a piece was linked twice', () => {

@@ -34,7 +34,7 @@ export function channelRows(videos: ChannelVideo[], filters: RowFilters, key: So
   const matchesKind = (v: ChannelVideo) => filters.kind === 'standalone'
     ? isStandaloneShort(v)
     : filters.kind === 'reel'
-      ? !!v.piece && (v.piece.endsWith('/Reels') || v.piece.includes('/Reels/'))
+      ? !!v.piece && (v.piece.endsWith('/Portrait Longform') || v.piece.includes('/Portrait Longform/'))
       : filters.kind === 'all' || v.kind === filters.kind;
   const matches = (v: ChannelVideo) => matchesKind(v) && (filters.topic === 'all' || v.topic === filters.topic || v.topic2 === filters.topic) && (filters.angle === 'all' || v.angle === filters.angle || v.angle2 === filters.angle)
     && (!needle || `${rowName(v)} ${v.title} ${v.note}`.toLocaleLowerCase().includes(needle));
