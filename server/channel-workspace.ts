@@ -59,9 +59,8 @@ export async function channelVideoDetail(videoId: string) {
   return { piece, exports: piece ? projectExports(piece) : [], transcript: piece ? await readAnalysisTranscript(piece) : null };
 }
 
-/** `rawPlan` is which AIs review and which combines, as the page sent it (checked here). */
-export async function startChannelVideoAnalysis(videoId: string, rawPlan?: unknown) {
-  const plan = parseAnalysisPlan(rawPlan);
+/** Downloads (or reuses a fresh) analytics snapshot for a linked YouTube video without starting an AI analysis. */
+export async function fetchChannelVideoAnalytics(videoId: string): Promise<{ piece: string; snapshot: string }> {
   const piece = linkedPiece(videoId);
   if (!piece) throw new Error('Link this video in Video Projects to analyze it.');
   const recentChannel = analyticsSnapshots('')[0];
@@ -69,5 +68,12 @@ export async function startChannelVideoAnalysis(videoId: string, rawPlan?: unkno
   const catalog = readChannelVideos();
   const reach = channel && Date.now() - Date.parse(channel.downloadedAt) < RECENT_MS && channel.reach?.status === 'ready' && !channel.reach.truncated && catalog?.channel.id === channel.channel.id ? channel.reach : undefined;
   const snapshot = await prepareVideoSnapshot(piece, videoId, reach);
+  return { piece, snapshot };
+}
+
+/** `rawPlan` is which AIs review and which combines, as the page sent it (checked here). */
+export async function startChannelVideoAnalysis(videoId: string, rawPlan?: unknown) {
+  const plan = parseAnalysisPlan(rawPlan);
+  const { piece, snapshot } = await fetchChannelVideoAnalytics(videoId);
   return { snapshot, job: startAnalyticsAnalysis(piece, snapshot, undefined, undefined, plan).job };
 }

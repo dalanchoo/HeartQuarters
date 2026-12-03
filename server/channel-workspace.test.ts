@@ -1,15 +1,20 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { channelOverview, channelVideoDetail, refreshChannelWorkspace } from './channel-workspace.js';
+import { channelOverview, channelVideoDetail, fetchChannelVideoAnalytics, refreshChannelWorkspace } from './channel-workspace.js';
 import { config } from './config.js';
 import { makeTree, removeTree } from './testing.js';
 import { downloadChannelAnalytics } from './channel-analytics.js';
 import { readChannelVideos, refreshChannelVideos } from './channel-videos.js';
+import { prepareVideoSnapshot, startAnalyticsAnalysis } from './analytics-analysis.js';
 
 vi.mock('./channel-analytics.js', () => ({ downloadChannelAnalytics: vi.fn() }));
 vi.mock('./channel-videos.js', () => ({ readChannelVideos: vi.fn(), refreshChannelVideos: vi.fn() }));
 vi.mock('./video-links.js', () => ({ videoLinks: () => new Map([['abcdefghijk', { piece: 'Video/Longform' }]]) }));
+vi.mock('./analytics-analysis.js', async () => {
+  const actual = await vi.importActual<typeof import('./analytics-analysis.js')>('./analytics-analysis.js');
+  return { ...actual, prepareVideoSnapshot: vi.fn(), startAnalyticsAnalysis: vi.fn() };
+});
 
 const channel = { id: 'channel', title: 'Example Channel' };
 const catalog = { channel, updatedAt: '2026-11-23T16:00:00Z', videos: [] };
@@ -73,4 +78,12 @@ it('leaves playback unavailable when the Exports folder points outside Video Pro
     fs.symlinkSync(outside, exports, 'junction');
     await expect(channelVideoDetail('abcdefghijk')).resolves.toMatchObject({ exports: [] });
   } finally { removeTree(outside); }
+});
+
+it('fetches video analytics without starting an AI analysis', async () => {
+  vi.mocked(prepareVideoSnapshot).mockResolvedValue('2026-12-02');
+  await expect(fetchChannelVideoAnalytics('abcdefghijk')).resolves.toEqual({ piece: 'Video/Longform', snapshot: '2026-12-02' });
+  expect(prepareVideoSnapshot).toHaveBeenCalledWith('Video/Longform', 'abcdefghijk', undefined);
+  expect(startAnalyticsAnalysis).not.toHaveBeenCalled();
+  await expect(fetchChannelVideoAnalytics('lmnopqrstuv')).rejects.toThrow('Link this video in Video Projects');
 });

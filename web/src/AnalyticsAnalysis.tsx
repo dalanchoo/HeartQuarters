@@ -51,6 +51,7 @@ export function AnalyticsAnalysis({ piece, videoId, linkedReportId, refresh = 0,
   const [loaded, setLoaded] = useState<{ snapshot: string; id?: string; runs: Run[] } | null>(null);
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
+  const [fetching, setFetching] = useState(false);
   const [trashing, setTrashing] = useState(false);
   const [notice, setNotice] = useState('');
   const [tick, setTick] = useState(0);
@@ -88,6 +89,18 @@ export function AnalyticsAnalysis({ piece, videoId, linkedReportId, refresh = 0,
     const load = () => { void getJson<Run[]>(`/api/youtube/analytics/analysis?${params}`).then(items => { if (!active) return; setLoaded({ snapshot: reportSnapshot, id: runId, runs: items }); if (items.some(item => item.job?.state === 'working' || item.summaryJob?.state === 'working')) timer = setTimeout(load, 3000); }, (e: Error) => { if (active) setError(e.message); }); };
     load(); return () => { active = false; clearTimeout(timer); };
   }, [piece, reportSnapshot, runId, starting]);
+  const fetchStats = async () => {
+    if (!videoId) return;
+    setFetching(true); setError('');
+    try {
+      const { snapshot } = await postJson<{ snapshot: string }>('/api/channel/video-analytics', { videoId });
+      setSelected(snapshot);
+      setSnapshots(list => list.includes(snapshot) ? list : [snapshot, ...list]);
+      setTick(n => n + 1);
+      window.dispatchEvent(new CustomEvent('hq-video-status-changed', { detail: piece }));
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setFetching(false); }
+  };
   const start = async () => {
     setStarting(true); setError('');
     try {
@@ -121,12 +134,14 @@ export function AnalyticsAnalysis({ piece, videoId, linkedReportId, refresh = 0,
     finally { setTrashing(false); }
   };
   const running = channel ? reports?.some(item => item.snapshot === selected && item.state === 'running') : runs.some(run => run.job?.state === 'working');
+  const busy = starting || fetching || trashing;
   const startLabel = videoId ? 'Analyze Video' : 'Generate New Report';
   const analysisControls = !videoId && !snapshots.length ? <p>Use Refresh YouTube Data to get a channel snapshot first.</p> :
     <div className="yt-linkbar-row">
       <AnalysisPlanPicker plan={plan} onChange={setPlan} />
       {!!snapshots.length && <label>{channel ? 'Stats Snapshot' : 'Saved Snapshot'} <select value={selected} onChange={e => { setError(''); setSelected(e.target.value); }}>{snapshots.map(name => <option key={name}>{name}</option>)}</select></label>}
-      <button type="button" disabled={(!videoId && !selected) || starting || trashing || running} onClick={() => void start()}>{starting ? (videoId ? 'Preparing Video Stats…' : 'Starting Analysis…') : startLabel}</button>
+      {videoId && <button type="button" disabled={busy} onClick={() => void fetchStats()}>{fetching ? 'Fetching Video Analytics…' : 'Fetch Video Analytics'}</button>}
+      <button type="button" disabled={(!videoId && !selected) || busy || running} onClick={() => void start()}>{starting ? (videoId ? 'Preparing Video Stats…' : 'Starting Analysis…') : startLabel}</button>
     </div>;
   return <section className={channel ? 'card' : undefined} aria-label={piece ? 'Video Analysis' : 'What to Make Next'}>
     {channel && <>
@@ -142,7 +157,7 @@ export function AnalyticsAnalysis({ piece, videoId, linkedReportId, refresh = 0,
       {report && current && !runs.length && <p className="muted">This report is no longer available.</p>}
     </>}
     {channel ? <details className="yt-section" open={reports?.length === 0 ? true : undefined}><summary>New Report</summary>{analysisControls}</details> : analysisControls}
-    {videoId && !selected && <p className="muted small-text">Analyze Video fetches detailed stats when needed.</p>}
+    {videoId && !selected && <p className="muted small-text">Fetch Video Analytics downloads detailed stats and retention without running an AI analysis.</p>}
     {piece && selected && <VideoStats key={selected} piece={piece} snapshot={selected} />}
     {error && <p className="error" role="alert">{error}</p>}
     {runs.map((run, index) => <details className="yt-section" key={run.id} open={index === 0 ? true : undefined}>
