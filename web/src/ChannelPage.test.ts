@@ -32,7 +32,7 @@ it('shows a searchable list with the same filters as Overview and waits for a vi
   const html = renderToStaticMarkup(createElement(ChannelVideoBrowser, { videos: [short] }));
   expect(html).toContain('type="search"');
   expect(html).toContain('role="separator"');
-  expect(html).toMatch(/<nav[^>]+aria-label="Matching Videos"[^>]*>.*href="#Channel\/Video\/short"[^>]*>Short One<\/a>/);
+  expect(html).toMatch(/<nav[^>]+aria-label="Matching Videos"[^>]*>.*href="#Channel\/Video\/short"[^>]*>.*Short One.*<\/a>/);
   expect(html).toContain('Choose a video from the list.');
   for (const label of ['Longform', 'Shorts', 'Standalone', 'All Topics', 'All Angles']) expect(html).toContain(`>${label}</option>`);
 });

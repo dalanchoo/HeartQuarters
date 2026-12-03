@@ -9,7 +9,54 @@ export type VideoSearchFilters = Pick<RowFilters, 'kind' | 'topic' | 'angle' | '
 export const ALL_VIDEO_FACETS: VideoFacets = { kind: 'all', topic: 'all', angle: 'all' };
 export const ALL_VIDEO_FILTERS: VideoSearchFilters = { ...ALL_VIDEO_FACETS, text: '' };
 
-/** Reusable sidebar with Find a Video filters and a newest-first list of matching videos. */
+function splitNumberAndTitle(name: string): { num?: string; title: string } {
+  const m = /^(\d+[A-Za-z]?)\s*-\s*(.+)$/.exec(name.trim());
+  return m ? { num: m[1], title: m[2] } : { title: name };
+}
+
+type VideoGroup =
+  | { kind: 'project'; id: string; label: string; longform?: ChannelVideo; shorts: ChannelVideo[] }
+  | { kind: 'leaf'; video: ChannelVideo };
+
+function groupSidebarVideos(videos: ChannelVideo[]): VideoGroup[] {
+  const groups: VideoGroup[] = [];
+  const byProject = new Map<string, Extract<VideoGroup, { kind: 'project' }>>();
+  const getProject = (id: string, label: string) => {
+    let group = byProject.get(id);
+    if (!group) {
+      group = { kind: 'project', id, label, shorts: [] };
+      byProject.set(id, group);
+      groups.push(group);
+    }
+    return group;
+  };
+  for (const video of videos) {
+    const piece = video.piece;
+    if (!piece) {
+      groups.push({ kind: 'leaf', video });
+      continue;
+    }
+    if (piece.endsWith('/Longform')) {
+      const id = piece.slice(0, -'/Longform'.length);
+      const label = id.split('/').pop() ?? id;
+      getProject(id, label).longform = video;
+    } else if (piece.includes('/Shorts/')) {
+      const id = piece.split('/Shorts/')[0];
+      const label = id.split('/').pop() ?? id;
+      getProject(id, label).shorts.push(video);
+    } else if (piece.startsWith('999 - Shorts/')) {
+      getProject('999 - Shorts', '999 - Shorts').shorts.push(video);
+    } else {
+      groups.push({ kind: 'leaf', video });
+    }
+  }
+  for (const g of byProject.values()) {
+    g.shorts.sort((a, b) => (a.piece ?? '').localeCompare(b.piece ?? '', undefined, { numeric: true }));
+  }
+  return groups;
+}
+
+/** Reusable sidebar with Find a Video filters and a Video Projects-style collapsible tree. */
 export function VideoSidebar({
   videos,
   selectedId,
@@ -28,8 +75,33 @@ export function VideoSidebar({
   counts?: ReadonlyMap<string, number>;
 }) {
   const catalog = videos ?? [];
-  const matching = channelRows(catalog, filters, 'title', false);
+  const matching = channelRows(catalog, filters, 'title', true);
   const filtering = filters.kind !== 'all' || filters.topic !== 'all' || filters.angle !== 'all' || !!filters.text;
+  const groups = groupSidebarVideos(matching);
+
+  const videoLink = (video: ChannelVideo, className: string, shortCount = 0) => {
+    const count = counts?.get(video.id);
+    const { num, title } = splitNumberAndTitle(rowName(video));
+    return (
+      <a
+        className={`${className}${video.id === selectedId ? ' active' : ''}`}
+        key={video.id}
+        href={videoHref(video.id)}
+        aria-current={video.id === selectedId ? 'page' : undefined}
+        title={video.title}
+      >
+        {num && <span className="num">{num}</span>}
+        <span className="title">{title}</span>
+        {(shortCount > 0 || count !== undefined) && (
+          <span className="badges">
+            {shortCount > 0 && <span title="Shorts">{shortCount}▮</span>}
+            {count !== undefined && <span>({count})</span>}
+          </span>
+        )}
+      </a>
+    );
+  };
+
   return (
     <aside aria-label="Video Browser" className="channel-video-sidebar">
       <VideoFilterBar filters={filters} onChange={onFiltersChange} />
@@ -43,21 +115,35 @@ export function VideoSidebar({
             href={allItem.href}
             aria-current={allItem.active ? 'page' : undefined}
           >
-            {allItem.label}
+            <span className="title">{allItem.label}</span>
           </a>
         )}
-        {matching.map((video) => {
-          const count = counts?.get(video.id);
+        {groups.map((group) => {
+          if (group.kind === 'leaf') {
+            return <div className="tree-leaf" key={group.video.id}>{videoLink(group.video, 'project-link')}</div>;
+          }
+          if (group.longform && group.shorts.length === 0) {
+            return <div className="tree-leaf" key={group.id}>{videoLink(group.longform, 'project-link')}</div>;
+          }
+          const holdsSelection = group.longform?.id === selectedId || group.shorts.some((s) => s.id === selectedId);
+          const { num, title } = splitNumberAndTitle(group.label);
           return (
-            <a
-              className={`project-link${video.id === selectedId ? ' active' : ''}`}
-              key={video.id}
-              href={videoHref(video.id)}
-              aria-current={video.id === selectedId ? 'page' : undefined}
-              title={video.title}
-            >
-              {rowName(video)}{count !== undefined ? ` (${count})` : ''}
-            </a>
+            <details className="tree-node" key={group.id} open={holdsSelection || filtering || undefined}>
+              <summary>
+                {group.longform ? (
+                  videoLink(group.longform, 'project-link', group.shorts.length)
+                ) : (
+                  <span className="project-link">
+                    {num && <span className="num">{num}</span>}
+                    <span className="title">{title}</span>
+                    <span className="badges"><span title="Shorts">{group.shorts.length}▮</span></span>
+                  </span>
+                )}
+              </summary>
+              <div className="tree-children">
+                {group.shorts.map((short) => videoLink(short, 'project-link short-tree-link'))}
+              </div>
+            </details>
           );
         })}
       </nav>
