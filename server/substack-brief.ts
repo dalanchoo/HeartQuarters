@@ -196,6 +196,7 @@ export function packageFromPick(pick: BriefPick, section?: Section): PackagingOp
     'Social Description': s.socialDescription,
     'Post URL': s.postUrl,
     Tags: s.tags,
+    Note: '',
     Section: section ?? '',
     'Thumbnail Text': pick.thumbnailText,
     'Thumbnail Idea': idea,

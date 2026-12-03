@@ -95,15 +95,20 @@ function versionFile(id: string, version: string): string {
   return path.join(folder, SUBSTACK_FILE);
 }
 
-/** The "## Label" blocks of a Substack.md, by label. */
+/** The "## Label" blocks of a Substack.md (and its plain "Thumbnail Text:" and "Thumbnail Idea:" lines), by label. A Note keeps its blank lines. */
 export function readSubstackFields(markdown: string): Record<string, string> {
   const out: Record<string, string> = {};
   let current: string | null = null;
   for (const raw of markdown.replace(/\r\n/g, '\n').split('\n')) {
     const heading = /^##\s+(.+?)\s*$/.exec(raw);
     if (heading) { current = heading[1]; out[current] = ''; continue; }
-    if (current && raw.trim()) out[current] = out[current] ? `${out[current]}\n${raw.trim()}` : raw.trim();
+    const plain = /^(Thumbnail (?:Text|Idea)):\s*(.*)$/.exec(raw);
+    if (plain) { current = plain[1]; out[current] = plain[2].trim(); continue; }
+    if (!current) continue;
+    if (current === 'Note') out[current] += `${raw.trim()}\n`;
+    else if (raw.trim()) out[current] = out[current] ? `${out[current]}\n${raw.trim()}` : raw.trim();
   }
+  if (out.Note !== undefined) out.Note = out.Note.replace(/\n{3,}/g, '\n\n').trim();
   return out;
 }
 
@@ -119,7 +124,7 @@ export function setSubstackFields(markdown: string, values: Record<string, strin
     if (!label) { out.push(lines[i]); continue; }
     out.push(lines[i], values[label]);
     done.add(label);
-    while (i + 1 < lines.length && !/^#{1,2}\s/.test(lines[i + 1])) i++; // the old value
+    while (i + 1 < lines.length && !/^(#{1,2}\s|Thumbnail (Text|Idea):)/.test(lines[i + 1])) i++; // the old value
     if (i + 1 < lines.length) out.push('');
   }
   let text = out.join('\n').replace(/\n+$/, '\n');
@@ -152,4 +157,16 @@ export async function copyDownFromSubstack(id: string, version: string, labels: 
   for (const label of labels as LiveLabel[]) values[label] = live.fields[label];
   writeFile(writable(file, 'writing'), setSubstackFields(readText(file, 'writing'), values), undefined, 'writing');
   return values;
+}
+
+/** Saves the Substack Note kept with a version. */
+export function saveNote(id: string, version: string, note: unknown): string {
+  if (typeof note !== 'string' || note.length > 3000) throw new Error('The note is missing or far too long.');
+  const text = note.replace(/\r\n/g, '\n').trim();
+  // A line that looks like a heading would be read as the next field.
+  if (/^#{1,3}\s|^Thumbnail (Text|Idea):/m.test(text)) throw new Error('A line of the note starts like a packaging heading. Reword that line.');
+  const file = versionFile(id, version);
+  if (!fs.existsSync(file)) throw new Error(`${version} has no Substack.md.`);
+  writeFile(writable(file, 'writing'), setSubstackFields(readText(file, 'writing'), { Note: text }), undefined, 'writing');
+  return text;
 }

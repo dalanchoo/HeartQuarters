@@ -22,6 +22,10 @@ script, video, packaging, and retention to investigate specific ideas. Explain
 what the evidence supports, what is missing, and where judgment is involved.
 John wants to discuss the recommendations and get feedback on ideas of his own.
 
+- **Packaging has a Note (John, 2026-12-02).** The short Substack Note scheduled after a post goes out. Generate
+  Packaging writes one; it is edited in an unlocked version in View and Compare Packaging (a version without one
+  gets Add Note) or the last step of the Publish Checklist, and
+  John pastes and schedules it in Substack himself. The substack-packaging skill in the Drive doesn't mention it yet.
 - **A writing has Generate Packaging (2026-12-01, first pass).** An AI (John picks Claude, ChatGPT or Gemini) reads
   the draft and HeartQuarters saves its answer as the next packaging Draft (D01, D02..., like a video's) with a Substack.md: Title, Subtitle, SEO
   Title (under 60), SEO Description (50-160), Social Title (under 60), Social Description (under 160), Post URL

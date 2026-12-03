@@ -9,6 +9,18 @@ export function comparisonLabels(left: string, right: string): string[] {
   return labels;
 }
 
+/** A writing's comparison always lists the Note, so a version made before there was one can be given it. */
+export function withNoteLabel(labels: string[]): string[] {
+  return labels.some(label => label.toLowerCase() === 'note') ? labels : [...labels, 'Note'];
+}
+
+/** The file with `note` as its Note, adding the field at the end if there is none. */
+export function setNoteValue(text: string, note: string): string {
+  const index = (parseFields(text) ?? []).findIndex(f => f.label.toLowerCase() === 'note');
+  if (index >= 0) return setFieldValue(text, index, note);
+  return `${text.replace(/\s+$/, '')}\n\n## Note\n${note}\n`;
+}
+
 /** Copy selected fields without changing any others; refuse ambiguous or unparseable files. */
 export function copyVersionFields(target: string, source: string, labels: string[]): string {
   const from = parseFields(source); if (!from || !parseFields(target)) throw new Error('Both YouTube files must have recognizable fields.');

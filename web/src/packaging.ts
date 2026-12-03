@@ -111,6 +111,8 @@ function fieldSpans(lines: string[]): { label: string; from: number; to: number 
     const current = spans[spans.length - 1];
     // Free-writing fields (a description, a pinned comment) can hold lines like "Register here:"; only a real field label ends them.
     if (current && ['description', 'pinned comment', 'comment'].includes(current.label.toLowerCase()) && !AFTER_DESCRIPTION.has(label.toLowerCase())) return;
+    // A note is free writing too: only a heading or the thumbnail lines end it.
+    if (current?.label.toLowerCase() === 'note' && !HEADING_LABEL_RE.test(line.trim()) && !/^thumbnail /i.test(label)) return;
     if (current) current.to = i;
     spans.push({ label, from: i + 1, to: lines.length });
   });

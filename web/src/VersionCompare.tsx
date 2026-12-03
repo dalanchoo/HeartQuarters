@@ -3,7 +3,7 @@ import { NoThumbnail } from './NoThumbnail';
 import { fileStamp, getText, postJson, thumbUrl, type FileRef, type PackagingVersion, type RootId } from './api';
 import type { LoadedDoc } from './PackagingDoc';
 import { parseFields, sortTags, undoFieldEdit } from './packaging';
-import { comparisonLabels, copyVersionFields } from './versionFields';
+import { comparisonLabels, copyVersionFields, setNoteValue, withNoteLabel } from './versionFields';
 import { copyValuesMatch, metadataDiff } from './metadataDiff';
 import { DiffText, EditableComparisonValue, FieldEditor } from './YouTubeCard';
 import { ComparisonRow, isLongComparisonField } from './ComparisonRow';
@@ -44,6 +44,14 @@ function useVersionText(path: string, version: PackagingVersion | undefined, cur
 export interface GeneratedDraft { piece: string; text: string; image: FileRef | null; images: (FileRef & { label: string })[]; chooseImage: (path: string) => void }
 const DRAFT_VERSION: PackagingVersion = { name: 'Draft', path: DRAFT_SELECTION, docs: [], notes: null, covers: [] };
 
+function NewNote({ doc, name, disabled, onError }: { doc: LoadedDoc; name: string; disabled: boolean; onError: (message: string) => void }) {
+  const staged = parseFields(doc.text ?? '')?.find(f => f.label.toLowerCase() === 'note');
+  const [value, setValue] = useState(staged?.value ?? '');
+  // Discard Changes takes the field away again.
+  useEffect(() => { if (!staged) setValue(''); }, [!staged]);
+  return <textarea className="field-value field-input" aria-label="Note" rows={Math.max(4, value.split('\n').length)} value={value} disabled={disabled} placeholder={`Type the note for ${name}, then click Apply Changes`} onChange={e => { const next = e.target.value; setValue(next); void doc.save(text => setNoteValue(text, next)).catch((error: Error) => onError(error.message)); }} />;
+}
+
 export function VersionCompare({ versions, version, doc: originalDoc, locked, onChanged, left, right, onDirty, onReady, generated, root = 'projects', file = YOUTUBE_FILE }: { versions: PackagingVersion[]; version: PackagingVersion; doc: LoadedDoc; locked: boolean; onChanged?: () => void; left: string; right: string; onDirty?: (dirty: boolean) => void; onReady?: (ready: boolean) => void; generated?: GeneratedDraft; root?: RootId; file?: RegExp }) {
   const youtubeFile = (v?: PackagingVersion) => platformFile(v, file);
   const draft = useStagedDoc(originalDoc);
@@ -68,7 +76,8 @@ export function VersionCompare({ versions, version, doc: originalDoc, locked, on
   useEffect(() => { onReady?.(settled); }, [settled, onReady]);
   const leftFields = parseFields(leftText ?? '') ?? [];
   const rightFields = parseFields(rightText ?? '') ?? [];
-  const labels = ready ? comparisonLabels(leftText, rightText ?? '') : [];
+  const found = ready ? comparisonLabels(leftText, rightText ?? '') : [];
+  const labels = ready && root === 'writing' ? withNoteLabel(found) : found;
   const leftThumb = isDraft(left) ? generated!.image ?? undefined : thumbnail(leftVersion);
   const rightThumb = isDraft(right) ? generated!.image ?? undefined : thumbnail(rightVersion);
   const target = localCopyTarget(left, right, locked ? null : version.path);
@@ -169,15 +178,19 @@ export function VersionCompare({ versions, version, doc: originalDoc, locked, on
       const status = <>{!right && warnLeft && tagWarning(leftName)}{diff && <span className={`comparison-status ${diff.same && leftValue !== undefined && rightValue !== undefined ? 'comparison-same' : 'comparison-different'}`}>{diff.same && leftValue !== undefined && rightValue !== undefined ? '✓ Same' : '≠ Different'}</span>}{direction && <span className="comparison-status comparison-waiting">Selected to Copy</span>}</>;
       const side = (which: 'left' | 'right', value: string | undefined) => {
         const preview = <pre className="lvy-value">{value === undefined ? '(not provided)' : value ? <DiffText parts={which === 'left' ? diff!.left : diff!.right} side={which === 'left' ? 'local' : 'youtube'} /> : '(empty)'}</pre>;
+        if (newNote && (which === 'left' ? left : right) === version.path) return <div>{noteBox}</div>;
         return <div>{!locked && (which === 'left' ? targetIsLeft : targetIsRight) && index >= 0 ? <EditableComparisonValue doc={doc} index={index} field={{ ...doc.fields![index], value: displayValue(doc.fields![index].value) ?? '' }} current={preview} savedValue={displayValue(savedFields.find(f => f.label.toLowerCase() === label.toLowerCase())?.value) ?? ''} edited={edited} copySelected={!!direction} busy={busy} cancelCopy={() => toggle(label)} undoEdit={async () => { if (originalDoc.text === null) throw new Error('The saved file is still loading.'); await doc.save(t => undoFieldEdit(t, originalDoc.text!, label)); }} /> : <>{preview}<AiWritingChecker text={value ?? ''} label={label} /></>}</div>;
       };
       const controls = right ? <CopyDirectionControls left={leftVersion?.name ?? 'Left'} right={rightVersion?.name ?? 'Right'} selected={direction} disabled={busy} showCopyRight={targetIsRight} showCopyLeft={targetIsLeft} canCopyRight={!busy && canCopy && targetIsRight && sourceHas(label) && !sameValues && canSelectIncomingCopy(edited, !!direction)} canCopyLeft={!busy && canCopy && targetIsLeft && sourceHas(label) && !sameValues && canSelectIncomingCopy(edited, !!direction)} copyRight={() => toggle(label)} copyLeft={() => toggle(label)} /> : null;
+      // A version saved before there was a Note gets a box to type it in; the field is added with the first letter.
+      const newNote = label === 'Note' && !locked && !savedFields.some(f => f.label.toLowerCase() === 'note');
+      const noteBox = <NewNote doc={doc} name={version.name} disabled={busy} onError={setMessage} />;
       return <ComparisonRow key={label} label={label} status={status} actions={controls} collapsible={isLongComparisonField(label, leftValue, rightValue)}>
         {right ? <CopyDirectionFrame left={leftVersion?.name ?? 'Left'} right={rightVersion?.name ?? 'Right'} selected={direction}>
           {edited && canCopy && sourceHas(label) && <p className="comparison-edit-warning">This field has an unsaved edit. Choose Edited, then Undo Edit before selecting a copy into {version.name}.</p>}
           {(warnLeft || warnRight) && <div className="compare-warnings"><div>{warnLeft && tagWarning(leftName)}</div><div>{warnRight && tagWarning(rightName)}</div></div>}
           <div className="compare-columns">{side('left', leftValue)}{side('right', rightValue)}</div>
-        </CopyDirectionFrame> : left === version.path && index >= 0 ? <><FieldEditor doc={doc} index={index} field={doc.fields![index]} /><AiWritingChecker text={doc.fields![index].value} label={label} suggestionKey={fieldKey(doc.file.path, label)} onReplace={doc.locked ? undefined : (next) => doc.save((text) => setFieldValue(text, index, next))} /></> : <><pre className="lvy-value">{leftValue ? <AiHighlightedText text={leftValue} /> : '(empty)'}</pre><AiWritingChecker text={leftValue ?? ''} label={label} /></>}
+        </CopyDirectionFrame> : newNote && left === version.path ? noteBox : left === version.path && index >= 0 ? <><FieldEditor doc={doc} index={index} field={doc.fields![index]} /><AiWritingChecker text={doc.fields![index].value} label={label} suggestionKey={fieldKey(doc.file.path, label)} onReplace={doc.locked ? undefined : (next) => doc.save((text) => setFieldValue(text, index, next))} /></> : <><pre className="lvy-value">{leftValue ? <AiHighlightedText text={leftValue} /> : '(empty)'}</pre><AiWritingChecker text={leftValue ?? ''} label={label} /></>}
         {diff?.reordered && <p className="muted small-text">The same tags are present in a different order.</p>}
       </ComparisonRow>;
     })}

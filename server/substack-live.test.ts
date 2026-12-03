@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
-import { compareWithSubstack, copyDownFromSubstack, postParts, readLivePost, readSubstackFields, setSubstackFields } from './substack-live';
+import { compareWithSubstack, copyDownFromSubstack, postParts, readLivePost, readSubstackFields, saveNote, setSubstackFields } from './substack-live';
 import { makeTree, removeTree } from './testing';
 
 const ID = 'My Wisdom/SDAM & Grief';
@@ -89,6 +89,22 @@ describe('comparing a version with Substack', () => {
 
   it('refuses a version name that is not a folder of Packaging', async () => {
     await expect(compareWithSubstack(ID, '../Drafts', fake(200, POST))).rejects.toThrow(/not a packaging version/);
+  });
+});
+
+describe('the note kept with a version', () => {
+  const file = () => path.join(root, 'Writing', ID, 'Packaging', 'V01', 'Substack.md');
+
+  it('is saved with its paragraphs, replaced the next time, and leaves the other fields alone', () => {
+    fs.appendFileSync(file(), '\nThumbnail Text:\nLOVE\n');
+    saveNote(ID, 'V01', 'First line.\n\nSecond line.');
+    saveNote(ID, 'V01', 'New line.\n\nSecond line.');
+    const fields = readSubstackFields(fs.readFileSync(file(), 'utf8'));
+    expect(fields).toMatchObject({ Note: 'New line.\n\nSecond line.', Section: 'My Wisdom', 'Thumbnail Text': 'LOVE', Title: 'Local Title' });
+  });
+
+  it('refuses a line that would be read as another field', () => {
+    expect(() => saveNote(ID, 'V01', 'Hello\n## Title\nX')).toThrow(/packaging heading/);
   });
 });
 

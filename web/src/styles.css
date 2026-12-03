@@ -1634,3 +1634,4 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .lvs-bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.4rem 0; }
 .lvs-bar .lvy-switch { display: flex; gap: 0.3rem; }
 .comparison-row pre.lvy-value { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.2rem 0; padding: 0.6rem; font: inherit; background: var(--bg); border-radius: 6px; max-height: 240px; overflow-y: auto; }
+.checklist-note { width: 100%; font: inherit; font-size: 0.9rem; resize: vertical; }

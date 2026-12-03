@@ -35,20 +35,36 @@ const SUBSTACK_COLOURS= { local: 'local', substack: 'youtube' } as const;
 // ---- Publish Checklist ---------------------------------------------------------------------------------------------
 
 /** What to copy and do, in order, to publish the selected version on Substack. Each step's tick is only for this visit. */
-export function PublishChecklist({ id, version, thumbnail, hasMedia }: { id: string; version: { name: string; path: string }; thumbnail?: FileRef; hasMedia: boolean }) {
+export function PublishChecklist({ id, version, locked, thumbnail, hasMedia, onChanged }: { id: string; version: { name: string; path: string }; locked: boolean; thumbnail?: FileRef; hasMedia: boolean; onChanged: () => Promise<void> | void }) {
   const [local, setLocal] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState('');
   const [done, setDone] = useState<Record<string, boolean>>({});
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
   const load = useCallback(() => {
     setError('');
     getJson<LiveComparison>(`/api/writing/substack-live?id=${encodeURIComponent(id)}&version=${encodeURIComponent(version.name)}&live=0`).then(
-      (r) => setLocal(r.local),
+      (r) => { setLocal(r.local); setNote(r.local.Note ?? ''); },
       (e: Error) => setError(e.message),
     );
   }, [id, version.name]);
   const tick = (key: string) => (
     <input type="checkbox" aria-label={`${key} done`} checked={!!done[key]} onChange={(e) => setDone({ ...done, [key]: e.target.checked })} />
   );
+  const saveNote = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const saved = await postJson<{ note: string }>('/api/writing/substack-live/note', { id, version: version.name, note });
+      setNote(saved.note);
+      setLocal((prev) => (prev ? { ...prev, Note: saved.note } : prev));
+      await onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
   const field = (label: Field | 'Section') => {
     const value = local?.[label] ?? '';
     return (
@@ -109,6 +125,18 @@ export function PublishChecklist({ id, version, thumbnail, hasMedia }: { id: str
             <div className="checklist-body">
               <div className="checklist-head"><strong>Preview and Publish</strong></div>
               <div className="muted small-text">Look at Substack's preview, then publish it yourself. Afterwards paste the post's address into Substack Link above and open Local vs Substack to check it.</div>
+            </div>
+          </li>
+          <li className={done.note ? 'checklist-done' : undefined}>
+            {tick('note')}
+            <div className="checklist-body">
+              <div className="checklist-head">
+                <strong>Note</strong>
+                {note.trim() && <CopyButton text={note.trim()} label="Copy" />}
+                <button className="small" disabled={saving || locked || note.trim() === (local.Note ?? '')} title={locked ? `Unlock ${version.name} first` : `Saves the note in ${version.name}`} onClick={() => void saveNote()}>{saving ? 'Saving…' : 'Save Note'}</button>
+              </div>
+              <textarea className="checklist-note" aria-label="Note" rows={5} value={note} readOnly={locked} onChange={(e) => setNote(e.target.value)} placeholder={locked ? `Unlock ${version.name} to write the note` : 'The Substack Note that goes out after the post'} />
+              <div className="muted small-text">On the published or scheduled post's Share tab: "Schedule a note". Set it a few hours after the post goes out.</div>
             </div>
           </li>
         </ol>

@@ -21,6 +21,8 @@ export const SUBSTACK_FIELDS = [
   { label: 'Social Description', max: 160 },
   { label: 'Post URL', max: 80 },
   { label: 'Tags', max: 200 },
+  // The short Substack Note John posts after the post goes out.
+  { label: 'Note', max: 600, optional: true },
   // The section the post goes in. HeartQuarters fills it from John's choice; the AIs are not asked for it.
   { label: 'Section', max: 30, optional: true, byApp: true },
   // The picture that goes with the title (see substack-batch.ts). Both may be blank: a thumbnail without words is fine.
@@ -54,6 +56,7 @@ export function substackPrompt(title: string, draft: string, skill: string | nul
     '- Subtitle: one line that adds to the title rather than repeating it.',
     '- SEO Title and Social Title: under 60 characters, so they are not cut off. They may differ from the Title.',
     '- SEO Description and Social Description: a plain-language summary a stranger would want to read on. Social Description is shown under the Social Title when the post is shared on other platforms.',
+    '- Note: a short Substack Note to promote the post once it is out, two to four sentences in the first person, with a blank line between thoughts. It is shown above the post\'s card, which already has the title and subtitle, so use a different line or idea from the post. No link and no hashtags.',
     '- Post URL: a short lowercase slug of two to five words joined with hyphens, no dates.',
     '- Tags: five to seven, comma-separated, each a short topic phrase in Title Case.',
     "- Thumbnail Text and Thumbnail Idea: the picture shown with the post in the inbox, the post list and social previews. It is half of a pair with the Title: the picture must show what the Title refers to, and any words on it must add to the Title, never repeat it. Words are optional; when used they are short (a few words, or a line of dialogue in a speech bubble), large and in the middle of the picture. Thumbnail Idea describes the picture in two or three sentences: the scene or symbol, where the words sit if there are any, and what the eye sees first. It is shown at small size and cut to 1.91:1, 3:2 and sometimes square, so everything important is in the middle. " + (options.face ? "John's own face will be placed in it, so say what his expression and pose should be." : 'Do not include a real person.'),
@@ -75,6 +78,7 @@ export function parseSubstackAnswer(answer: string): Partial<SubstackFields> {
   const known = new Map(SUBSTACK_FIELDS.map((f) => [f.label.toLowerCase(), f.label]));
   const out: Partial<SubstackFields> = {};
   let current: keyof SubstackFields | null = null;
+  let paragraph = false;
   for (const raw of answer.split(/\r?\n/)) {
     const line = raw.trim();
     const heading = /^#{1,3}\s*(.+?):?\s*$/.exec(line);
@@ -83,8 +87,11 @@ export function parseSubstackAnswer(answer: string): Partial<SubstackFields> {
       current = (label as keyof SubstackFields | undefined) ?? null;
       continue;
     }
-    if (!current || !line || line.startsWith('```')) continue;
-    out[current] = out[current] ? `${out[current]} ${line}` : line;
+    if (!line) { paragraph = true; continue; }
+    if (!current || line.startsWith('```')) continue;
+    // A Note keeps its paragraphs; every other field is one line.
+    out[current] = out[current] ? `${out[current]}${current === 'Note' && paragraph ? '\n\n' : ' '}${line}` : line;
+    paragraph = false;
   }
   return out;
 }
