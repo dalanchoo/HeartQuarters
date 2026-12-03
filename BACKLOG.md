@@ -19,7 +19,7 @@ Automation levels:
   poorly, then update the clip picking in the `shorts-from-longform` skill. Step 1 done: Channel > Shorts Review
   scores each public Short's views against Shorts published within 45 days (`server/shorts-review.ts`,
   `web/src/ShortsReview.tsx`). Step 2 done: the AIs John picks each review the Strong and Weak ones, one combines
-  them and writes a summary, with Style History, Move Report to Trash and Open Analysis Folder
+  them and writes a summary, with Style History, Discuss in Chat, Move Report to Trash and Open Analysis Folder
   (`server/shorts-analysis.ts`). Caption look (John): top and bottom captions stopped 2025-12-14, caption moved lower
   2026-02-18, no change in late March. Next: John approves lessons before any change to the skill in the Drive.
 **John's goal:** Use YouTube data and AI to decide **what to make or change next**.

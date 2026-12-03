@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from './config.js';
+import { readChat } from './chat.js';
 import { makeTree, removeTree } from './testing.js';
-import { chooseShorts, retentionAt, saveStyleHistory, shortsReports, startShortsAnalysis, trashShortsReport, type Sources } from './shorts-analysis.js';
+import { chooseShorts, discussShortsReport, retentionAt, saveStyleHistory, shortsReports, startShortsAnalysis, trashShortsReport, type Sources } from './shorts-analysis.js';
 import type { ReviewedShort } from './shorts-review.js';
 
 const videos = vi.hoisted(() => [] as unknown[]);
@@ -70,6 +71,12 @@ describe('shorts analysis', () => {
     expect(report).toMatchObject({ state: 'saved', claude: 'Review by claude\n', gemini: null, summary: 'Short version.\n' });
     expect(report.recommendations).toMatch(/Compared 2 Strong and 1 Weak[\s\S]*Combined\./);
     expect(fs.existsSync(path.join(config.videoProjectsDir, '_HeartQuarters/Shorts Review', report.name, 'Evidence.json'))).toBe(true);
+
+    const chat = readChat(discussShortsReport(report.name).chatId);
+    expect(chat.title).toBe(`Shorts Review ${report.name}`);
+    expect(chat.messages).toHaveLength(1);
+    expect(chat.messages[0].files).toEqual(['Summary.md', 'Recommendations.md', 'Claude Review.md', 'ChatGPT Review.md', 'Evidence.json', 'Style History.txt', 'Current Style History.txt'].map((f) => `Shorts ${report.name} ${f}`));
+    expect(() => discussShortsReport('2001-01-01')).toThrow('Report not found.');
   });
 
   it('keeps the finished reviews and says why when one AI fails, and can move that report to Trash', async () => {

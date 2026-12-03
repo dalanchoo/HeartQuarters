@@ -107,7 +107,7 @@ import { syncLinkFiles } from './link-sync.js';
 import { migrateReferenceFiles } from './expression-references.js';
 import { readChannelVideos, refreshChannelVideos } from './channel-videos.js';
 import { reviewShorts } from './shorts-review.js';
-import { parseGroupSize, saveStyleHistory, shortsAnalysis, startShortsAnalysis, trashShortsReport } from './shorts-analysis.js';
+import { discussShortsReport, parseGroupSize, saveStyleHistory, shortsAnalysis, startShortsAnalysis, trashShortsReport } from './shorts-analysis.js';
 import { readVideoProfile, saveVideoProfile } from './video-profile.js';
 import { saveYoutubeCaptions } from './caption-save.js';
 import { analyticsAnalysis, analyticsSnapshots, channelAnalysisReports, parseAnalysisPlan, startAnalyticsAnalysis, startAnalyticsSummary, trashChannelReport, videoSnapshotNames } from './analytics-analysis.js';
@@ -151,6 +151,7 @@ app.get('/api/channel/videos', handle((_req, res) => { res.json(readChannelVideo
 app.get('/api/channel/shorts-review', handle((_req, res) => { const list = readChannelVideos(); res.json(list && reviewShorts(list)); }));
 app.get('/api/channel/shorts-analysis', handle((_req, res) => { res.json(shortsAnalysis()); }));
 app.post('/api/channel/shorts-analysis', handle((req, res) => { res.json(startShortsAnalysis(parseAnalysisPlan(req.body?.plan), undefined, parseGroupSize(req.body?.size)).job); }));
+app.post('/api/channel/shorts-analysis/discuss', handle((req, res) => { res.json(discussShortsReport(req.body?.name)); }));
 app.post('/api/channel/shorts-analysis/trash', handle((req, res) => { res.json(trashShortsReport(req.body?.name)); }));
 app.post('/api/channel/shorts-analysis/style-history', handle((req, res) => { res.json(saveStyleHistory(req.body?.text)); }));
 app.get('/api/channel/overview', handle((_req, res) => { res.json(channelOverview()); }));

@@ -14,6 +14,7 @@ import { askReadOnlyImage } from './expression-assessment.js';
 import { readAnalysisTranscript } from './analytics-context.js';
 import { pacificDate, videoHookNumbers } from './analytics.js';
 import { readChannelVideos } from './channel-videos.js';
+import { startChatWithFiles } from './chat.js';
 import { youtubeAccessToken } from './youtube-auth.js';
 import { makeFolder, readText, readable, writable, writeFile } from './safe-files.js';
 import { reviewShorts, type ReviewedShort } from './shorts-review.js';
@@ -177,6 +178,31 @@ export function trashShortsReport(name: unknown): { trashPath: string } {
   if (!fs.lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error('Report not found.');
   if (current?.state === 'working' && current.report === name) throw new Error('Wait for the report to finish before moving it to Trash.');
   return { trashPath: moveReportToTrash(folder, `Shorts Report ${name}`, name) };
+}
+
+/** What goes with a report into Chat: [file in the report folder, name in Chat]. */
+const CHAT_ATTACHMENTS = [
+  ['Summary.md', 'Summary.md'], ['Recommendations.md', 'Recommendations.md'], ['Report.md', 'Report.md'],
+  [FILES.claude, 'Claude Review.md'], [FILES.codex, 'ChatGPT Review.md'], [FILES.gemini, 'Gemini Review.md'],
+  ['Evidence.json', 'Evidence.json'], ['StyleHistory.txt', 'Style History.txt'],
+];
+
+/** Starts a new Chat holding one report, its evidence and the current clip rules. No AI is asked yet. */
+export function discussShortsReport(name: unknown): { chatId: string } {
+  if (typeof name !== 'string' || !REPORT_NAME.test(name)) throw new Error('Invalid report name.');
+  const files = CHAT_ATTACHMENTS.flatMap(([source, label]) => {
+    const file = safeResolve('projects', `${FOLDER}/${name}/${source}`);
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return [];
+    return [{ name: `Shorts ${name} ${label}`, bytes: fs.readFileSync(readable(file)) }];
+  });
+  if (!files.length) throw new Error('Report not found.');
+  // The history as it is now wins over the copy saved with the report: John may have corrected it since.
+  const history = readStyleHistory();
+  if (history) files.push({ name: `Shorts ${name} Current Style History.txt`, bytes: Buffer.from(history) });
+  const rules = clipRules();
+  if (rules) files.push({ name: `Shorts ${name} Current Clip Rules.md`, bytes: Buffer.from(rules) });
+  const message = `I want to discuss my Shorts Review report from ${name}. The attached files are the report, each AI's own review where there is one, the evidence for every Short compared, my style history and the current clip-picking rules from my shorts-from-longform skill. In the evidence, viewsIndex is a Short's views divided by the typical views of Shorts published within 45 days. Don't change any skill or file unless I ask.`;
+  return { chatId: startChatWithFiles(`Shorts Review ${name}`, 'Shorts Review', message, files).id };
 }
 
 function newReportFolder(): { name: string; relative: string } {

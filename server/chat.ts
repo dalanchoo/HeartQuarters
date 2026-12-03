@@ -600,6 +600,23 @@ export function uploadChatFile(rawName: unknown, bytes: Buffer): UploadedChatFil
 }
 
 /**
+ * A new conversation that already holds John's opening message and its files, with no reply yet, so he chooses
+ * who to ask first and every AI sees the same material.
+ */
+export function startChatWithFiles(title: string, folderName: string, message: string, files: { name: string; bytes: Buffer }[]): ChatThread {
+  const names = files.map((file) => uploadChatFile(file.name, file.bytes).name);
+  const { chat } = createChat(null, title, folderName);
+  const at = new Date().toISOString();
+  saveThreadMessages(chat.id, [{ id: randomUUID(), from: 'john', text: message, at, files: names }]);
+  const { index, original } = readIndexState();
+  const summary = index.chats.find((c) => c.id === chat.id)!;
+  summary.messageCount = 1;
+  summary.updatedAt = at;
+  saveIndex(index, original);
+  return readChat(chat.id);
+}
+
+/**
  * Resolves an Idea reference link (#Videos/... or #Substack/...) into an attached .txt file in Chat
  * containing its transcript, script, or Substack draft, or returns a clean Markdown link for web URLs.
  */

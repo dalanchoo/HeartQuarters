@@ -21,12 +21,13 @@ type Analyses = ReturnType<typeof shortsAnalysis>;
 const Markdown = ({ children }: { children: string }) => <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{children}</ReactMarkdown></div>;
 const reportLabel = (report: SavedShortsReport) => `${report.name}${report.state === 'saved' ? '' : report.state === 'running' ? ' · Running' : ' · Incomplete'}`;
 
-function Report({ report, busy, onTrash }: { report: SavedShortsReport; busy: boolean; onTrash: () => void }) {
+function Report({ report, busy, onTrash, onDiscuss }: { report: SavedShortsReport; busy: boolean; onTrash: () => void; onDiscuss: () => void }) {
   return (
     <details className="yt-section" open>
       <summary style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
         <span>Report {reportLabel(report)}</span>
         <span className="yt-linkbar-row" style={{ marginLeft: 'auto' }}>
+          <button type="button" disabled={busy || report.state === 'running'} onClick={(e) => { e.preventDefault(); onDiscuss(); }}>Discuss in Chat</button>
           <button type="button" className="danger-outline" disabled={busy || report.state === 'running'} onClick={(e) => { e.preventDefault(); onTrash(); }}>Move Report to Trash</button>
           <button type="button" onClick={(e) => { e.preventDefault(); void openInExplorer('projects', `_HeartQuarters/Shorts Review/${report.name}`); }}>Open Analysis Folder</button>
         </span>
@@ -86,6 +87,11 @@ function Analysis() {
     void act(async () => { await postJson('/api/channel/shorts-analysis/trash', { name }); setSelected(''); return 'Report moved to HeartQuarters Trash.'; });
   };
 
+  const discuss = (name: string) => act(async () => {
+    const { chatId } = await postJson<{ chatId: string }>('/api/channel/shorts-analysis/discuss', { name });
+    location.hash = `#Chat/${encodeURIComponent(chatId)}`;
+  });
+
   if (!data) return error ? <p className="error" role="alert">{error}</p> : <p className="muted">Loading reports…</p>;
   return (
     <section className="card" aria-label="What Separates Strong From Weak">
@@ -117,7 +123,7 @@ function Analysis() {
       {notice && <p className="muted small-text" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {job?.state === 'failed' && <p className="error" role="alert">The analysis failed: {job.error}</p>}
-      {report && <Report key={report.name} report={report} busy={busy} onTrash={() => trash(report.name)} />}
+      {report && <Report key={report.name} report={report} busy={busy} onTrash={() => trash(report.name)} onDiscuss={() => void discuss(report.name)} />}
     </section>
   );
 }
