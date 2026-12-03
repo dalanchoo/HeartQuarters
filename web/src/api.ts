@@ -22,6 +22,7 @@ export type { WritingSummary, WritingDetail } from '../../server/writing';
 export type { SkillsOverview, SkillInfo, TargetInfo, LinkState } from '../../server/skills';
 export type { ClaudeRun, ClaudeMessage } from '../../server/claude';
 export type { ShortsPlan, PlannedShort, ShortSegment, ShortsOverview, ShortsStrategy, TimedWord } from '../../server/shorts';
+export type { RecutBriefJob } from '../../server/recut-brief';
 export type { AiId, AiOverview } from '../../server/ai';
 export type { SignIn } from '../../server/ai-signin';
 export type {

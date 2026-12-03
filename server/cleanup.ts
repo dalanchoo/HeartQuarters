@@ -64,6 +64,7 @@ export function classify(rel: string, used: boolean, addedToSource: Set<string> 
   // Video-level files from making the Shorts: cleaned from Make Shorts, not with the longform (John, 2026-11-18).
   if (parts[0] === 'Shorts' && parts.length === 2) {
     if (/^Shorts Plan(?: - Recut)?( - before .+)?\.json$/i.test(parts[1])) return used ? { action: 'keep' } : { action: 'remove', why: 'shorts plan' };
+    if (/^Recut Brief( - before .+)?\.md$/i.test(parts[1])) return used ? { action: 'keep' } : { action: 'remove', why: 'recut brief' };
     if (/^Retention Graph( - before .+)?\.png$/i.test(parts[1])) return used ? { action: 'keep' } : { action: 'remove', why: 'retention graph' };
     return { action: 'keep' };
   }

@@ -173,6 +173,30 @@ export function recutShortsPrompt(videoDir: string, retentionGraph = false, anal
   ].filter(Boolean).join(' ');
 }
 
+/** Final picker prompt: reads the multi-AI Recut Brief alongside transcript/analytics and writes Shorts Plan - Recut.json. */
+export function recutPickerPrompt(
+  videoDir: string,
+  retentionGraph = false,
+  analyticsFile: string | null = null,
+  briefFile?: string,
+): string {
+  return [
+    `Use the recut-shorts-from-longform skill to make the final Recut Shorts plan for "${videoDir}".`,
+    briefFile
+      ? `Multiple AIs already proposed candidates in "${briefFile}". Read that brief first, then check their timestamps and claims against the video's .words.json transcript, CapCut timeline, and analytics.`
+      : '',
+    'Pick the strongest non-overlapping Shorts (choosing continuous, compressed, or cold_open per clip), resolve disagreements, verify every start, end, and segment boundary against .words.json, and write Shorts\\Shorts Plan - Recut.json.',
+    "Don't create any Short subfolders and don't change anything in CapCut.",
+    analyticsFile
+      ? `YouTube analytics and retention data are in "${analyticsFile}".`
+      : 'No downloaded YouTube analytics file is available yet.',
+    retentionGraph
+      ? 'John also pasted a retention graph image at Shorts\\Retention Graph.png.'
+      : '',
+    "You don't need the YouTube or Substack links yet.",
+  ].filter(Boolean).join(' ');
+}
+
 export interface ShortToBuild {
   id: string;
   title: string;
@@ -467,14 +491,15 @@ export function startShortsProposal(
   ai: AiId,
   strategy: 'direct' | 'recut' = 'direct',
   analyticsFile: string | null = null,
+  customPrompt?: string,
 ): ClaudeRun {
   const { longform, draft } = videoPlaces(video);
   const job: ClaudeJob = strategy === 'recut' ? 'shorts-recut' : 'shorts';
   if (running.has(keyOf(video, job))) throw new Error('The AI is already proposing shorts for this video.');
   const videoDir = path.dirname(longform);
-  const message = strategy === 'recut'
+  const message = customPrompt ?? (strategy === 'recut'
     ? recutShortsPrompt(videoDir, retentionGraph, analyticsFile)
-    : shortsPrompt(videoDir, retentionGraph);
+    : shortsPrompt(videoDir, retentionGraph));
   const label = strategy === 'recut' ? 'Propose recut shorts for this video.' : 'Propose shorts for this video.';
   const run = newRun({ video, job, draft, prompt: message }, label, ai);
   runTurn(run, message, true, videoDir);

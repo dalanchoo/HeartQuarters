@@ -110,6 +110,7 @@ import { migrateReferenceFiles } from './expression-references.js';
 import { readChannelVideos, refreshChannelVideos } from './channel-videos.js';
 import { reviewShorts } from './shorts-review.js';
 import { discussShortsReport, parseGroupSize, saveStyleHistory, shortsAnalysis, startShortsAnalysis, trashShortsReport } from './shorts-analysis.js';
+import { startRecutBrief } from './recut-brief.js';
 import { readVideoProfile, saveVideoProfile } from './video-profile.js';
 import { saveYoutubeCaptions } from './caption-save.js';
 import { analyticsAnalysis, analyticsSnapshots, channelAnalysisReports, parseAnalysisPlan, startAnalyticsAnalysis, startAnalyticsSummary, trashChannelReport, videoSnapshotNames } from './analytics-analysis.js';
@@ -820,6 +821,14 @@ app.post('/api/shorts/propose', async (req, res) => {
     const video = String(req.body?.video ?? '');
     const strategy = parseShortsStrategy(req.body?.strategy);
     res.json(await proposeShorts(video, parseAi(req.body?.ai), strategy));
+  } catch (e) {
+    res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+app.post('/api/shorts/recut-brief', async (req, res) => {
+  try {
+    res.json(await startRecutBrief(String(req.body?.video ?? ''), req.body?.plan));
   } catch (e) {
     res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
   }

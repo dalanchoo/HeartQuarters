@@ -18,8 +18,11 @@ import {
   type ShortsStrategy,
   type TimedWord,
 } from './api';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { ClaudeChat } from './ClaudeChat';
-import { AiSelect, useAiFor } from './AiChoice';
+import { AI_OPTIONS, AiSelect, aiName, useAiFor, useRemembered } from './AiChoice';
+import { AnalysisPlanPicker, DEFAULT_PLAN, isPlan, type AnalysisPlan } from './AnalyticsAnalysis';
 import type { AiId } from './api';
 import { CleanUp } from './CleanUp';
 import { groupPlannedShorts } from './shortsGrouping';
@@ -41,8 +44,10 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
   const [error, setError] = useState<string | null>(null);
   // A failed Make or Regenerate shows its message under that short's buttons, not at the top.
   const [makeError, setMakeError] = useState<{ id: string; message: string } | null>(null);
-  // The AI for everything on this card: proposing, notes, and making each short.
+  // The AI for direct clips, notes, and making each short.
   const [ai, setAi] = useAiFor('shorts');
+  // Which AIs propose recut shorts independently, and which one makes the final pick.
+  const [recutAiPlan, setRecutAiPlan] = useRemembered<AnalysisPlan>('hq-recut-shorts-plan', DEFAULT_PLAN, isPlan);
   const noCapCut = ai === 'gemini';
 
   const fail = (e: Error) => setError(e.message);
@@ -76,7 +81,7 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
   }, [video]);
 
   const proposingDirect = state?.run?.status === 'running';
-  const proposingRecut = state?.recut.run?.status === 'running';
+  const proposingRecut = state?.recut.run?.status === 'running' || state?.recut.briefJob?.status === 'running';
   const proposing = strategy === 'recut' ? proposingRecut : proposingDirect;
   const hasPlan = !!(state?.plan || state?.recut.plan);
   useEffect(() => {
@@ -129,7 +134,11 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
     if (existing && !confirm(`Propose a new ${label} list? Your current list is kept as a separate file in the Shorts folder.`)) return;
     setError(null);
     setStrategy(which);
-    postJson('/api/shorts/propose', { video, ai, strategy: which }).then(refresh, fail);
+    if (which === 'recut') {
+      postJson('/api/shorts/recut-brief', { video, plan: recutAiPlan }).then(refresh, fail);
+    } else {
+      postJson('/api/shorts/propose', { video, ai, strategy: 'direct' }).then(refresh, fail);
+    }
   };
   const stop = (job: string) => postJson('/api/shorts/stop', { video, job }).then(refresh, fail);
   const send = (job: string, text: string, files: string[]) => {
@@ -212,19 +221,41 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
     <div className="card shorts-plan" ref={root}>
       <div className="tool-head">
         <span className="ai-with-button">
-          <AiSelect value={ai} onChange={setAi} label="AI" title="Which AI proposes shorts, answers notes and makes each short" />
+          <AiSelect value={ai} onChange={setAi} label="AI" title="Which AI proposes direct clips, answers notes and makes each short" />
           {proposingDirect ? (
             <button onClick={() => stop('shorts')}>Stop Direct Clips</button>
           ) : (
             <button onClick={() => propose('direct')}>{state.plan ? 'Propose Direct Clips Again' : 'Propose Direct Clips'}</button>
           )}
-          {proposingRecut ? (
-            <button onClick={() => stop('shorts-recut')}>Stop Recut Shorts</button>
-          ) : (
-            <button onClick={() => propose('recut')}>{state.recut.plan ? 'Propose Recut Shorts Again' : 'Propose Recut Shorts'}</button>
-          )}
         </span>
       </div>
+      <div className="yt-linkbar-row" style={{ marginBottom: '0.5rem' }}>
+        <AnalysisPlanPicker plan={recutAiPlan} onChange={setRecutAiPlan} />
+        {proposingRecut ? (
+          state.recut.run?.status === 'running' ? (
+            <button onClick={() => stop('shorts-recut')}>Stop Final Picker</button>
+          ) : (
+            <button disabled>Proposing Recut Shorts…</button>
+          )
+        ) : (
+          <button onClick={() => propose('recut')}>{state.recut.plan ? 'Propose Recut Shorts Again' : 'Propose Recut Shorts'}</button>
+        )}
+      </div>
+      {strategy === 'recut' && state.recut.briefJob && (
+        <div className="small-text" style={{ marginBottom: '0.5rem' }}>
+          <span>
+            {AI_OPTIONS.filter((a) => state.recut.briefJob!.proposers[a.id].state !== 'skipped')
+              .map((a) => `${a.name}: ${state.recut.briefJob!.proposers[a.id].state}`)
+              .join(' · ')}
+            {` · Final Pick (${aiName(state.recut.briefJob.picker.ai)}): ${state.recut.briefJob.picker.state}`}
+          </span>
+          {AI_OPTIONS.map((a) => {
+            const err = state.recut.briefJob!.proposers[a.id].error;
+            return err ? <div key={a.id} className="error">{a.name}: {err}</div> : null;
+          })}
+          {state.recut.briefJob.error && <div className="error">{state.recut.briefJob.error}</div>}
+        </div>
+      )}
 
       {(state.plan || state.run || state.recut.plan || state.recut.run) && (
         <div className="yt-linkbar-row" style={{ marginBottom: '0.5rem' }}>
@@ -270,6 +301,15 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
       {!proposing && !plan && run?.status === 'idle' && <p className="error">The AI finished without writing a list.</p>}
       {planError && <p className="error">{planError}</p>}
       {error && <p className="error">{error}</p>}
+
+      {strategy === 'recut' && state.recut.brief && (
+        <details className="yt-section">
+          <summary className="small-text">Recut Brief</summary>
+          <div className="markdown">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{state.recut.brief}</ReactMarkdown>
+          </div>
+        </details>
+      )}
 
       {run && (
         <details className="shorts-talk" open={proposing || undefined}>

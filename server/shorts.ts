@@ -8,6 +8,7 @@ import { config, safeResolve } from './config.js';
 import { makeFolder, moveFile, readable, readText, writable, writeFile } from './safe-files.js';
 import { requireCapCutAi, type AiId } from './ai.js';
 import { analyticsSnapshots, prepareVideoSnapshot } from './analytics-analysis.js';
+import { getRecutBriefJob, readRecutBrief, type RecutBriefJob } from './recut-brief.js';
 import { askInConversation, forgetRun, getRun, pieceNotePrompt, startEdit, startShortBuild, startShortsProposal, stopRun, type ClaudeJob, type ClaudeRun } from './claude.js';
 import { uploadsFor } from './youtube.js';
 import { chatFilePath } from './chat.js';
@@ -214,6 +215,20 @@ function latestLongformAnalyticsFile(video: string): string | null {
   return fs.existsSync(file) ? file : null;
 }
 
+/** Fetches fresh YouTube analytics when the longform is linked, falling back to any existing snapshot or null. */
+export async function ensureLongformAnalytics(video: string): Promise<string | null> {
+  const piece = path.posix.join(video, 'Longform');
+  const linked = uploadsFor(piece).find((j) => j.status === 'done' && j.videoId);
+  if (linked?.videoId) {
+    try {
+      await prepareVideoSnapshot(piece, linked.videoId);
+    } catch {
+      // Continue without fresh analytics when YouTube isn't signed in, offline, or the video has no data yet.
+    }
+  }
+  return latestLongformAnalyticsFile(video);
+}
+
 /**
  * Proposes shorts with either the Direct Clips or Recut Shorts strategy.
  * For Recut Shorts, tries to fetch fresh YouTube analytics first when the longform is linked,
@@ -222,19 +237,7 @@ function latestLongformAnalyticsFile(video: string): string | null {
 export async function proposeShorts(video: string, ai: AiId, strategy: ShortsStrategy = 'direct'): Promise<ClaudeRun> {
   const job: ClaudeJob = strategy === 'recut' ? 'shorts-recut' : 'shorts';
   if (getRun(video, job)?.status === 'running') throw new Error('The AI is already proposing shorts for this video.');
-  let analyticsFile: string | null = null;
-  if (strategy === 'recut') {
-    const piece = path.posix.join(video, 'Longform');
-    const linked = uploadsFor(piece).find((j) => j.status === 'done' && j.videoId);
-    if (linked?.videoId) {
-      try {
-        await prepareVideoSnapshot(piece, linked.videoId);
-      } catch {
-        // Continue without fresh analytics when YouTube isn't signed in, offline, or the video has no data yet.
-      }
-    }
-    analyticsFile = latestLongformAnalyticsFile(video);
-  }
+  const analyticsFile = strategy === 'recut' ? await ensureLongformAnalytics(video) : null;
   keepOldPlan(video, new Date(), strategy);
   makeFolder(path.dirname(planFile(video, strategy)));
   return startShortsProposal(video, hasRetention(video), ai, strategy, analyticsFile);
@@ -696,11 +699,13 @@ export interface ShortsOverview {
   planError: string | null;
   /** The conversation about the list. */
   run: ClaudeRun | null;
-  /** The Recut Shorts plan and conversation, stored separately from Direct Clips. */
+  /** The Recut Shorts plan, multi-AI brief, and conversation, stored separately from Direct Clips. */
   recut: {
     plan: ShortsPlan | null;
     planError: string | null;
     run: ClaudeRun | null;
+    brief: string | null;
+    briefJob: RecutBriefJob | null;
   };
   /** The conversation of each short that's been made, by its number. */
   builds: Record<string, ClaudeRun>;
@@ -746,6 +751,8 @@ export function shortsOverview(video: string): ShortsOverview {
       plan: recut.plan,
       planError: recut.planError,
       run: getRun(video, 'shorts-recut'),
+      brief: readRecutBrief(video),
+      briefJob: getRecutBriefJob(video),
     },
     builds,
     exportFile: latestExport(video),
