@@ -130,7 +130,7 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
 
   const propose = (which: ShortsStrategy) => {
     const existing = which === 'recut' ? state.recut.plan : state.plan;
-    const label = which === 'recut' ? 'Recut Shorts' : 'Direct Clips';
+    const label = which === 'recut' ? 'Recut Shorts' : 'Direct Shorts';
     if (existing && !confirm(`Propose a new ${label} list? Your current list is kept as a separate file in the Shorts folder.`)) return;
     setError(null);
     setStrategy(which);
@@ -219,17 +219,17 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
 
   return (
     <div className="card shorts-plan" ref={root}>
-      <div className="tool-head">
-        <span className="ai-with-button">
-          <AiSelect value={ai} onChange={setAi} label="AI" title="Which AI proposes direct clips, answers notes and makes each short" />
-          {proposingDirect ? (
-            <button onClick={() => stop('shorts')}>Stop Direct Clips</button>
-          ) : (
-            <button onClick={() => propose('direct')}>{state.plan ? 'Propose Direct Clips Again' : 'Propose Direct Clips'}</button>
-          )}
-        </span>
-      </div>
-      <div className="yt-linkbar-row" style={{ marginBottom: '0.5rem' }}>
+      <div className="shorts-proposal-controls">
+        <div className="shorts-direct-ai">
+          <AiSelect value={ai} onChange={setAi} label="AI" title="Which AI proposes direct shorts, answers notes and makes each short" />
+        </div>
+        {proposingDirect ? (
+          <button className="shorts-direct-button" onClick={() => stop('shorts')}>Stop Direct Shorts</button>
+        ) : (
+          <button className="shorts-direct-button" onClick={() => propose('direct')}>
+            Propose Direct Shorts <span className="shorts-legacy-label">Legacy</span>
+          </button>
+        )}
         <AnalysisPlanPicker plan={recutAiPlan} onChange={setRecutAiPlan} />
         {proposingRecut ? (
           state.recut.run?.status === 'running' ? (

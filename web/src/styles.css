@@ -69,7 +69,14 @@ select::picker-icon { display: none; }
 
 /* Shorts plan: the proposed clips on a longform's page */
 .shorts-plan { margin: 0.6rem 0 1rem; }
-.shorts-plan .tool-head { align-items: center; }
+.shorts-proposal-controls { display: grid; grid-template-columns: minmax(0, max-content) max-content; align-items: center; gap: 0.4rem; margin-bottom: 0.5rem; }
+.shorts-direct-ai { justify-self: end; }
+.shorts-direct-button { background: #f2f2f2; color: #50545a; }
+.shorts-legacy-label { margin-left: 0.25rem; font-size: 0.78em; font-weight: 700; }
+@media (max-width: 760px) {
+  .shorts-proposal-controls { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .shorts-direct-ai { justify-self: start; }
+}
 .shorts-plan h4 { margin: 0; }
 .retention { display: flex; gap: 0.7rem; align-items: flex-start; margin: 0.5rem 0; }
 .retention img { max-height: 7rem; max-width: 16rem; border: 1px solid var(--line); border-radius: 6px; display: block; }

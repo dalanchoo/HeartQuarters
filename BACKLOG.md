@@ -15,6 +15,8 @@ Automation levels:
 
 ## Current Focus and Decisions
 
+- **Recut Shorts workflow (John, 2026-12-03).** Recut Shorts is the working path. Keep Propose Direct Shorts as a visibly labeled legacy fallback above it. Make and Regenerate use the approved plan and send recut segments in playback order for the edit and captions.
+
 - **Cross-Post Shorts to Instagram & TikTok (John, 2026-12-03).** Connected `heartmindfusion` (Instagram) and `Heart Mind Fusion` (TikTok) in vidIQ via OAuth (`canPublish: true`). Added "Posted Where" tracking (`Instagram Link.txt` and `TikTok Link.txt` in each Short's Drive folder, holding the published URL or `skip`) in `server/social-links.ts` and `web/src/SocialLinksSection.tsx` under a Short's `Cross-Post` section. Next: build the Cross-Post skill/job to stage vidIQ drafts from `Instagram.md` / `TikTok.md` and record the published links.
 
 - **Shorts Review (John, 2026-12-02).** John wants HeartQuarters to find out why some Shorts do well and others
