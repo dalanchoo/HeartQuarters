@@ -110,12 +110,18 @@ describe('cleaning up a video', () => {
   });
 
   it("Make Shorts' cleanup takes only the Shorts Plan and the retention graphs", () => {
+    fs.writeFileSync(V('Shorts', 'Shorts Plan - Recut.json'), '{}');
     fs.writeFileSync(V('Shorts', 'Retention Graph.png'), 'graph');
     fs.writeFileSync(V('Shorts', 'Retention Graph - before 2026-11-15 000647.png'), 'old graph');
     const plan = cleanupPlan('022 - V/Shorts');
-    expect(plan.remove.map((i) => i.path).sort()).toEqual(['022 - V/Shorts/Retention Graph - before 2026-11-15 000647.png', '022 - V/Shorts/Retention Graph.png', '022 - V/Shorts/Shorts Plan.json']);
+    expect(plan.remove.map((i) => i.path).sort()).toEqual([
+      '022 - V/Shorts/Retention Graph - before 2026-11-15 000647.png',
+      '022 - V/Shorts/Retention Graph.png',
+      '022 - V/Shorts/Shorts Plan - Recut.json',
+      '022 - V/Shorts/Shorts Plan.json',
+    ]);
     const done = runCleanup('022 - V/Shorts', plan.token);
-    expect(done.removed).toBe(3);
+    expect(done.removed).toBe(4);
     expect(fs.readFileSync(path.join(done.trash, '022 - V', 'Shorts', 'Shorts Plan.json'), 'utf8')).toBe('{}');
     expect(fs.existsSync(V('Shorts', '022_S01 - A', 'AI', 'frame.jpg'))).toBe(true); // nothing inside a Short
   });

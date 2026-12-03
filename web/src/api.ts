@@ -21,7 +21,7 @@ export type { ManageInfo, ManageResult } from '../../server/manage';
 export type { WritingSummary, WritingDetail } from '../../server/writing';
 export type { SkillsOverview, SkillInfo, TargetInfo, LinkState } from '../../server/skills';
 export type { ClaudeRun, ClaudeMessage } from '../../server/claude';
-export type { ShortsPlan, PlannedShort, ShortsOverview, TimedWord } from '../../server/shorts';
+export type { ShortsPlan, PlannedShort, ShortSegment, ShortsOverview, ShortsStrategy, TimedWord } from '../../server/shorts';
 export type { AiId, AiOverview } from '../../server/ai';
 export type { SignIn } from '../../server/ai-signin';
 export type {
@@ -34,7 +34,7 @@ export type { RootId };
 
 /** After any request that may have spent YouTube quota, the quota meter re-reads the count (see youtubeQuota.tsx). */
 function afterYoutube(url: string) {
-  if ((url.startsWith('/api/youtube/') && !url.startsWith('/api/youtube/quota')) || url === '/api/channel/refresh' || url === '/api/channel/video-analysis') {
+  if ((url.startsWith('/api/youtube/') && !url.startsWith('/api/youtube/quota')) || url === '/api/channel/refresh' || url === '/api/channel/video-analytics' || url === '/api/channel/video-analysis') {
     window.dispatchEvent(new Event('hq-youtube-used'));
   }
 }

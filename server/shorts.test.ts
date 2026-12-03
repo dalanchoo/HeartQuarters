@@ -805,9 +805,58 @@ describe('Make this short', { timeout: 30_000 }, () => {
 describe('which conversations the shorts page can reach', () => {
   it('only its own, with names safe for a file', () => {
     expect(parseShortsJob('shorts')).toBe('shorts');
+    expect(parseShortsJob('shorts-recut')).toBe('shorts-recut');
     expect(parseShortsJob('short-S07')).toBe('short-S07');
     expect(() => parseShortsJob('edit')).toThrow();
     expect(() => parseShortsJob('short-../../x')).toThrow();
     expect(() => parseShortsJob(undefined)).toThrow();
+  });
+});
+
+describe('recut shorts strategy', () => {
+  const NUMBERED = '778 - Recut Video';
+  const ROW = { id: 'S01', title: 'Recut Title', start: 10, end: 40 };
+
+  beforeEach(() => {
+    fs.mkdirSync(path.join(tmp, 'Videos', NUMBERED, 'Longform'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'Videos', NUMBERED, 'Shorts'), { recursive: true });
+  });
+
+  it('keeps the recut plan separate from the direct plan and includes analytics when available', () => {
+    const segmented = {
+      ...ROW,
+      structure: 'compressed' as const,
+      segments: [
+        { role: 'body', start: 10, end: 22 },
+        { role: 'resolution', start: 28, end: 40 },
+      ],
+    };
+    savePlan(NUMBERED, [segmented], [], 'recut');
+    expect(readPlan(NUMBERED, 'direct')).toBeNull();
+    const recut = readPlan(NUMBERED, 'recut')!;
+    expect(recut.shorts).toHaveLength(1);
+    expect(recut.shorts[0].segments).toEqual(segmented.segments);
+    expect(() => savePlan(NUMBERED, [{ ...ROW, segments: [{ start: 20, end: 10 }] }], [], 'recut')).toThrow(/end must come after/);
+    expect(fs.existsSync(path.join(tmp, 'Videos', NUMBERED, 'Shorts', 'Shorts Plan - Recut.json'))).toBe(true);
+    const overview = shortsOverview(NUMBERED);
+    expect(overview.plan).toBeNull();
+    expect(overview.recut.plan?.shorts).toHaveLength(1);
+  });
+
+  it('builds a recut prompt that points to the new skill, plan file, and analytics file when present', async () => {
+    const { recutShortsPrompt, startShortsProposal } = await import('./claude.js');
+    const p = recutShortsPrompt('D:/V/778', true, 'D:/V/778/Longform/Analytics/2026-12-02/Stats.json');
+    expect(p).toMatch(/recut-shorts-from-longform/);
+    expect(p).toMatch(/Shorts Plan - Recut\.json/);
+    expect(p).toMatch(/Stats\.json/);
+    expect(p).toMatch(/Retention Graph\.png/);
+    const { proposeShorts } = await import('./shorts.js');
+    const run = await proposeShorts(NUMBERED, 'claude', 'recut');
+    for (let i = 0; i < 100 && getRun(NUMBERED, 'shorts-recut')!.status === 'running'; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(run.job).toBe('shorts-recut');
+    expect(shortsOverview(NUMBERED).recut.run?.job).toBe('shorts-recut');
+    void startShortsProposal;
   });
 });

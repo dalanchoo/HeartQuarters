@@ -13,7 +13,9 @@ import {
   postJson,
   type ClaudeRun,
   type PlannedShort,
+  type ShortSegment,
   type ShortsOverview,
+  type ShortsStrategy,
   type TimedWord,
 } from './api';
 import { ClaudeChat } from './ClaudeChat';
@@ -32,6 +34,7 @@ type Transcript = { file: string; words: TimedWord[] } | null;
 // change is saved to that file straight away) and makes each short from its row.
 export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?: () => void }) {
   const [state, setState] = useState<ShortsOverview | null>(null);
+  const [strategy, setStrategy] = useState<ShortsStrategy>('direct');
   const [transcript, setTranscript] = useState<Transcript>(null);
   const [draft, setDraft] = useState('');
   const [making, setMaking] = useState<string | null>(null);
@@ -49,7 +52,15 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
   const refresh = () => {
     const seq = saveSeq.current;
     return getJson<ShortsOverview>(`/api/shorts?video=${encodeURIComponent(video)}`).then((s) => {
-      setState((prev) => (prev && (saveSeq.current !== seq || inFlightSaves.current > 0) ? { ...s, plan: prev.plan } : s));
+      setState((prev) => {
+        if (!prev && !s.plan && !s.run && (s.recut.plan || s.recut.run)) setStrategy('recut');
+        if (prev && (saveSeq.current !== seq || inFlightSaves.current > 0)) {
+          return strategy === 'recut'
+            ? { ...s, recut: { ...s.recut, plan: prev.recut.plan } }
+            : { ...s, plan: prev.plan };
+        }
+        return s;
+      });
       return s;
     }, fail);
   };
@@ -57,20 +68,23 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
   useEffect(() => {
     saveSeq.current++;
     setState(null);
+    setStrategy('direct');
     setTranscript(null);
     setDraft('');
     setError(null);
     refresh();
   }, [video]);
 
-  const proposing = state?.run?.status === 'running';
-  const hasPlan = !!state?.plan;
+  const proposingDirect = state?.run?.status === 'running';
+  const proposingRecut = state?.recut.run?.status === 'running';
+  const proposing = strategy === 'recut' ? proposingRecut : proposingDirect;
+  const hasPlan = !!(state?.plan || state?.recut.plan);
   useEffect(() => {
     getJson<Transcript>(`/api/shorts/transcript?video=${encodeURIComponent(video)}`).then(setTranscript, fail);
   }, [video, hasPlan]);
 
   // While the AI works on anything here, check for news every 2 seconds.
-  const busy = proposing || Object.values(state?.builds ?? {}).some((b) => b.status === 'running');
+  const busy = proposingDirect || proposingRecut || Object.values(state?.builds ?? {}).some((b) => b.status === 'running');
   const wasBusy = useRef(false);
   useEffect(() => {
     if (wasBusy.current && !busy) onChanged?.();
@@ -101,14 +115,21 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
 
   if (!state) return null;
 
-  const { plan, run, builds, exportFile, retention, drafts } = state;
+  const { builds, exportFile, retention, drafts } = state;
+  const plan = strategy === 'recut' ? state.recut.plan : state.plan;
+  const planError = strategy === 'recut' ? state.recut.planError : state.planError;
+  const run = strategy === 'recut' ? state.recut.run : state.run;
+  const proposeJob = strategy === 'recut' ? 'shorts-recut' : 'shorts';
   const source = draft || drafts[0] || '';
   const groups = groupPlannedShorts(plan?.shorts ?? [], builds, making);
 
-  const propose = () => {
-    if (plan && !confirm('Propose a new list? Your current list is kept as a separate file in the Shorts folder.')) return;
+  const propose = (which: ShortsStrategy) => {
+    const existing = which === 'recut' ? state.recut.plan : state.plan;
+    const label = which === 'recut' ? 'Recut Shorts' : 'Direct Clips';
+    if (existing && !confirm(`Propose a new ${label} list? Your current list is kept as a separate file in the Shorts folder.`)) return;
     setError(null);
-    postJson('/api/shorts/propose', { video, ai }).then(refresh, fail);
+    setStrategy(which);
+    postJson('/api/shorts/propose', { video, ai, strategy: which }).then(refresh, fail);
   };
   const stop = (job: string) => postJson('/api/shorts/stop', { video, job }).then(refresh, fail);
   const send = (job: string, text: string, files: string[]) => {
@@ -119,10 +140,15 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
     setError(null);
     const seq = ++saveSeq.current;
     inFlightSaves.current++;
-    setState((prev) => (prev ? { ...prev, plan: { shorts, rejected } } : prev));
+    setState((prev) => {
+      if (!prev) return prev;
+      return strategy === 'recut'
+        ? { ...prev, recut: { ...prev.recut, plan: { shorts, rejected } } }
+        : { ...prev, plan: { shorts, rejected } };
+    });
     saveQueue.current = saveQueue.current
       .then(async () => {
-        await postJson('/api/shorts/plan', { video, shorts, rejected });
+        await postJson('/api/shorts/plan', { video, shorts, rejected, strategy });
       })
       .catch(async (e) => {
         fail(e);
@@ -136,7 +162,7 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
     setError(null);
     setMakeError(null);
     setMaking(s.id);
-    postJson(`/api/shorts/${how}`, { video, id: s.id, draft: source, ai })
+    postJson(`/api/shorts/${how}`, { video, id: s.id, draft: source, ai, strategy })
       .then(
         () => {
           onChanged?.();
@@ -187,13 +213,37 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
       <div className="tool-head">
         <span className="ai-with-button">
           <AiSelect value={ai} onChange={setAi} label="AI" title="Which AI proposes shorts, answers notes and makes each short" />
-          {proposing ? (
-            <button onClick={() => stop('shorts')}>Stop</button>
+          {proposingDirect ? (
+            <button onClick={() => stop('shorts')}>Stop Direct Clips</button>
           ) : (
-            <button onClick={propose}>{plan ? 'Propose Again' : 'Propose Shorts'}</button>
+            <button onClick={() => propose('direct')}>{state.plan ? 'Propose Direct Clips Again' : 'Propose Direct Clips'}</button>
+          )}
+          {proposingRecut ? (
+            <button onClick={() => stop('shorts-recut')}>Stop Recut Shorts</button>
+          ) : (
+            <button onClick={() => propose('recut')}>{state.recut.plan ? 'Propose Recut Shorts Again' : 'Propose Recut Shorts'}</button>
           )}
         </span>
       </div>
+
+      {(state.plan || state.run || state.recut.plan || state.recut.run) && (
+        <div className="yt-linkbar-row" style={{ marginBottom: '0.5rem' }}>
+          <button
+            type="button"
+            className={strategy === 'direct' ? 'version active' : 'version'}
+            onClick={() => setStrategy('direct')}
+          >
+            Direct Clips{state.plan ? ` (${state.plan.shorts.length})` : ''}
+          </button>
+          <button
+            type="button"
+            className={strategy === 'recut' ? 'version active' : 'version'}
+            onClick={() => setStrategy('recut')}
+          >
+            Recut Shorts{state.recut.plan ? ` (${state.recut.plan.shorts.length})` : ''}
+          </button>
+        </div>
+      )}
 
       <div className="retention small-text" tabIndex={0} onPaste={pasteRetention} title="Click here, then paste a screenshot of the retention graph (Ctrl+V)">
         {retention ? (
@@ -218,7 +268,7 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
       </div>
 
       {!proposing && !plan && run?.status === 'idle' && <p className="error">The AI finished without writing a list.</p>}
-      {state.planError && <p className="error">{state.planError}</p>}
+      {planError && <p className="error">{planError}</p>}
       {error && <p className="error">{error}</p>}
 
       {run && (
@@ -229,8 +279,8 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
             ai={ai}
             placeholder="An answer, or what to change in the list"
             allowFiles
-            onSend={(text, files) => send('shorts', text, files)}
-            onStop={() => stop('shorts')}
+            onSend={(text, files) => send(proposeJob, text, files)}
+            onStop={() => stop(proposeJob)}
           />
         </details>
       )}
@@ -340,13 +390,17 @@ function ShortCard({
   const [duration, setDuration] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const clip = dragged ?? short;
-  const length = clip.end - clip.start;
+  const segments: ShortSegment[] = !dragged && short.segments?.length ? short.segments : [{ start: clip.start, end: clip.end }];
+  const length = segments.reduce((sum, seg) => sum + (seg.end - seg.start), 0);
   const total = Math.max(clip.end, duration ?? words?.[words.length - 1]?.end ?? clip.end + 60);
   // The engine remembers the AI's times too (and has the last word). This shows the button straight away.
   const proposed = short.proposed === undefined ? { start: short.start, end: short.end } : short.proposed;
   const setClip = ({ start, end }: Clip) => {
     setDragged(null);
-    if (start !== short.start || end !== short.end) onChange({ ...short, start, end, proposed });
+    if (start !== short.start || end !== short.end) {
+      const { segments: _segments, structure: _structure, ...rest } = short;
+      onChange({ ...rest, start, end, proposed });
+    }
   };
   const made = !!short.made;
   const status = making
@@ -373,7 +427,9 @@ function ShortCard({
         <span className="muted">{short.id}</span>
         <span className="short-card-title">{short.title}</span>
         <span className="muted small-text">
-          {showTime(clip.start)} · {Math.round(length)} s{short.score !== undefined && ` · score ${short.score}`}
+          {showTime(segments[0].start)} · {Math.round(length)} s
+          {segments.length > 1 && ` · ${short.structure === 'cold_open' ? 'cold open' : 'compressed'}`}
+          {short.score !== undefined && ` · score ${short.score}`}
           {nearMiss && short.reason && ` · ${short.reason}`}
         </span>
         {status && <span className="short-status small-text">{status}</span>}
@@ -410,7 +466,9 @@ function ShortCard({
             </label>
             <div className="short-length">
               Length
-              <span>{length.toFixed(1)} seconds</span>
+              <span>
+                {length.toFixed(1)} seconds{segments.length > 1 ? ` (${segments.length} segments)` : ''}
+              </span>
             </div>
           </div>
           {short.why && <p className="small-text">{short.why}</p>}
@@ -422,12 +480,11 @@ function ShortCard({
               <ClipPlayer
                 videoRef={videoRef}
                 src={fileUrl('projects', exportFile)}
-                start={short.start}
-                end={short.end}
+                segments={segments}
                 onDuration={setDuration}
               />
             )}
-            {words && <TranscriptPicker words={words} start={clip.start} end={clip.end} disabled={made} videoRef={videoRef} onPick={setClip} />}
+            {words && <TranscriptPicker words={words} segments={segments} disabled={made} videoRef={videoRef} onPick={setClip} />}
           </div>
           {!made && (exportFile || words) && (
             <TrimBar clip={clip} total={total} words={words} videoRef={videoRef} onMove={setDragged} onDone={setClip} />
@@ -483,38 +540,49 @@ function ShortCard({
   );
 }
 
-/** The longform's export, queued up at the clip. "Play This Clip" stops at its end; the normal controls don't. */
+/** The longform's export, queued up at the clip. "Play This Clip" plays each segment in order and stops at the end. */
 function ClipPlayer({
   videoRef,
   src,
-  start,
-  end,
+  segments,
   onDuration,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   src: string;
-  start: number;
-  end: number;
+  segments: ShortSegment[];
   onDuration: (seconds: number) => void;
 }) {
   const stopTimer = useRef(0);
-  const endRef = useRef(end);
-  endRef.current = end;
+  const segmentsRef = useRef(segments);
+  segmentsRef.current = segments;
+  const segmentIndex = useRef(0);
+  const firstStart = segments[0]?.start ?? 0;
 
   // Moves to the new start when John changes it (once the video has loaded, onLoadedMetadata does the first move).
   useEffect(() => {
     const v = videoRef.current;
-    if (v && v.readyState > 0 && v.paused) v.currentTime = start;
-  }, [start]);
+    if (v && v.readyState > 0 && v.paused) v.currentTime = firstStart;
+  }, [firstStart]);
 
   useEffect(() => () => cancelAnimationFrame(stopTimer.current), []);
 
-  // Checked every screen refresh, because judging a cut needs the video to stop right on it.
-  const stopAtEnd = () => {
+  // Checked every screen refresh, because judging a cut needs the video to jump or stop right on it.
+  const stepPlayback = () => {
     const v = videoRef.current;
-    if (!v || v.paused) return;
-    if (v.currentTime >= endRef.current) v.pause();
-    else stopTimer.current = requestAnimationFrame(stopAtEnd);
+    const list = segmentsRef.current;
+    const current = list[segmentIndex.current];
+    if (!v || v.paused || !current) return;
+    if (v.currentTime >= current.end) {
+      if (segmentIndex.current + 1 < list.length) {
+        segmentIndex.current += 1;
+        v.currentTime = list[segmentIndex.current].start;
+        stopTimer.current = requestAnimationFrame(stepPlayback);
+      } else {
+        v.pause();
+      }
+    } else {
+      stopTimer.current = requestAnimationFrame(stepPlayback);
+    }
   };
 
   return (
@@ -526,7 +594,7 @@ function ClipPlayer({
         preload="metadata"
         onLoadedMetadata={(e) => {
           onDuration(e.currentTarget.duration);
-          e.currentTarget.currentTime = start;
+          e.currentTarget.currentTime = firstStart;
         }}
         onPlay={(e) => {
           // One clip at a time.
@@ -542,8 +610,9 @@ function ClipPlayer({
           const v = videoRef.current;
           if (!v) return;
           cancelAnimationFrame(stopTimer.current);
-          v.currentTime = start;
-          void v.play().then(stopAtEnd);
+          segmentIndex.current = 0;
+          v.currentTime = firstStart;
+          void v.play().then(stepPlayback);
         }}
       >
         Play This Clip
@@ -724,15 +793,13 @@ function TrimBar({
  */
 function TranscriptPicker({
   words,
-  start,
-  end,
+  segments,
   disabled,
   videoRef,
   onPick,
 }: {
   words: TimedWord[];
-  start: number;
-  end: number;
+  segments: ShortSegment[];
   disabled: boolean;
   videoRef: RefObject<HTMLVideoElement | null>;
   onPick: (next: Clip) => void;
@@ -740,7 +807,7 @@ function TranscriptPicker({
   const box = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<[number, number] | null>(null);
 
-  const inClip = words.map((w) => wordInClip(w, start, end));
+  const inClip = words.map((w) => segments.some((seg) => wordInClip(w, seg.start, seg.end)));
   const first = inClip.indexOf(true);
   const last = inClip.lastIndexOf(true);
 

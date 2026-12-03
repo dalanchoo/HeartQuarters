@@ -80,6 +80,8 @@ import {
   hasRetention,
   keepOldPlan,
   makeShort,
+  parseShortsStrategy,
+  proposeShorts,
   readTranscript,
   readLongformUrl,
   regenerateShort,
@@ -111,7 +113,7 @@ import { discussShortsReport, parseGroupSize, saveStyleHistory, shortsAnalysis, 
 import { readVideoProfile, saveVideoProfile } from './video-profile.js';
 import { saveYoutubeCaptions } from './caption-save.js';
 import { analyticsAnalysis, analyticsSnapshots, channelAnalysisReports, parseAnalysisPlan, startAnalyticsAnalysis, startAnalyticsSummary, trashChannelReport, videoSnapshotNames } from './analytics-analysis.js';
-import { channelOverview, channelVideoDetail, refreshChannelWorkspace, startChannelVideoAnalysis } from './channel-workspace.js';
+import { channelOverview, channelVideoDetail, fetchChannelVideoAnalytics, refreshChannelWorkspace, startChannelVideoAnalysis } from './channel-workspace.js';
 import { readScript, saveScript, ScriptConflict } from './script.js';
 import { checkAiWriting } from './ai-writing.js';
 import { draftCommentReply } from './comment-reply-ai.js';
@@ -198,6 +200,9 @@ app.post('/api/channel/research/message', (req, res) => {
 app.post('/api/channel/research/run', (req, res) => {
   runTopicResearch(req.body?.topic, req.body?.ai, req.body?.focus)
     .then((research) => res.json(research), (error: unknown) => res.status(400).json({ error: error instanceof Error ? error.message : String(error) }));
+});
+app.post('/api/channel/video-analytics', (req, res) => {
+  fetchChannelVideoAnalytics(String(req.body?.videoId ?? '')).then(({ snapshot }) => res.json({ snapshot }), (error: unknown) => res.status(400).json({ error: error instanceof Error ? error.message : String(error) }));
 });
 app.post('/api/channel/video-analysis', (req, res) => {
   startChannelVideoAnalysis(String(req.body?.videoId ?? ''), req.body?.plan).then(result => res.json(result), (error: unknown) => res.status(400).json({ error: error instanceof Error ? error.message : String(error) }));
@@ -810,14 +815,17 @@ app.get('/api/shorts/transcript', handle((req, res) => {
   res.json(readTranscript(String(req.query.video ?? '')));
 }));
 
-app.post('/api/shorts/propose', handle((req, res) => {
-  const video = String(req.body?.video ?? '');
-  if (getRun(video, 'shorts')?.status === 'running') throw new Error('The AI is already proposing shorts for this video.');
-  keepOldPlan(video);
-  res.json(startShortsProposal(video, hasRetention(video), parseAi(req.body?.ai)));
-}));
+app.post('/api/shorts/propose', async (req, res) => {
+  try {
+    const video = String(req.body?.video ?? '');
+    const strategy = parseShortsStrategy(req.body?.strategy);
+    res.json(await proposeShorts(video, parseAi(req.body?.ai), strategy));
+  } catch (e) {
+    res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
 
-// { video, job: "shorts" or "short-S07", text, ai, files }: files are names from /api/chat/upload (pasted screenshots).
+// { video, job: "shorts", "shorts-recut", or "short-S07", text, ai, files }: files are names from /api/chat/upload (pasted screenshots).
 app.post('/api/shorts/note', handle((req, res) => {
   const { forAi, said } = noteWithFiles(req.body?.text, req.body?.files);
   res.json(sendNote(String(req.body?.video ?? ''), forAi, parseShortsJob(req.body?.job), parseAi(req.body?.ai), said));
@@ -828,7 +836,7 @@ app.post('/api/shorts/stop', handle((req, res) => {
 }));
 
 app.post('/api/shorts/plan', handle((req, res) => {
-  res.json(savePlan(String(req.body?.video ?? ''), req.body?.shorts, req.body?.rejected));
+  res.json(savePlan(String(req.body?.video ?? ''), req.body?.shorts, req.body?.rejected, parseShortsStrategy(req.body?.strategy)));
 }));
 
 app.post('/api/shorts/retention', handle((req, res) => {
@@ -844,8 +852,8 @@ app.post('/api/shorts/retention/remove', handle((req, res) => {
 // Copying the CapCut project can take minutes, so this one waits without holding up the rest of the app.
 app.post('/api/shorts/make', async (req, res) => {
   try {
-    const { video, id, draft, ai } = req.body ?? {};
-    res.json(await makeShort(String(video ?? ''), String(id ?? ''), String(draft ?? ''), parseAi(ai)));
+    const { video, id, draft, ai, strategy } = req.body ?? {};
+    res.json(await makeShort(String(video ?? ''), String(id ?? ''), String(draft ?? ''), parseAi(ai), parseShortsStrategy(strategy)));
   } catch (e) {
     res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
   }
@@ -1040,8 +1048,8 @@ app.post('/api/brief/picks', async (req, res) => {
 // Moves the old short to the trash, then makes it again: the same wait as above.
 app.post('/api/shorts/regenerate', async (req, res) => {
   try {
-    const { video, id, draft, ai } = req.body ?? {};
-    res.json(await regenerateShort(String(video ?? ''), String(id ?? ''), String(draft ?? ''), parseAi(ai)));
+    const { video, id, draft, ai, strategy } = req.body ?? {};
+    res.json(await regenerateShort(String(video ?? ''), String(id ?? ''), String(draft ?? ''), parseAi(ai), parseShortsStrategy(strategy)));
   } catch (e) {
     res.status(400).json({ error: e instanceof Error ? e.message : String(e) });
   }

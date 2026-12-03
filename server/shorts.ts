@@ -7,11 +7,18 @@ import path from 'node:path';
 import { config, safeResolve } from './config.js';
 import { makeFolder, moveFile, readable, readText, writable, writeFile } from './safe-files.js';
 import { requireCapCutAi, type AiId } from './ai.js';
-import { askInConversation, forgetRun, getRun, pieceNotePrompt, startEdit, startShortBuild, stopRun, type ClaudeJob, type ClaudeRun } from './claude.js';
+import { analyticsSnapshots, prepareVideoSnapshot } from './analytics-analysis.js';
+import { askInConversation, forgetRun, getRun, pieceNotePrompt, startEdit, startShortBuild, startShortsProposal, stopRun, type ClaudeJob, type ClaudeRun } from './claude.js';
 import { uploadsFor } from './youtube.js';
 import { chatFilePath } from './chat.js';
 import { checkDraftName, createCapCutDraft, createVideoFolder, draftsForVideo, findDraft, numberOf } from './create.js';
 import { deleteFolder, system, trashDraft } from './manage.js';
+
+export interface ShortSegment {
+  role?: string;
+  start: number;
+  end: number;
+}
 
 export interface PlannedShort {
   id: string;
@@ -19,6 +26,9 @@ export interface PlannedShort {
   /** Seconds on the longform's timeline. */
   start: number;
   end: number;
+  structure?: 'continuous' | 'compressed' | 'cold_open';
+  /** Ordered segments on the longform's timeline when compressed or cold-open. */
+  segments?: ShortSegment[];
   firstLine?: string;
   lastLine?: string;
   kind?: string;
@@ -39,9 +49,21 @@ export interface ShortsPlan {
   rejected: PlannedShort[];
 }
 
-function planFile(video: string): string {
+export type ShortsStrategy = 'direct' | 'recut';
+
+export function parseShortsStrategy(value: unknown): ShortsStrategy {
+  if (value === undefined || value === null || value === '' || value === 'direct') return 'direct';
+  if (value === 'recut') return 'recut';
+  throw new Error('Unknown shorts proposal strategy.');
+}
+
+function planFileName(strategy: ShortsStrategy): string {
+  return strategy === 'recut' ? 'Shorts Plan - Recut.json' : 'Shorts Plan.json';
+}
+
+function planFile(video: string, strategy: ShortsStrategy = 'direct'): string {
   if (!video) throw new Error('No video given.');
-  return safeResolve('projects', path.join(video, 'Shorts', 'Shorts Plan.json'));
+  return safeResolve('projects', path.join(video, 'Shorts', planFileName(strategy)));
 }
 
 /** Checks a list of shorts: the page sends what John typed, and Claude writes the file by hand. */
@@ -62,9 +84,24 @@ export function checkShorts(rows: unknown, seen = new Set<string>()): PlannedSho
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
       throw new Error(`${id}: the end must come after the start.`);
     }
-    const { proposed, ...rest } = r;
+    const { proposed, segments: rawSegments, ...rest } = r;
+    let segments: ShortSegment[] | undefined;
+    if (rawSegments !== undefined) {
+      if (!Array.isArray(rawSegments) || rawSegments.length === 0) {
+        throw new Error(`${id}: segments must be a non-empty list.`);
+      }
+      segments = rawSegments.map((seg: Partial<ShortSegment>) => {
+        const s = Number(seg?.start);
+        const e = Number(seg?.end);
+        if (!Number.isFinite(s) || !Number.isFinite(e) || s < 0 || e <= s) {
+          throw new Error(`${id}: each segment's end must come after its start.`);
+        }
+        const role = typeof seg?.role === 'string' && seg.role.trim() ? seg.role.trim() : undefined;
+        return { ...(role ? { role } : {}), start: s, end: e };
+      });
+    }
     const usable = proposed === null || (Number.isFinite(proposed?.start) && Number.isFinite(proposed?.end));
-    return { ...rest, id, title, start, end, ...(usable ? { proposed } : {}) };
+    return { ...rest, id, title, start, end, ...(segments ? { segments } : {}), ...(usable ? { proposed } : {}) };
   });
 }
 
@@ -100,21 +137,21 @@ function readNearMisses(raw: unknown, shorts: PlannedShort[]): PlannedShort[] {
 }
 
 /** The video's plan, or null if there isn't one yet. A damaged file is reported, not ignored. */
-export function readPlan(video: string): ShortsPlan | null {
-  const file = planFile(video);
+export function readPlan(video: string, strategy: ShortsStrategy = 'direct'): ShortsPlan | null {
+  const file = planFile(video, strategy);
   if (!fs.existsSync(file)) return null;
   let raw: { shorts?: unknown; rejected?: unknown };
   try {
     raw = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
   } catch {
-    throw new Error('Shorts Plan.json is not readable. Propose shorts again, or fix the file.');
+    throw new Error(`${planFileName(strategy)} is not readable. Propose shorts again, or fix the file.`);
   }
   const shorts = checkShorts(raw.shorts ?? []);
   return { shorts, rejected: readNearMisses(raw.rejected, shorts) };
 }
 
-function writePlan(video: string, plan: ShortsPlan) {
-  const file = planFile(video);
+function writePlan(video: string, plan: ShortsPlan, strategy: ShortsStrategy = 'direct') {
+  const file = planFile(video, strategy);
   makeFolder(path.dirname(file));
   writeFile(file, JSON.stringify(plan, null, 1));
 }
@@ -123,10 +160,10 @@ function writePlan(video: string, plan: ShortsPlan) {
  * Saves John's edits. Without a near-miss list the saved one stays. Which rows have been made is the engine's to say,
  * so a page that hadn't noticed yet can't undo it.
  */
-export function savePlan(video: string, rows: unknown, nearMisses?: unknown): ShortsPlan {
+export function savePlan(video: string, rows: unknown, nearMisses?: unknown, strategy: ShortsStrategy = 'direct'): ShortsPlan {
   const seen = new Set<string>();
   const shorts = checkShorts(rows, seen);
-  const old = fs.existsSync(planFile(video)) ? readPlan(video) : null;
+  const old = fs.existsSync(planFile(video, strategy)) ? readPlan(video, strategy) : null;
   const rejected = nearMisses === undefined ? (old?.rejected ?? []) : checkShorts(nearMisses, seen);
   const before = new Map([...(old?.shorts ?? []), ...(old?.rejected ?? [])].map((s) => [s.id, s]));
   // What's done and what Claude proposed come from the file, never from the page. Times the file has before a row's
@@ -140,7 +177,7 @@ export function savePlan(video: string, rows: unknown, nearMisses?: unknown): Sh
     return row;
   };
   const plan: ShortsPlan = { shorts: shorts.map(finish), rejected: rejected.map(finish) };
-  writePlan(video, plan);
+  writePlan(video, plan, strategy);
   return plan;
 }
 
@@ -162,10 +199,45 @@ export function keepBeside(file: string, now: Date): string {
 }
 
 /** Before proposing again: the current plan is renamed, never overwritten, so John's edits can't be lost. */
-export function keepOldPlan(video: string, now = new Date()): string | null {
-  const file = planFile(video);
+export function keepOldPlan(video: string, now = new Date(), strategy: ShortsStrategy = 'direct'): string | null {
+  const file = planFile(video, strategy);
   if (!fs.existsSync(file)) return null;
   return keepBeside(file, now);
+}
+
+/** Latest downloaded analytics file for the longform, if any, so recut proposals can read exact retention. */
+function latestLongformAnalyticsFile(video: string): string | null {
+  const piece = path.posix.join(video, 'Longform');
+  const snapshot = analyticsSnapshots(piece)[0];
+  if (!snapshot) return null;
+  const file = safeResolve('projects', path.join(video, 'Longform', 'Analytics', snapshot, 'Stats.json'));
+  return fs.existsSync(file) ? file : null;
+}
+
+/**
+ * Proposes shorts with either the Direct Clips or Recut Shorts strategy.
+ * For Recut Shorts, tries to fetch fresh YouTube analytics first when the longform is linked,
+ * falling back gracefully if it isn't linked or the fetch fails.
+ */
+export async function proposeShorts(video: string, ai: AiId, strategy: ShortsStrategy = 'direct'): Promise<ClaudeRun> {
+  const job: ClaudeJob = strategy === 'recut' ? 'shorts-recut' : 'shorts';
+  if (getRun(video, job)?.status === 'running') throw new Error('The AI is already proposing shorts for this video.');
+  let analyticsFile: string | null = null;
+  if (strategy === 'recut') {
+    const piece = path.posix.join(video, 'Longform');
+    const linked = uploadsFor(piece).find((j) => j.status === 'done' && j.videoId);
+    if (linked?.videoId) {
+      try {
+        await prepareVideoSnapshot(piece, linked.videoId);
+      } catch {
+        // Continue without fresh analytics when YouTube isn't signed in, offline, or the video has no data yet.
+      }
+    }
+    analyticsFile = latestLongformAnalyticsFile(video);
+  }
+  keepOldPlan(video, new Date(), strategy);
+  makeFolder(path.dirname(planFile(video, strategy)));
+  return startShortsProposal(video, hasRetention(video), ai, strategy, analyticsFile);
 }
 
 // ---- The words of a clip --------------------------------------------------------
@@ -332,7 +404,15 @@ const making = new Set<string>();
  * "Make this short": the short's folder from the template, the longform's CapCut project copied under the short's name,
  * then the chosen AI cuts that copy down and turns it portrait. Each row is made once; after that John talks to the AI.
  */
-async function makeShortLocked(video: string, id: string, source: string, plan: ShortsPlan, row: PlannedShort, ai: AiId): Promise<ClaudeRun> {
+async function makeShortLocked(
+  video: string,
+  id: string,
+  source: string,
+  plan: ShortsPlan,
+  row: PlannedShort,
+  ai: AiId,
+  strategy: ShortsStrategy = 'direct',
+): Promise<ClaudeRun> {
   const name = `${numberOf(video)}_${id} - ${row.title}`;
   const made = await createVideoFolder('short', video, name, source);
   if (!made.capcut.created) {
@@ -341,16 +421,19 @@ async function makeShortLocked(video: string, id: string, source: string, plan: 
     throw new Error(made.capcut.message);
   }
   // Read again: the copy can take minutes, and John may have edited the list meanwhile.
-  const now = readPlan(video) ?? plan;
+  const now = readPlan(video, strategy) ?? plan;
   const mark = (s: PlannedShort) => (s.id === id ? { ...s, made: name } : s);
-  writePlan(video, { shorts: now.shorts.map(mark), rejected: now.rejected.map(mark) });
-  const notes = [row.visuals, row.why].filter(Boolean).join(' ');
+  writePlan(video, { shorts: now.shorts.map(mark), rejected: now.rejected.map(mark) }, strategy);
+  const segmentNote = row.segments?.length
+    ? `Segments in playback order: ${row.segments.map((seg) => `${seg.role ? `${seg.role} ` : ''}${seg.start}-${seg.end}s`).join(', ')}.`
+    : '';
+  const notes = [segmentNote, row.visuals, row.why].filter(Boolean).join(' ');
   return startShortBuild(video, { id, title: row.title, start: row.start, end: row.end, name, source, notes }, ai);
 }
 
-export async function makeShort(video: string, id: string, sourceDraft: string, ai: AiId): Promise<ClaudeRun> {
+export async function makeShort(video: string, id: string, sourceDraft: string, ai: AiId, strategy: ShortsStrategy = 'direct'): Promise<ClaudeRun> {
   requireCapCutAi(ai);
-  const plan = readPlan(video);
+  const plan = readPlan(video, strategy);
   const row = plan && [...plan.shorts, ...plan.rejected].find((s) => s.id === id);
   if (!plan || !row) throw new Error(`There's no ${id} in this video's list.`);
   if (row.made) throw new Error(`${id} has already been made: "${row.made}".`);
@@ -360,7 +443,7 @@ export async function makeShort(video: string, id: string, sourceDraft: string, 
   if (making.has(key)) throw new Error(`${id} is already being made.`);
   making.add(key);
   try {
-    return await makeShortLocked(video, id, source, plan, row, ai);
+    return await makeShortLocked(video, id, source, plan, row, ai, strategy);
   } finally {
     making.delete(key);
   }
@@ -370,9 +453,9 @@ export async function makeShort(video: string, id: string, sourceDraft: string, 
  * "Regenerate": moves the short's folder and CapCut project to the trash (nothing is really deleted), then makes the
  * short again from a fresh copy of the longform, with a new conversation. For trying changed instructions from scratch.
  */
-export async function regenerateShort(video: string, id: string, sourceDraft: string, ai: AiId): Promise<ClaudeRun> {
+export async function regenerateShort(video: string, id: string, sourceDraft: string, ai: AiId, strategy: ShortsStrategy = 'direct'): Promise<ClaudeRun> {
   requireCapCutAi(ai);
-  const plan = readPlan(video);
+  const plan = readPlan(video, strategy);
   const row = plan && [...plan.shorts, ...plan.rejected].find((s) => s.id === id);
   if (!plan || !row) throw new Error(`There's no ${id} in this video's list.`);
   const old = row.made;
@@ -400,9 +483,9 @@ export async function regenerateShort(video: string, id: string, sourceDraft: st
     }
     const unmark = ({ made: _made, ...rest }: PlannedShort): PlannedShort => (rest.id === id ? rest : { ...rest, made: _made });
     const nextPlan: ShortsPlan = { shorts: plan.shorts.map(unmark), rejected: plan.rejected.map(unmark) };
-    writePlan(video, nextPlan);
+    writePlan(video, nextPlan, strategy);
     const nextRow = [...nextPlan.shorts, ...nextPlan.rejected].find((s) => s.id === id)!;
-    return await makeShortLocked(video, id, source, nextPlan, nextRow, ai);
+    return await makeShortLocked(video, id, source, nextPlan, nextRow, ai, strategy);
   } finally {
     making.delete(key);
   }
@@ -504,13 +587,17 @@ function hasFirstCut(draft: string): boolean {
 }
 
 /** The plan's row for a short made from it, or null for one John made by hand. */
-function plannedRowFor(video: string, short: string): PlannedShort | null {
-  try {
-    const plan = readPlan(video);
-    return [...(plan?.shorts ?? []), ...(plan?.rejected ?? [])].find((s) => s.made === short) ?? null;
-  } catch {
-    return null;
+function plannedRowFor(video: string, short: string): { row: PlannedShort; strategy: ShortsStrategy } | null {
+  for (const strategy of ['direct', 'recut'] as const) {
+    try {
+      const plan = readPlan(video, strategy);
+      const row = [...(plan?.shorts ?? []), ...(plan?.rejected ?? [])].find((s) => s.made === short);
+      if (row) return { row, strategy };
+    } catch {
+      // Try the other plan if one is unreadable.
+    }
   }
+  return null;
 }
 
 export function pieceState(video: string, piece: string): PieceState {
@@ -534,11 +621,11 @@ export async function generatePiece(video: string, piece: string, regenerate: un
   const { job, draft } = pieceJob(video, piece);
   const confirmed = regenerate === true;
   if (job !== 'edit') {
-    const row = plannedRowFor(video, piece);
-    if (!row) throw new Error(pieceState(video, piece).reason);
+    const found = plannedRowFor(video, piece);
+    if (!found) throw new Error(pieceState(video, piece).reason);
     if (!confirmed) throw new Error('This short has already been made. Confirm to regenerate it.');
     const source = findDraft(path.basename(video)) ?? draftsForVideo(video).find((d) => d !== draft) ?? '';
-    return regenerateShort(video, row.id, source, ai);
+    return regenerateShort(video, found.row.id, source, ai, found.strategy);
   }
   requireCapCutAi(ai);
   if (getRun(video, 'edit')?.status === 'running') throw new Error('The AI is still working on this longform. Stop it first.');
@@ -609,6 +696,12 @@ export interface ShortsOverview {
   planError: string | null;
   /** The conversation about the list. */
   run: ClaudeRun | null;
+  /** The Recut Shorts plan and conversation, stored separately from Direct Clips. */
+  recut: {
+    plan: ShortsPlan | null;
+    planError: string | null;
+    run: ClaudeRun | null;
+  };
   /** The conversation of each short that's been made, by its number. */
   builds: Record<string, ClaudeRun>;
   exportFile: string | null;
@@ -618,16 +711,24 @@ export interface ShortsOverview {
   drafts: string[];
 }
 
-export function shortsOverview(video: string): ShortsOverview {
-  let plan: ShortsPlan | null = null;
-  let planError: string | null = null;
+function readPlanState(video: string, strategy: ShortsStrategy): { plan: ShortsPlan | null; planError: string | null } {
   try {
-    plan = readPlan(video);
+    return { plan: readPlan(video, strategy), planError: null };
   } catch (e) {
-    planError = e instanceof Error ? e.message : String(e);
+    return { plan: null, planError: e instanceof Error ? e.message : String(e) };
   }
+}
+
+export function shortsOverview(video: string): ShortsOverview {
+  const direct = readPlanState(video, 'direct');
+  const recut = readPlanState(video, 'recut');
   const builds: Record<string, ClaudeRun> = {};
-  for (const s of [...(plan?.shorts ?? []), ...(plan?.rejected ?? [])]) {
+  for (const s of [
+    ...(direct.plan?.shorts ?? []),
+    ...(direct.plan?.rejected ?? []),
+    ...(recut.plan?.shorts ?? []),
+    ...(recut.plan?.rejected ?? []),
+  ]) {
     const build = s.made ? getRun(video, `short-${s.id}`) : null;
     if (build) builds[s.id] = build;
   }
@@ -638,9 +739,14 @@ export function shortsOverview(video: string): ShortsOverview {
     // A folder without a number at the start of its name has no matching CapCut projects.
   }
   return {
-    plan,
-    planError,
+    plan: direct.plan,
+    planError: direct.planError,
     run: getRun(video, 'shorts'),
+    recut: {
+      plan: recut.plan,
+      planError: recut.planError,
+      run: getRun(video, 'shorts-recut'),
+    },
     builds,
     exportFile: latestExport(video),
     retention: retentionInfo(video),

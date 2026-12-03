@@ -34,8 +34,8 @@ export interface ClaudeMessage {
   at: string;
 }
 
-/** The longform edit, the list of shorts, or one short ("short-S07"). */
-export type ClaudeJob = 'edit' | 'shorts' | `short-${string}`;
+/** The longform edit, the list of shorts, the recut list, or one short ("short-S07"). */
+export type ClaudeJob = 'edit' | 'shorts' | 'shorts-recut' | `short-${string}`;
 
 export interface ClaudeRun {
   video: string;
@@ -140,7 +140,7 @@ export function firstPrompt(longform: string, draft: string): string {
 /** A job from the page: only the shorts conversations can be reached this way. Its name becomes part of a file name. */
 export function parseShortsJob(value: unknown): ClaudeJob {
   const job = String(value ?? '');
-  if (job === 'shorts' || /^short-S\d+$/.test(job)) return job as ClaudeJob;
+  if (job === 'shorts' || job === 'shorts-recut' || /^short-S\d+$/.test(job)) return job as ClaudeJob;
   throw new Error('Unknown conversation.');
 }
 
@@ -149,12 +149,28 @@ export function shortsPrompt(videoDir: string, retentionGraph = false): string {
   return [
     `Use the shorts-from-longform skill to propose shorts for the longform video in "${videoDir}".`,
     'Do only its choosing steps, up to and including "Write the plan for John": write Shorts\\Shorts Plan.json and stop.',
-    "Don't create any folders and don't change anything in CapCut.",
+    "Don't create any Short subfolders and don't change anything in CapCut.",
     retentionGraph
       ? 'John pasted the retention graph: it is Shorts\\Retention Graph.png. Look at it and use it as the skill says.'
       : 'John has no retention graph for this round, so go ahead without it.',
     "You don't need the YouTube or Substack links yet.",
   ].join(' ');
+}
+
+/** The first message of a recut shorts proposal: analytics-led, compressed chronological + optional cold opens. */
+export function recutShortsPrompt(videoDir: string, retentionGraph = false, analyticsFile: string | null = null): string {
+  return [
+    `Use the recut-shorts-from-longform skill to propose recut shorts for the longform video in "${videoDir}".`,
+    'Do only the proposing steps: write Shorts\\Shorts Plan - Recut.json and stop.',
+    "Don't create any Short subfolders and don't change anything in CapCut.",
+    analyticsFile
+      ? `YouTube analytics and retention data for this longform are in "${analyticsFile}". Read it first (view count, sample size, and retention curve).`
+      : 'No downloaded YouTube analytics file is available for this video yet.',
+    retentionGraph
+      ? 'John also pasted a retention graph image at Shorts\\Retention Graph.png. Look at it too.'
+      : '',
+    "You don't need the YouTube or Substack links yet.",
+  ].filter(Boolean).join(' ');
 }
 
 export interface ShortToBuild {
@@ -445,12 +461,22 @@ export function startEdit(video: string, ai: AiId): ClaudeRun {
 }
 
 /** Starts a shorts conversation: the AI proposes shorts into the plan file. Any earlier plan is kept by the caller. */
-export function startShortsProposal(video: string, retentionGraph: boolean, ai: AiId): ClaudeRun {
+export function startShortsProposal(
+  video: string,
+  retentionGraph: boolean,
+  ai: AiId,
+  strategy: 'direct' | 'recut' = 'direct',
+  analyticsFile: string | null = null,
+): ClaudeRun {
   const { longform, draft } = videoPlaces(video);
-  if (running.has(keyOf(video, 'shorts'))) throw new Error('The AI is already proposing shorts for this video.');
+  const job: ClaudeJob = strategy === 'recut' ? 'shorts-recut' : 'shorts';
+  if (running.has(keyOf(video, job))) throw new Error('The AI is already proposing shorts for this video.');
   const videoDir = path.dirname(longform);
-  const message = shortsPrompt(videoDir, retentionGraph);
-  const run = newRun({ video, job: 'shorts', draft, prompt: message }, 'Propose shorts for this video.', ai);
+  const message = strategy === 'recut'
+    ? recutShortsPrompt(videoDir, retentionGraph, analyticsFile)
+    : shortsPrompt(videoDir, retentionGraph);
+  const label = strategy === 'recut' ? 'Propose recut shorts for this video.' : 'Propose shorts for this video.';
+  const run = newRun({ video, job, draft, prompt: message }, label, ai);
   runTurn(run, message, true, videoDir);
   return run;
 }
