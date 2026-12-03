@@ -10,6 +10,7 @@ import { AnalyticsAnalysis } from './AnalyticsAnalysis';
 import { ChannelComments } from './ChannelComments';
 import { ChannelResearch } from './ChannelResearch';
 import { ReachSetup } from './ReachSetup';
+import { ShortsReviewView } from './ShortsReview';
 import { SidebarResizer } from './SidebarResizer';
 import { VideoPreview } from './VideoPreview';
 import { ALL_VIDEO_FACETS, ALL_VIDEO_FILTERS, VideoFacetControls, VideoSidebar } from './VideoFinder';
@@ -291,7 +292,7 @@ export function ChannelPage() {
   const rows = data ? channelRows(data.videos, { ...filters, text, keep: touched }, key, descending) : [];
   const count = (k: 'longform' | 'short') => data?.videos.filter((v) => v.kind === k).length ?? 0;
   const [, section, id, researchReportId] = address.split('/');
-  const view = section === 'Recommendations' || section === 'Video' || section === 'Comments' || section === 'Research' ? section : 'Overview';
+  const view = section === 'Recommendations' || section === 'Video' || section === 'Comments' || section === 'Research' || section === 'Shorts' ? section : 'Overview';
   const reach = (data && overview?.channelId === data.channel.id) ? overview : null;
 
   return (
@@ -305,6 +306,7 @@ export function ChannelPage() {
         <a href={id && view === 'Video' ? videoHash(id) : '#Channel/Video'} aria-current={view === 'Video' ? 'page' : undefined}>Video Detail</a>
         <a href={id && view === "Recommendations" ? address : "#Channel/Recommendations"} aria-current={view === 'Recommendations' ? 'page' : undefined}>What to Make Next</a>
         <a href={id && view === 'Research' ? address : '#Channel/Research'} aria-current={view === 'Research' ? 'page' : undefined}>Research</a>
+        <a href="#Channel/Shorts" aria-current={view === 'Shorts' ? 'page' : undefined}>Shorts Review</a>
         <a href="#Channel/Comments" aria-current={view === 'Comments' ? 'page' : undefined}>Comments</a>
       </nav>
       {error && <p className="error" role="alert">{error}</p>}
@@ -313,6 +315,7 @@ export function ChannelPage() {
         return video && rowName(video);
       }} />}
       {view === 'Video' && <ChannelVideoBrowser videos={data?.videos} id={id} />}
+      {view === 'Shorts' && <ShortsReviewView refresh={refreshCount} />}
       {view === 'Comments' && <ChannelComments videos={data?.videos} videoId={id} />}
       {view === 'Research' && <ChannelResearch topic={id} linkedReportId={researchReportId} />}
       {view === 'Overview' && <>

@@ -15,6 +15,11 @@ Automation levels:
 
 ## Current Focus and Decisions
 
+- **Shorts Review (John, 2026-12-02).** John wants HeartQuarters to find out why some Shorts do well and others
+  poorly, then update the clip picking in the `shorts-from-longform` skill. Step 1 done: Channel > Shorts Review
+  scores each public Short's views against Shorts published within 45 days (`server/shorts-review.ts`,
+  `web/src/ShortsReview.tsx`). Next: an AI analysis of the Strong and Weak ones (first line, transcript, opening
+  stills, retention); then John approves lessons before any change to the skill in the Drive.
 **John's goal:** Use YouTube data and AI to decide **what to make or change next**.
 Compare the whole channel across topics, formats, and traffic sources. Help John
 weigh a new video, a follow-up, a remake, new packaging, or a trim. Use the
