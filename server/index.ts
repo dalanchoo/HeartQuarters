@@ -107,6 +107,7 @@ import { syncLinkFiles } from './link-sync.js';
 import { migrateReferenceFiles } from './expression-references.js';
 import { readChannelVideos, refreshChannelVideos } from './channel-videos.js';
 import { reviewShorts } from './shorts-review.js';
+import { shortsAnalysis, startShortsAnalysis } from './shorts-analysis.js';
 import { readVideoProfile, saveVideoProfile } from './video-profile.js';
 import { saveYoutubeCaptions } from './caption-save.js';
 import { analyticsAnalysis, analyticsSnapshots, channelAnalysisReports, parseAnalysisPlan, startAnalyticsAnalysis, startAnalyticsSummary, trashChannelReport, videoSnapshotNames } from './analytics-analysis.js';
@@ -148,6 +149,8 @@ app.post('/api/youtube/analytics/channel', (_req, res) => {
 });
 app.get('/api/channel/videos', handle((_req, res) => { res.json(readChannelVideos()); }));
 app.get('/api/channel/shorts-review', handle((_req, res) => { const list = readChannelVideos(); res.json(list && reviewShorts(list)); }));
+app.get('/api/channel/shorts-analysis', handle((_req, res) => { res.json(shortsAnalysis()); }));
+app.post('/api/channel/shorts-analysis', handle((req, res) => { res.json(startShortsAnalysis(parseAi(req.body?.ai ?? 'claude')).job); }));
 app.get('/api/channel/overview', handle((_req, res) => { res.json(channelOverview()); }));
 app.get('/api/channel/video', (req, res) => {
   channelVideoDetail(String(req.query.id ?? '')).then(result => res.json(result), (error: unknown) => res.status(400).json({ error: error instanceof Error ? error.message : String(error) }));

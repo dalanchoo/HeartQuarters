@@ -56,6 +56,22 @@ async function report(fetcher: Fetch, token: string, videoId: string, period: An
   return { columns: data.columnHeaders ?? [], rows: data.rows ?? [] };
 }
 
+/** Lifetime retention curve and engaged views for one video, without saving a snapshot. Either may be missing. */
+export async function videoHookNumbers(videoId: string, publishedAt: string, token: string, now = new Date(), fetcher: Fetch = fetch) {
+  const lifetime = analyticsPeriods(publishedAt, now).at(-1)!;
+  let curve: [number, number][] = [];
+  try { curve = ((await report(fetcher, token, videoId, lifetime, true)).rows ?? []) as [number, number][]; } catch { /* Recorded as missing. */ }
+  let engagedShare: number | null = null;
+  try {
+    const params = new URLSearchParams({ ids: 'channel==MINE', startDate: lifetime.start, endDate: lifetime.end, filters: `video==${videoId}`, metrics: 'views,engagedViews' });
+    recordAnalyticsUse();
+    const response = await fetcher(`https://youtubeanalytics.googleapis.com/v2/reports?${params}`, { headers: { Authorization: `Bearer ${token}` } });
+    const [views, engaged] = response.ok ? ((await response.json() as { rows?: number[][] }).rows?.[0] ?? []) : [];
+    if (views && typeof engaged === 'number') engagedShare = engaged / views;
+  } catch { /* Recorded as missing. */ }
+  return { curve, engagedShare };
+}
+
 /** Missing retention is recorded explicitly; a failed statistics request stops the snapshot. */
 export async function collectVideoAnalytics(videoId: string, publishedAt: string, token: string, now = new Date(), fetcher: Fetch = fetch): Promise<AnalyticsSnapshot> {
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) throw new Error('Invalid YouTube video ID.');

@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
-import { getJson } from './api';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { AiSelect, useAiFor } from './AiChoice';
+import { getJson, postJson } from './api';
 import { rowName } from './channelRows';
 import type { ReviewedShort, ShortsReview } from '../../server/shorts-review';
+import type { shortsAnalysis } from '../../server/shorts-analysis';
 
 type SortKey = 'viewsIndex' | 'views' | 'percentViewed' | 'percentDiff' | 'seconds' | 'publishedAt';
 const COLUMNS: [SortKey, string][] = [
@@ -10,6 +14,52 @@ const COLUMNS: [SortKey, string][] = [
 ];
 const times = (n: number | null) => (n === null ? '–' : `${n.toFixed(2)}×`);
 const points = (n: number | null) => (n === null ? '–' : `${n > 0 ? '+' : ''}${n.toFixed(0)} pts`);
+
+function Analysis() {
+  const [data, setData] = useState<ReturnType<typeof shortsAnalysis> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ai, setAi] = useAiFor('shorts-review');
+  const [starting, setStarting] = useState(false);
+  const working = data?.job?.state === 'working';
+
+  const load = () => getJson<ReturnType<typeof shortsAnalysis>>('/api/channel/shorts-analysis').then(setData, (e: Error) => setError(e.message));
+  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    if (!working) return;
+    const timer = setInterval(() => void load(), 3000);
+    return () => clearInterval(timer);
+  }, [working]);
+
+  const start = async () => {
+    setStarting(true); setError(null);
+    try { await postJson('/api/channel/shorts-analysis', { ai }); await load(); }
+    catch (e) { setError((e as Error).message); }
+    finally { setStarting(false); }
+  };
+
+  return (
+    <details className="yt-section" open>
+      <summary>What Separates Strong From Weak <span className="muted">{data ? `${data.reports.length} reports` : ''}</span></summary>
+      <p className="muted">
+        An AI compares up to 20 Strong and 20 Weak Shorts: their transcripts, a frame from the start, titles, lengths and retention.
+        It proposes changes to how clips are picked, but changes nothing. This takes several minutes.
+      </p>
+      <p>
+        <AiSelect value={ai} onChange={setAi} disabled={{}} />{' '}
+        <button type="button" className="small" disabled={starting || working} onClick={() => void start()}>Analyze Strong and Weak Shorts</button>
+        {working && <span className="muted" role="status"> {data!.job!.progress}</span>}
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {data?.job?.state === 'failed' && <p className="error" role="alert">The analysis failed: {data.job.error}</p>}
+      {data?.reports.map((report, index) => (
+        <details key={report.name} className="yt-section" open={index === 0}>
+          <summary>Report {report.name}</summary>
+          <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{report.text}</ReactMarkdown></div>
+        </details>
+      ))}
+    </details>
+  );
+}
 
 export function ShortsReviewView({ refresh }: { refresh: number }) {
   const [review, setReview] = useState<ShortsReview | null | undefined>(undefined);
@@ -44,6 +94,7 @@ export function ShortsReviewView({ refresh }: { refresh: number }) {
         {' '}“Compared With Its Time” is views divided by the typical views of Shorts published within 45 days: 1.00× is typical,
         1.5× or more is Strong, 0.67× or less is Weak. “Compared With Its Length” is average percentage viewed against Shorts of a similar length.
       </p>
+      <Analysis />
       <details className="yt-section" open>
         <summary>By Length</summary>
         <table className="channel-table shorts-review">
