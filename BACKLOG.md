@@ -15,6 +15,8 @@ Automation levels:
 
 ## Current Focus and Decisions
 
+- **Cross-Post Shorts to Instagram & TikTok (John, 2026-12-03).** Connected `heartmindfusion` (Instagram) and `Heart Mind Fusion` (TikTok) in vidIQ via OAuth (`canPublish: true`). Added "Posted Where" tracking (`Instagram Link.txt` and `TikTok Link.txt` in each Short's Drive folder, holding the published URL or `skip`) in `server/social-links.ts` and `web/src/SocialLinksSection.tsx` under a Short's `Cross-Post` section. Next: build the Cross-Post skill/job to stage vidIQ drafts from `Instagram.md` / `TikTok.md` and record the published links.
+
 - **Shorts Review (John, 2026-12-02).** John wants HeartQuarters to find out why some Shorts do well and others
   poorly, then update the clip picking in the `shorts-from-longform` skill. Step 1 done: Channel > Shorts Review
   scores each public Short's views against Shorts published within 45 days (`server/shorts-review.ts`,

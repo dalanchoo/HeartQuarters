@@ -192,6 +192,22 @@ describe('readProject', () => {
     expect(year.children).toHaveLength(2);
   });
 
+  it('reads a Reels folder with Exports or Packaging directly inside as Portrait Longform', () => {
+    const dir = path.join(config.videoProjectsDir, '022 - Worth Telling Them', 'Reels');
+    fs.mkdirSync(path.join(dir, 'Exports'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'Packaging', 'V01'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'Exports', '022_R.mp4'), 'video');
+    fs.writeFileSync(path.join(dir, 'Packaging', 'V01', 'Instagram.md'), 'ig');
+
+    const project = readProject('022 - Worth Telling Them');
+    const reel = project.videos[0].pieces.find((p) => p.kind === 'reel');
+    expect(reel).toBeDefined();
+    expect(reel?.name).toBe('Portrait Longform');
+    expect(reel?.path).toBe('022 - Worth Telling Them/Reels');
+    expect(reel?.exports.map((e) => e.name)).toEqual(['022_R.mp4']);
+    expect(reel?.versions.map((v) => v.name)).toEqual(['V01']);
+  });
+
   it('refuses names that are not project folders', () => {
     expect(() => readProject('999 - Shorts/../006 - Old Layout')).toThrow();
     expect(() => readProject('Claude + CapCut')).toThrow();

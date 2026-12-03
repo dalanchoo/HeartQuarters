@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { appDir, config, parseRoot, safeResolve } from './config.js';
 import { pieceAssets } from './piece-assets.js';
+import { readSocialLinks, saveSocialLink } from './social-links.js';
 import { videoPreview } from './video-preview.js';
 import { compareWithSubstack, copyDownFromSubstack, readDraftLink, saveDraftLink, saveNote } from './substack-live.js';
 import { copyClip, relatedPieces, saveStill } from './writing-media.js';
@@ -264,6 +265,9 @@ app.get('/api/youtube/related', handle((req, res) => {
 }));
 app.post('/api/youtube/upload', handle((req, res) => { res.json(startUpload(req.body as UploadInput)); }));
 app.post('/api/youtube/acknowledge', handle((req, res) => { acknowledgeUpload(String(req.body?.piece ?? ''), String(req.body?.id ?? '')); res.json({ ok: true }); }));
+
+app.get('/api/social-links', handle((req, res) => { res.json(readSocialLinks(String(req.query.piece ?? ''))); }));
+app.post('/api/social-links', handle((req, res) => { res.json(saveSocialLink(String(req.body?.piece ?? ''), req.body?.platform, req.body?.value)); }));
 
 /** Runs a route handler and turns any error into a readable JSON message. */
 function handle(fn: (req: Request, res: Response) => unknown) {

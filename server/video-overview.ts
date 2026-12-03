@@ -14,7 +14,7 @@ export type LinkState = 'linked' | 'missing' | 'unknown';
  * packaging version's YouTube text still lacks (empty when it's complete). localThumbnail: that version has a
  * thumbnail. Being on YouTube is `link`.
  */
-export interface VideoOverview { path: string; projectId: string; name: string; kind: 'longform' | 'short'; link: LinkState; videoId?: string; localThumbnail: boolean; titles?: string[]; capcut: boolean; exported: boolean; metadataMissing: string[]; stats?: LatestStats; }
+export interface VideoOverview { path: string; projectId: string; name: string; kind: 'longform' | 'short' | 'reel'; link: LinkState; videoId?: string; localThumbnail: boolean; titles?: string[]; capcut: boolean; exported: boolean; metadataMissing: string[]; stats?: LatestStats; }
 type RecordInfo = { piece?: string; status?: string; videoId?: string };
 type SavedLink = { state: LinkState; id?: string };
 
@@ -63,7 +63,7 @@ export function readLinkRecords(dir: string): { jobs: RecordInfo[]; complete: bo
 export function makeVideoOverview(videos: { projectId: string; video: Video }[], records: { jobs: RecordInfo[]; complete: boolean }, savedUrl: (projectId: string) => SavedLink, capcutNames: Set<string> = new Set(), statsFor: (piece: string) => LatestStats | undefined = () => undefined): VideoOverview[] {
   const byPiece = new Map<string, RecordInfo[]>();
   for (const job of records.jobs) if (job.piece) byPiece.set(job.piece, [...(byPiece.get(job.piece) ?? []), job]);
-  return videos.flatMap(({ projectId, video }) => video.pieces.filter((piece) => piece.kind !== 'reel').map((piece) => {
+  return videos.flatMap(({ projectId, video }) => video.pieces.map((piece) => {
     const jobs = byPiece.get(piece.path) ?? [];
     const ids = new Set<string>();
     for (const job of jobs) { if (!job.videoId || !['done', 'uploading'].includes(job.status ?? '')) continue; try { ids.add(youtubeVideoId(job.videoId)); } catch { /* Bad records cannot establish a link. */ } }
@@ -71,10 +71,10 @@ export function makeVideoOverview(videos: { projectId: string; video: Video }[],
     if (saved.id) ids.add(saved.id);
     const latest = piece.versions.filter((v) => !/^D\d+/i.test(v.name)).at(-1);
     const uncertain = jobs.some((job) => job.status === 'unknown' || job.status === 'uploading' || (job.status === 'done' && !job.videoId)) || !records.complete || saved.state === 'unknown';
-    return { path: piece.path, projectId, name: piece.name, kind: piece.kind as 'longform' | 'short', link: ids.size ? 'linked' : uncertain ? 'unknown' : 'missing', videoId: ids.size === 1 ? [...ids][0] : undefined, localThumbnail: (latest?.covers.length ?? 0) > 0, titles: savedTitles(piece),
+    return { path: piece.path, projectId, name: piece.name, kind: piece.kind, link: ids.size ? 'linked' : uncertain ? 'unknown' : 'missing', videoId: ids.size === 1 ? [...ids][0] : undefined, localThumbnail: (latest?.covers.length ?? 0) > 0, titles: savedTitles(piece),
       capcut: capcutNames.has(plainDraftName(piece.kind === 'longform' ? path.posix.basename(projectId) : piece.name).toLowerCase()),
       exported: piece.exports.length > 0,
-      metadataMissing: versionMissing(latest),
+      metadataMissing: piece.kind === 'reel' ? [] : versionMissing(latest),
       ...(() => { const stats = statsFor(piece.path); return stats ? { stats } : {}; })() };
   }));
 }

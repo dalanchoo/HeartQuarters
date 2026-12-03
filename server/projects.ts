@@ -384,9 +384,18 @@ function readVideo(dir: string, name: string, looseKind: 'longform' | 'short' = 
   } else if (children.includes('Packaging') || children.includes('Exports')) {
     pieces.push(readPiece(dir, looseKind, looseKind === 'short' ? name : 'Longform'));
   }
-  for (const [folder, kind] of [['Shorts', 'short'], ['Reels', 'reel']] as const) {
-    for (const child of subfolders(path.join(dir, folder))) {
-      pieces.push(readPiece(path.join(dir, folder, child), kind, child));
+  for (const child of subfolders(path.join(dir, 'Shorts'))) {
+    pieces.push(readPiece(path.join(dir, 'Shorts', child), 'short', child));
+  }
+  if (children.includes('Reels')) {
+    const reelsDir = path.join(dir, 'Reels');
+    const reelSubs = subfolders(reelsDir);
+    if (reelSubs.includes('Packaging') || reelSubs.includes('Exports')) {
+      pieces.push(readPiece(reelsDir, 'reel', 'Portrait Longform'));
+    } else {
+      for (const child of reelSubs) {
+        pieces.push(readPiece(path.join(reelsDir, child), 'reel', child));
+      }
     }
   }
   return { name, path: rel(dir), pieces };

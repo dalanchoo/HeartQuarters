@@ -161,6 +161,7 @@ export function VideoFacetControls({ filters, onChange, hideKind }: { filters: V
           <option value="longform">Longform</option>
           <option value="short">Shorts</option>
           <option value="standalone">Standalone</option>
+          <option value="reel">Portrait Longform</option>
         </select>
       </label>}
       <label>Topic

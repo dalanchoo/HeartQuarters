@@ -15,7 +15,7 @@ export function longformLabel(piece: string): string {
 }
 
 export type SortKey = 'publishedAt' | 'title' | 'views' | 'searchViews' | 'browseViews' | 'minutesWatched' | 'averageViewPercentage' | 'likes' | 'subscribersGained';
-export type KindFilter = 'all' | 'longform' | 'short' | 'standalone';
+export type KindFilter = 'all' | 'longform' | 'short' | 'standalone' | 'reel';
 
 function isStandaloneShort(video: ChannelVideo): boolean {
   return video.kind === 'short' && video.fromLongform === 'standalone';
@@ -33,7 +33,9 @@ export function channelRows(videos: ChannelVideo[], filters: RowFilters, key: So
   const needle = filters.text.trim().toLocaleLowerCase();
   const matchesKind = (v: ChannelVideo) => filters.kind === 'standalone'
     ? isStandaloneShort(v)
-    : filters.kind === 'all' || v.kind === filters.kind;
+    : filters.kind === 'reel'
+      ? !!v.piece && (v.piece.endsWith('/Reels') || v.piece.includes('/Reels/'))
+      : filters.kind === 'all' || v.kind === filters.kind;
   const matches = (v: ChannelVideo) => matchesKind(v) && (filters.topic === 'all' || v.topic === filters.topic || v.topic2 === filters.topic) && (filters.angle === 'all' || v.angle === filters.angle || v.angle2 === filters.angle)
     && (!needle || `${rowName(v)} ${v.title} ${v.note}`.toLocaleLowerCase().includes(needle));
   const shown = videos.filter((v) => matches(v) || !!filters.keep?.has(v.id));

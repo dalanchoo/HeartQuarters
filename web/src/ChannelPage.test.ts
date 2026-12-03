@@ -34,7 +34,7 @@ it('shows a searchable list with the same filters as Overview and waits for a vi
   expect(html).toContain('role="separator"');
   expect(html).toMatch(/<nav[^>]+aria-label="Matching Videos"[^>]*>.*href="#Channel\/Video\/short"[^>]*>.*Short One.*<\/a>/);
   expect(html).toContain('Choose a video from the list.');
-  for (const label of ['Longform', 'Shorts', 'Standalone', 'All Topics', 'All Angles']) expect(html).toContain(`>${label}</option>`);
+  for (const label of ['Longform', 'Shorts', 'Standalone', 'Portrait Longform', 'All Topics', 'All Angles']) expect(html).toContain(`>${label}</option>`);
 });
 
 it('marks the selected video in the list and opens its details from a deep link', () => {

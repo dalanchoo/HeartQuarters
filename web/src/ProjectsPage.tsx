@@ -29,6 +29,7 @@ import { quotaUsedUp, units, useYoutubeQuota } from './youtubeQuota';
 import { VersionNotes } from './VersionNotes';
 import { DraftsSection } from './DraftsSection';
 import { YouTubeLinkBar, useYoutubeLink } from './YouTubeCard';
+import { SocialLinksSection } from './SocialLinksSection';
 import { YouTubeIcon } from './YouTubeOpenLink';
 import { VideoPreview } from './VideoPreview';
 import { PackagingChoice, PackagingCompare } from './PackagingCompare';
@@ -60,6 +61,7 @@ function canCleanUp(item: VideoOverview, cleanup: CleanupStatus['pieces']): bool
   return (cleanup[item.path]?.files ?? 0) > 0 || (item.kind === 'longform' && (cleanup[`${item.projectId}/Shorts`]?.files ?? 0) > 0);
 }
 function matchesFilter(item: VideoOverview, checks: Record<string, YoutubeChecks>, filter: Filter, cleanup: CleanupStatus['pieces'] = {}): boolean {
+  if (item.kind === 'reel' && !['all', 'not-exported', 'clean-up'].includes(filter)) return false;
   switch (filter) {
     case 'all': return true;
     case 'no-capcut': return !item.capcut;
@@ -380,7 +382,7 @@ function TreeItem({ node, selected, filter, search }: { node: ProjectNode; selec
   if (filter !== 'all' && !relevant.some((item) => matchesFilter(item, checks, filter, cleanup))) return null;
   const nodeMatches = matchesProjectSearch(node.id, node.title, search);
   if (search.trim() && !nodeMatches && !relevant.some(item => matchesFilter(item, checks, filter, cleanup) && matchesVideoSearch(item, search))) return null;
-  const shorts = node.kind !== 'short' ? items.filter((item) => item.projectId === node.id && item.kind === 'short' && matchesFilter(item, checks, filter, cleanup) && (nodeMatches || matchesVideoSearch(item, search))) : [];
+  const shorts = node.kind !== 'short' ? items.filter((item) => item.projectId === node.id && (item.kind === 'short' || item.kind === 'reel') && matchesFilter(item, checks, filter, cleanup) && (nodeMatches || matchesVideoSearch(item, search))) : [];
   if (node.children.length === 0 && shorts.length === 0) {
     return (
       <div className="tree-leaf">
@@ -543,7 +545,13 @@ function ProjectView({
                 onManaged={onManaged}
               />
             )}
-            <PieceGroup title="Reels" pieces={video.pieces.filter((p) => p.kind === 'reel')} onManaged={onManaged} />
+            {video.pieces
+              .filter((p) => p.kind === 'reel')
+              .map((p) => (
+                <Section key={p.path} name="portrait-longform" title="Portrait Longform" detail={pieceSummary(p)}>
+                  <PieceCard piece={p} plain onChanged={refresh} manage={{ path: p.path, onDone: onManaged }} />
+                </Section>
+              ))}
           </div>
         ))
       )}
@@ -916,6 +924,9 @@ function PieceCard({
           <PieceStatus path={piece.path} details />
           <YouTubeLinkBar piece={piece} link={link} />
         </details>
+      )}
+      {(piece.kind === 'short' || piece.kind === 'reel') && (
+        <SocialLinksSection piecePath={piece.path} enabled={plain || open} />
       )}
       {relatedWriting}
       {piece.kind !== 'reel' && <AboutVideoSection key={`about-${piece.path}`} piece={piece.path} />}
