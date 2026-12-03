@@ -20,12 +20,18 @@ const points = (n: number | null) => (n === null ? '–' : `${n > 0 ? '+' : ''}$
 type Analyses = ReturnType<typeof shortsAnalysis>;
 const Markdown = ({ children }: { children: string }) => <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{children}</ReactMarkdown></div>;
 const reportLabel = (report: SavedShortsReport) => `${report.name}${report.state === 'saved' ? '' : report.state === 'running' ? ' · Running' : ' · Incomplete'}`;
+/** What tells reports apart when they are closed: how much was compared, and who reviewed. */
+function reportFacts(report: SavedShortsReport): string {
+  const counts = /Compared (\d+) Strong and (\d+) Weak/.exec(report.recommendations ?? '');
+  const reviewers = ([['Claude', report.claude], ['ChatGPT', report.codex], ['Gemini', report.gemini]] as const).filter(([, text]) => text).map(([name]) => name);
+  return [counts && `${counts[1]} Strong, ${counts[2]} Weak`, reviewers.join(', ')].filter(Boolean).join(' · ');
+}
 
-function Report({ report, busy, onTrash, onDiscuss }: { report: SavedShortsReport; busy: boolean; onTrash: () => void; onDiscuss: () => void }) {
+function Report({ report, latest, busy, onTrash, onDiscuss }: { report: SavedShortsReport; latest: boolean; busy: boolean; onTrash: () => void; onDiscuss: () => void }) {
   return (
-    <details className="yt-section" open>
+    <details className="yt-section" open={latest || undefined}>
       <summary style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-        <span>Report {reportLabel(report)}</span>
+        <span>Report {reportLabel(report)} <span className="muted small-text">{reportFacts(report)}</span></span>
         <span className="yt-linkbar-row" style={{ marginLeft: 'auto' }}>
           <button type="button" disabled={busy || report.state === 'running'} onClick={(e) => { e.preventDefault(); onDiscuss(); }}>Discuss in Chat</button>
           <button type="button" className="danger-outline" disabled={busy || report.state === 'running'} onClick={(e) => { e.preventDefault(); onTrash(); }}>Move Report to Trash</button>
@@ -54,7 +60,6 @@ function Report({ report, busy, onTrash, onDiscuss }: { report: SavedShortsRepor
 
 function Analysis() {
   const [data, setData] = useState<Analyses | null>(null);
-  const [selected, setSelected] = useState('');
   const [history, setHistory] = useState<string | null>(null);
   const [plan, setPlan] = useRemembered<AnalysisPlan>('hq-shorts-plan', DEFAULT_PLAN, isPlan);
   const [size, setSize] = useRemembered<GroupSize>('hq-shorts-group', 40, (v): v is GroupSize => v === 20 || v === 40 || v === 'all');
@@ -63,7 +68,6 @@ function Analysis() {
   const [busy, setBusy] = useState(false);
   const job = data?.job;
   const working = job?.state === 'working';
-  const report = data?.reports.find((r) => r.name === selected) ?? data?.reports.find((r) => r.state !== 'incomplete') ?? data?.reports[0];
 
   const load = () => getJson<Analyses>('/api/channel/shorts-analysis').then(setData, (e: Error) => setError(e.message));
   useEffect(() => { void load(); }, []);
@@ -80,11 +84,11 @@ function Analysis() {
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
-  const start = () => act(async () => { await postJson('/api/channel/shorts-analysis', { plan, size }); setSelected(''); });
+  const start = () => act(async () => { await postJson('/api/channel/shorts-analysis', { plan, size }); });
   const saveHistory = () => act(async () => { await postJson('/api/channel/shorts-analysis/style-history', { text: history ?? '' }); setHistory(null); return 'Style history saved.'; });
   const trash = (name: string) => {
     if (!window.confirm(`Move this report to HeartQuarters Trash?\n\n${name}`)) return;
-    void act(async () => { await postJson('/api/channel/shorts-analysis/trash', { name }); setSelected(''); return 'Report moved to HeartQuarters Trash.'; });
+    void act(async () => { await postJson('/api/channel/shorts-analysis/trash', { name }); return 'Report moved to HeartQuarters Trash.'; });
   };
 
   const discuss = (name: string) => act(async () => {
@@ -96,13 +100,7 @@ function Analysis() {
   return (
     <section className="card" aria-label="What Separates Strong From Weak">
       <h2>What Separates Strong From Weak</h2>
-      {data.reports.length ? (
-        <div className="yt-linkbar-row">
-          <label>Saved Report <select value={report?.name ?? ''} onChange={(e) => { setSelected(e.target.value); setNotice(''); }}>
-            {data.reports.map((r) => <option key={r.name} value={r.name}>{reportLabel(r)}</option>)}
-          </select></label>
-        </div>
-      ) : <p className="muted">No saved reports yet.</p>}
+      {!data.reports.length && <p className="muted">No saved reports yet.</p>}
       <details className="yt-section" open={data.reports.length === 0 || working ? true : undefined}>
         <summary>New Report</summary>
         <p className="muted small-text">Each chosen AI compares the Strong and Weak Shorts on its own, then one combines their reviews and writes the summary. Nothing in your skills is changed.</p>
@@ -123,7 +121,9 @@ function Analysis() {
       {notice && <p className="muted small-text" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {job?.state === 'failed' && <p className="error" role="alert">The analysis failed: {job.error}</p>}
-      {report && <Report key={report.name} report={report} busy={busy} onTrash={() => trash(report.name)} onDiscuss={() => void discuss(report.name)} />}
+      {data.reports.map((r, i) => (
+        <Report key={r.name} report={r} latest={i === 0} busy={busy} onTrash={() => trash(r.name)} onDiscuss={() => void discuss(r.name)} />
+      ))}
     </section>
   );
 }
