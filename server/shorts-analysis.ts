@@ -19,7 +19,15 @@ import { makeFolder, readText, readable, writable, writeFile } from './safe-file
 import { reviewShorts, type ReviewedShort } from './shorts-review.js';
 
 const exec = promisify(execFile);
-const PER_GROUP = 20;
+/** How many of each group the AIs compare. */
+export type GroupSize = 20 | 40 | 'all';
+export const DEFAULT_GROUP: GroupSize = 40;
+
+export function parseGroupSize(raw: unknown): GroupSize {
+  if (raw === undefined || raw === null) return DEFAULT_GROUP;
+  if (raw === 20 || raw === 40 || raw === 'all') return raw;
+  throw new Error('Compare 20, 40 or all Shorts in each group.');
+}
 /** With fewer views than this, retention is mostly noise and something besides the content may be wrong. */
 export const MIN_VIEWS = 20;
 const FOLDER = '_HeartQuarters/Shorts Review';
@@ -75,12 +83,13 @@ const SOURCES: Sources = {
   still: openingStill,
 };
 
-export function chooseShorts(shorts: ReviewedShort[]): ReviewedShort[] {
+export function chooseShorts(shorts: ReviewedShort[], size: GroupSize = DEFAULT_GROUP): ReviewedShort[] {
+  const limit = size === 'all' ? shorts.length : size;
   const usable = shorts.filter((s) => s.piece && s.views >= MIN_VIEWS && s.viewsIndex !== null);
   const ranked = [...usable].sort((a, b) => b.viewsIndex! - a.viewsIndex!);
   return [
-    ...ranked.filter((s) => s.verdict === 'Strong').slice(0, PER_GROUP),
-    ...ranked.filter((s) => s.verdict === 'Weak').slice(-PER_GROUP),
+    ...ranked.filter((s) => s.verdict === 'Strong').slice(0, limit),
+    ...ranked.filter((s) => s.verdict === 'Weak').slice(-limit),
   ];
 }
 
@@ -182,11 +191,11 @@ function newReportFolder(): { name: string; relative: string } {
   }
 }
 
-export function startShortsAnalysis(plan: AnalysisPlan = DEFAULT_ANALYSIS_PLAN, sources: Sources = SOURCES) {
+export function startShortsAnalysis(plan: AnalysisPlan = DEFAULT_ANALYSIS_PLAN, sources: Sources = SOURCES, size: GroupSize = DEFAULT_GROUP) {
   if (current?.state === 'working') throw new Error('Shorts are already being analyzed.');
   const list = readChannelVideos();
   if (!list) throw new Error('Use Refresh YouTube Data to load your videos first.');
-  const chosen = chooseShorts(reviewShorts(list).shorts);
+  const chosen = chooseShorts(reviewShorts(list).shorts, size);
   if (!chosen.some((s) => s.verdict === 'Strong') || !chosen.some((s) => s.verdict === 'Weak')) throw new Error('There need to be both Strong and Weak Shorts to compare.');
   if (!config.videoProjectsDir) throw new Error('No Video Projects folder is configured.');
   const models = Object.fromEntries(Object.keys(FILES).map((ai) => [ai, plan.reviewers.includes(ai as AiId) ? 'waiting' : 'skipped'])) as Record<AiId, Step>;

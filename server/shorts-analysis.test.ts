@@ -35,7 +35,10 @@ describe('shorts analysis', () => {
   it('compares the best Strong with the worst Weak and leaves out barely seen Shorts', () => {
     const strong = Array.from({ length: 25 }, (_, i) => reviewed(`s${i}`, 'Strong', 2 + i));
     const weak = Array.from({ length: 25 }, (_, i) => reviewed(`w${i}`, 'Weak', 0.1 + i / 100));
-    const chosen = chooseShorts([...strong, ...weak, reviewed('unseen', 'Weak', 0.01, 5), reviewed('typical', 'Typical', 1)]);
+    const all = [...strong, ...weak, reviewed('unseen', 'Weak', 0.01, 5), reviewed('typical', 'Typical', 1)];
+    expect(chooseShorts(all)).toHaveLength(50);
+    expect(chooseShorts(all, 'all')).toHaveLength(50);
+    const chosen = chooseShorts(all, 20);
     expect(chosen).toHaveLength(40);
     expect(chosen[0].id).toBe('s24');
     expect(chosen.map((s) => s.id)).not.toContain('unseen');

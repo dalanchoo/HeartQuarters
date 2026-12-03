@@ -7,7 +7,7 @@ import { AnalysisPlanPicker, DEFAULT_PLAN, isPlan, type AnalysisPlan } from './A
 import { getJson, openInExplorer, postJson } from './api';
 import { rowName } from './channelRows';
 import type { ReviewedShort, ShortsReview } from '../../server/shorts-review';
-import type { SavedShortsReport, shortsAnalysis } from '../../server/shorts-analysis';
+import type { GroupSize, SavedShortsReport, shortsAnalysis } from '../../server/shorts-analysis';
 
 type SortKey = 'viewsIndex' | 'views' | 'percentViewed' | 'percentDiff' | 'seconds' | 'publishedAt';
 const COLUMNS: [SortKey, string][] = [
@@ -56,6 +56,7 @@ function Analysis() {
   const [selected, setSelected] = useState('');
   const [history, setHistory] = useState<string | null>(null);
   const [plan, setPlan] = useRemembered<AnalysisPlan>('hq-shorts-plan', DEFAULT_PLAN, isPlan);
+  const [size, setSize] = useRemembered<GroupSize>('hq-shorts-group', 40, (v): v is GroupSize => v === 20 || v === 40 || v === 'all');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -78,7 +79,7 @@ function Analysis() {
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
-  const start = () => act(async () => { await postJson('/api/channel/shorts-analysis', { plan }); setSelected(''); });
+  const start = () => act(async () => { await postJson('/api/channel/shorts-analysis', { plan, size }); setSelected(''); });
   const saveHistory = () => act(async () => { await postJson('/api/channel/shorts-analysis/style-history', { text: history ?? '' }); setHistory(null); return 'Style history saved.'; });
   const trash = (name: string) => {
     if (!window.confirm(`Move this report to HeartQuarters Trash?\n\n${name}`)) return;
@@ -98,9 +99,12 @@ function Analysis() {
       ) : <p className="muted">No saved reports yet.</p>}
       <details className="yt-section" open={data.reports.length === 0 || working ? true : undefined}>
         <summary>New Report</summary>
-        <p className="muted small-text">Each chosen AI compares up to 20 Strong and 20 Weak Shorts on its own, then one combines their reviews and writes the summary. Nothing in your skills is changed.</p>
+        <p className="muted small-text">Each chosen AI compares the Strong and Weak Shorts on its own, then one combines their reviews and writes the summary. Nothing in your skills is changed.</p>
         <div className="yt-linkbar-row">
           <AnalysisPlanPicker plan={plan} onChange={setPlan} />
+          <label className="small-text">Shorts in Each Group <select value={size} onChange={(e) => setSize(e.target.value === 'all' ? 'all' : Number(e.target.value) as GroupSize)}>
+            <option value={20}>20</option><option value={40}>40</option><option value="all">All</option>
+          </select></label>
           <button type="button" disabled={busy || working} onClick={() => void start()}>Generate New Report</button>
         </div>
         {job && working && <p role="status">{job.progress} <span className="muted">{AI_OPTIONS.filter((a) => job.models[a.id].match(/working|done|failed/)).map((a) => `${aiName(a.id)}: ${job.models[a.id]}`).join('; ')}</span></p>}
