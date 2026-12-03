@@ -101,8 +101,16 @@ function persist() {
   if (!file) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.tmp`;
-  fs.writeFileSync(temp, JSON.stringify(Object.fromEntries(allRuns())));
-  fs.renameSync(temp, file);
+  const data = JSON.stringify(Object.fromEntries(allRuns()));
+  fs.writeFileSync(temp, data);
+  try {
+    fs.renameSync(temp, file);
+  } catch (e) {
+    // Windows backup/antivirus tools can briefly lock conversations.json against renameSync.
+    if ((e as NodeJS.ErrnoException).code !== 'EPERM') throw e;
+    fs.writeFileSync(file, data);
+    fs.rmSync(temp, { force: true });
+  }
 }
 
 function load(key: string): ClaudeRun | null {
