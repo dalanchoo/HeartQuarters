@@ -27,7 +27,7 @@ interface Section {
   pieces: WritingSummary[];
 }
 
-// The selected piece is kept in the address: #Substack/My Journey/2022-02 â€“ Kinbaku
+// The selected piece is kept in the address: #Substack/My Journey/2022-02 – Kinbaku
 function pieceFromHash(): string | null {
   const rest = location.hash.slice(1).split('/').slice(1).join('/');
   return rest ? decodeURIComponent(rest) : null;
@@ -69,7 +69,7 @@ export function SubstackPage() {
           <button className="small" disabled={!sections} onClick={() => setCreating(true)}>+ New Writing</button>
         </div>
         {error && <p className="error">{error}</p>}
-        {!sections && !error && <p className="muted">Loadingâ€¦</p>}
+        {!sections && !error && <p className="muted">Loading…</p>}
         {sections?.map((s) => (
           // Closed until opened, like the Video Projects groups; the one holding the open writing starts open.
           <details key={s.section} className="sidebar-section" open={s.pieces.some((p) => p.id === selected) || undefined}>
@@ -85,7 +85,7 @@ export function SubstackPage() {
                 >
                   {p.date && <span className="num">{p.date}</span>}
                   <span className="title">{p.title}</span>
-                  {p.draftCount === 0 && <span className="muted" title="No drafts">â€“</span>}
+                  {p.draftCount === 0 && <span className="muted" title="No drafts">–</span>}
                 </a>
               ))}
             </div>
@@ -169,7 +169,7 @@ function NewWritingDialog({ sections, onClose, onCreated }: {
         {error && <p className="error" role="alert">{error}</p>}
         <div className="modal-actions">
           <button type="button" className="small" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="submit" disabled={busy || !title.trim() || !section}>{busy ? 'Creatingâ€¦' : 'Create'}</button>
+          <button type="submit" disabled={busy || !title.trim() || !section}>{busy ? 'Creating…' : 'Create'}</button>
         </div>
       </form>
     </dialog>
@@ -217,7 +217,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
   }, [id]);
 
   if (error) return <p className="error">{error}</p>;
-  if (!piece) return <p className="muted">Loadingâ€¦</p>;
+  if (!piece) return <p className="muted">Loading…</p>;
 
   const hasMedia = piece.videos.length > 0 || piece.images.length > 0;
   const hasDrafts = piece.drafts.length > 0 || piece.googleDocs.length > 0;
@@ -271,7 +271,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
               disabled={savingLink || !url.trim() || url.trim() === (piece.substackUrl ?? '')}
               onClick={() => void saveLink()}
             >
-              {savingLink ? 'Savingâ€¦' : piece.substackUrl ? 'Change Link' : 'Save Link'}
+              {savingLink ? 'Saving…' : piece.substackUrl ? 'Change Link' : 'Save Link'}
             </button>
             {piece.substackUrl && <SubstackOpenLink href={piece.substackUrl} />}
           </div>
@@ -310,7 +310,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
                 key={draft}
                 label="Draft"
                 reviewLabel="Substack Draft"
-                windowTitle={`Draft â€” ${piece.title}`}
+                windowTitle={`Draft — ${piece.title}`}
                 endpoint="/api/writing/draft"
                 idField="path"
                 documentId={draft}
@@ -320,7 +320,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
                 <div className="draft-actions">
                   <button className="small" onClick={() => openInExplorer('writing', draft)}>Select in Explorer</button>
                 </div>
-                <p className="muted small-text">Save keeps the editorâ€™s formatting. The first save also keeps the original Word file as a .docx.bak copy.</p>
+                <p className="muted small-text">Save keeps the editor’s formatting. The first save also keeps the original Word file as a .docx.bak copy.</p>
               </DocumentEditor>
             </>
           )}
@@ -341,7 +341,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
               Images and Videos{' '}
               <span className="muted">
                 {[piece.images.length && `${piece.images.length} ${piece.images.length === 1 ? 'image' : 'images'}`,
-                  piece.videos.length && `${piece.videos.length} ${piece.videos.length === 1 ? 'video' : 'videos'}`].filter(Boolean).join(' Â· ')}
+                  piece.videos.length && `${piece.videos.length} ${piece.videos.length === 1 ? 'video' : 'videos'}`].filter(Boolean).join(' · ')}
               </span>
             </summary>
             {piece.videos.length > 0 && (

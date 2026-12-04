@@ -136,10 +136,10 @@ export function useYoutubeLink(piece: Piece, longformProject?: string, enabled =
 }
 
 export function uploadingStatusText(job: UploadJob): string {
-  if (job.phase === 'waiting-thumbnail') return 'Video uploaded. Waiting for YouTube to finish processing before sending its thumbnailâ€¦ Please keep HeartQuarters running.';
-  if (job.total > 0 && job.sent >= job.total) return 'Video uploaded (100%). Finishing settings on YouTubeâ€¦ Please keep HeartQuarters running.';
+  if (job.phase === 'waiting-thumbnail') return 'Video uploaded. Waiting for YouTube to finish processing before sending its thumbnail… Please keep HeartQuarters running.';
+  if (job.total > 0 && job.sent >= job.total) return 'Video uploaded (100%). Finishing settings on YouTube… Please keep HeartQuarters running.';
   const pct = job.total > 0 ? Math.round((job.sent / job.total) * 100) : 0;
-  return `Uploading ${pct}%â€¦ Please keep HeartQuarters running.`;
+  return `Uploading ${pct}%… Please keep HeartQuarters running.`;
 }
 
 /** On the card's status line: the channel, the linked video, and the buttons that change the link. */
@@ -167,7 +167,7 @@ export function YouTubeLinkBar({ piece, link }: { piece: Piece; link: YoutubeLin
         </a>
       )}{' '}
       <button className="small" onClick={() => void action(link.refreshStatus)}>
-        Iâ€™ve Signed In
+        I’ve Signed In
       </button>
     </>
   );
@@ -210,7 +210,7 @@ export function YouTubeLinkBar({ piece, link }: { piece: Piece; link: YoutubeLin
         <>
           <div className="yt-linkbar-row">
             <span className="small-text">
-              Channel: <strong>{channel || 'Checkingâ€¦'}</strong>
+              Channel: <strong>{channel || 'Checking…'}</strong>
             </span>
             <input className="yt-link-input" value={url} disabled={job?.status === 'uploading'} onChange={(e) => setUrl(e.target.value)} placeholder="Paste the YouTube link if this video is already on YouTube" />
             <button
@@ -242,7 +242,7 @@ export function YouTubeLinkBar({ piece, link }: { piece: Piece; link: YoutubeLin
           )}
           {!status.captionAccess && (
             <p className="small-text">
-              To save playlists and captions, reconnect and grant Googleâ€™s additional permission. {signIn}
+              To save playlists and captions, reconnect and grant Google’s additional permission. {signIn}
             </p>
           )}
           {new Set(completed.map((j) => j.videoId)).size > 1 && <p className="error">More than one YouTube video was linked to this project before. Check the link above before pushing changes.</p>}
