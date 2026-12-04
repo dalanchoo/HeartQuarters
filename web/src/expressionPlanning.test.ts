@@ -41,6 +41,17 @@ describe('expression planning', () => {
     expect(filterSelectablePhotos(photos, [], { scope: 'all', category: '*', query: '', attributes: ['LookUp', 'FurrowedBrow'], excludeAttributes: ['RaisedBrow'] }).map(p => p.path)).toEqual(['a', 'c']);
     expect(filterSelectablePhotos(photos, [], { scope: 'all', category: 'Positive', query: '', includeSub: false })).toEqual([]);
   });
+  it('combines selected branches without duplicating photos and can omit sub-expressions', () => {
+    const photos = [
+      { path: 'a', name: 'One', category: 'Positive/Warmth', tags: [] },
+      { path: 'b', name: 'Two', category: 'Other', tags: [] },
+      { path: 'c', name: 'Three', category: 'Positive/Joy', tags: [] },
+    ];
+    const filter = { scope: 'all' as const, category: ['Positive', 'Positive/Warmth', 'Other'], query: '' };
+    expect(filterSelectablePhotos(photos, [], filter).map(p => p.path)).toEqual(['a', 'b', 'c']);
+    expect(filterSelectablePhotos(photos, [], { ...filter, includeSub: false }).map(p => p.path)).toEqual(['a', 'b']);
+    expect(filterSelectablePhotos(photos, [], { ...filter, category: [] })).toEqual(photos);
+  });
   it('keeps the selected photo open if updated tags remove it from filtered results', () => {
     const first = { path: 'a', name: 'First', category: 'C', tags: [] };
     const second = { path: 'b', name: 'Second', category: 'C', tags: [] };

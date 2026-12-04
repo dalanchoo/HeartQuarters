@@ -43,11 +43,12 @@ export function suggestedCategories(categories: ExpressionCategory[]): Expressio
     .sort((a, b) => a.ownCount - b.ownCount || a.name.localeCompare(b.name)).slice(0, 12);
 }
 
-export function filterSelectablePhotos(photos: ExpressionPhoto[], stars: string[], filter: { scope: 'starred' | 'all'; category: string; query: string; attributes?: string[]; excludeAttributes?: string[]; includeSub?: boolean }): ExpressionPhoto[] {
+export function filterSelectablePhotos(photos: ExpressionPhoto[], stars: string[], filter: { scope: 'starred' | 'all'; category: string | string[]; query: string; attributes?: string[]; excludeAttributes?: string[]; includeSub?: boolean }): ExpressionPhoto[] {
   const normalize = (value: string) => value.toLocaleLowerCase().replace(/[^a-z0-9]+/g, '').replace(/lookingoffcamera/g, 'lookoffcamera').replace(/lookingatcamera/g, 'lookatcamera');
   const term = normalize(filter.query); const starred = new Set(stars);
   const hasAttribute = (photo: ExpressionPhoto, attribute: string) => photo.tags.some(tag => !tag.disconfirmed && tag.tag.toLowerCase() === attribute.toLowerCase());
-  return photos.filter(photo => (filter.scope === 'all' || starred.has(photo.path)) && (filter.attributes ?? []).every(attribute => !attribute || hasAttribute(photo, attribute)) && (filter.excludeAttributes ?? []).every(attribute => !attribute || !hasAttribute(photo, attribute)) && (filter.category === '*' || photo.category === filter.category || (filter.includeSub !== false && photo.category.startsWith(filter.category + '/'))) && normalize([photo.name, photo.category, ...photo.tags.filter(t => !t.disconfirmed).map(t => t.tag)].join(' ')).includes(term));
+  const categories = Array.isArray(filter.category) ? filter.category : [filter.category];
+  return photos.filter(photo => (filter.scope === 'all' || starred.has(photo.path)) && (filter.attributes ?? []).every(attribute => !attribute || hasAttribute(photo, attribute)) && (filter.excludeAttributes ?? []).every(attribute => !attribute || !hasAttribute(photo, attribute)) && (!categories.length || categories.some(category => category === '*' || photo.category === category || (filter.includeSub !== false && photo.category.startsWith(category + '/')))) && (!term || normalize([photo.name, photo.category, ...photo.tags.filter(t => !t.disconfirmed).map(t => t.tag)].join(' ')).includes(term)));
 }
 
 /** Keep the open photo by its path even if its updated tags remove it from the current results. */

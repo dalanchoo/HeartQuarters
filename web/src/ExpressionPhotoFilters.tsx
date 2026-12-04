@@ -19,6 +19,7 @@ export function selectedAttributes(filters: PhotoFilters): AttributeSelection {
 
 export function ExpressionPhotoFilters({ categories, filters, onChange }: { categories: ExpressionCategory[]; filters: PhotoFilters; onChange: (filters: PhotoFilters) => void }) {
   const categoryOptions = categories.filter(c => c.path).map(c => ({ value: c.path, label: c.path.split('/').join(' > ') }));
+  if (filters.category === '') categoryOptions.unshift({ value: '', label: 'Selected Categories' });
   const groups = [
     ['Framing', FRAMING_TAGS, 'framing'],
     ['Pose', POSE_TAGS, 'pose'],

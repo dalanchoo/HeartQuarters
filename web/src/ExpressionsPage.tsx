@@ -14,19 +14,20 @@ import {
 import { AI_OPTIONS, aiName, useRemembered } from './AiChoice';
 import type { AiId } from './api';
 import { CopyButton } from './PackagingDoc';
-import { filterCategoryOptions, filterSelectablePhotos, openPhotoSelection, generationCategories, generationCategoryOnSwitch, readReferences, readyCandidateCount, saveReferences, readChosenLikeness, saveChosenLikeness } from './expressionPlanning';
+import { openPhotoSelection, generationCategories, generationCategoryOnSwitch, readReferences, readyCandidateCount, saveReferences, readChosenLikeness, saveChosenLikeness } from './expressionPlanning';
 import { CategoryPicker } from './CategoryPicker';
-import { emptyPhotoFilters, ExpressionPhotoFilters, selectedAttributes } from './ExpressionPhotoFilters';
+import { ExpressionCategoryTree } from './ExpressionCategoryTree';
+import { emptyLibraryFilters, ExpressionLibraryFilters, filterLibraryPhotos } from './ExpressionLibraryFilters';
 import { ExpressionCandidates, ExpressionGenerator, LikenessPicker } from './ExpressionGenerator';
 import { ExpressionShotList, type ViewerSteps } from './ExpressionShotList';
 import { ExpressionInbox } from './ExpressionInbox';
 import { clampZoom, fitScale, originalSizePercent, snapOriginalSize, zoomAfterResize } from './expressionZoom';
-import { isAiExpression, isMotionExpression, matchesExpressionOrigin, matchesMotionFilter } from '../../server/expression-origin';
+import { isAiExpression, isMotionExpression } from '../../server/expression-origin';
 import { allThreeAIsAgreed, groupExpressionAttributes, threeAiDisagreements } from './expressionAttributes';
 import { expressionCategoryNames, reviewExpressionFolder, type FolderReviewMode } from './expressionFolderReview';
 import { FRAMING_TAGS, MORPHOLOGY_TAGS, POSE_TAGS } from '../../server/expression-attribute-vocabulary';
-import { matchesMarkFilter, matchesRatingFilter, ratingSearchWords, type Rating, type RatingChoice } from './expressionRating';
-import { PhotoMarkFilters, PhotoMarks } from './PhotoMarks';
+import type { Rating } from './expressionRating';
+import { PhotoMarks } from './PhotoMarks';
 
 const isAiList = (v: unknown): v is AiId[] => Array.isArray(v) && v.every(x => x === 'claude' || x === 'codex' || x === 'gemini');
 
@@ -47,14 +48,6 @@ function goTo(category: string) {
   location.hash = category ? `#Expressions/${encodeURIComponent(category)}` : '#Expressions';
 }
 
-/** A photo matches when every search word appears in its name, category or tags. */
-function matches(photo: ExpressionPhoto, searchWords: string[]): boolean {
-  const { matches: ratingMatches, rest: words } = ratingSearchWords(photo, searchWords);
-  if (!ratingMatches) return false;
-  const haystack = [photo.name, photo.category, ...photo.tags.filter(t => !t.disconfirmed).map((t) => t.tag)].join(' ').toLowerCase();
-  return words.every((w) => haystack.includes(w));
-}
-
 export function ExpressionsPage() {
   const [index, setIndex] = useState<ExpressionIndex | null>(null);
   const [photosLoaded, setPhotosLoaded] = useState(false);
@@ -65,15 +58,8 @@ export function ExpressionsPage() {
   const [generationCategory, setGenerationCategory] = useState('');
   const [readyCount, setReadyCount] = useState<number | null>(null);
   const [includeSub, setIncludeSub] = useState(true);
-  const [query, setQuery] = useState('');
-  // The Reference, Star and rating buttons above the Library: each one that is on narrows the photos shown.
-  const [markFilter, setMarkFilter] = useState<{ starred: boolean; reference: boolean; ratings: RatingChoice[] }>({ starred: false, reference: false, ratings: [] });
-  const [libraryFilters, setLibraryFilters] = useState(emptyPhotoFilters);
-  const [reviewFolders, setReviewFolders] = useState<FolderReviewMode | 'all'>('all');
-  const [origin, setOrigin] = useState<'all' | 'real' | 'ai'>('all');
-  const [motionFilter, setMotionFilter] = useState<'all' | 'motion' | 'still'>('all');
-  const [assessmentFilter, setAssessmentFilter] = useState<'all' | 'three-ais' | 'not-three-ais'>('all');
-  const [conflictsOnly, setConflictsOnly] = useState(false);
+  const [libraryFilters, setLibraryFilters] = useState(emptyLibraryFilters);
+  const { reviewFolders } = libraryFilters;
   const [open, setOpen] = useState<string | null>(null); // The photo path stays stable when filters change.
   const [preview, setPreview] = useState<{ photo: ExpressionPhoto; imageUrl?: string; note?: string; steps?: ViewerSteps } | null>(null);
   const [inbox, setInbox] = useState<ExpressionPhoto[]>([]);
@@ -249,30 +235,12 @@ export function ExpressionsPage() {
     () => new Map(index?.categories.map((c) => [c.path, c]) ?? []),
     [index],
   );
-  const children = useMemo(() => {
-    const map = new Map<string, ExpressionCategory[]>();
-    for (const c of index?.categories ?? []) {
-      if (c.parent === null) continue;
-      map.set(c.parent, [...(map.get(c.parent) ?? []), c]);
-    }
-    return map;
-  }, [index]);
-
   const categoryNames = useMemo(() => expressionCategoryNames(index?.categories ?? []), [index]);
   const current = byPath.get(selected) ?? byPath.get('');
-  // The search box narrows the list of expressions on the left, like the Photo Category dropdown (a match keeps its parents).
-  const treeVisible = useMemo(() => {
-    if (!index || !query.trim()) return null;
-    const options = index.categories.filter(c => c.path).map(c => ({ value: c.path, label: c.path.split('/').join(' > ') }));
-    const visible = new Set<string>();
-    for (const option of filterCategoryOptions(options, query)) { const parts = option.value.split('/'); for (let i = 1; i <= parts.length; i++) visible.add(parts.slice(0, i).join('/')); }
-    return visible;
-  }, [index, query]);
   const shown = useMemo(() => {
     if (!index || !current) return [];
-    const pickedAttributes = selectedAttributes(libraryFilters);
-    return filterSelectablePhotos(index.photos, [], { scope: 'all', category: current.path || '*', includeSub, query: '', attributes: pickedAttributes.include, excludeAttributes: pickedAttributes.exclude }).filter(p => (keptInView.includes(p.path) || (matchesMarkFilter(p.path, markFilter, references, likeness) && matchesRatingFilter(p, markFilter.ratings))) && matchesExpressionOrigin(p, origin) && matchesMotionFilter(p, motionFilter) && (assessmentFilter === 'all' || (assessmentFilter === 'three-ais' ? !!p.assessedByThreeAIs : !p.assessedByThreeAIs)) && (!conflictsOnly || threeAiDisagreements(p).length > 0) && (reviewFolders === 'all' || reviewExpressionFolder(p, categoryNames, reviewFolders) !== null));
-  }, [index, current, includeSub, origin, motionFilter, assessmentFilter, conflictsOnly, markFilter, references, likeness, keptInView, libraryFilters, reviewFolders, categoryNames]);
+    return filterLibraryPhotos(index.photos, libraryFilters, current.path ? [current.path] : [], includeSub, references, likeness, categoryNames, keptInView);
+  }, [index, current, includeSub, libraryFilters, references, likeness, categoryNames, keptInView]);
 
   const expressionNames = useMemo(() => [...new Set((index?.categories ?? []).filter(c => c.path).map(c => c.name))].sort((a, b) => a.localeCompare(b)), [index]);
   const gridActions = useRef<GridActions>(null as unknown as GridActions);
@@ -298,7 +266,7 @@ export function ExpressionsPage() {
   for (let c: ExpressionCategory | undefined = current; c; c = c.parent === null ? undefined : byPath.get(c.parent)) {
     crumbs.unshift(c);
   }
-  const subs = children.get(current.path) ?? [];
+  const hasSubcategories = index.categories.some(category => category.parent === current.path);
   const availableCategories = generationCategories(index.categories);
   const generationSelection = availableCategories.find(c => c.path === generationCategory);
   const switchTab = (tab: 'library' | 'generation' | 'shots' | 'inbox') => {
@@ -309,14 +277,7 @@ export function ExpressionsPage() {
   return (
     <div className="split">
       <aside className="sidebar" hidden={activeTab !== 'library'}>
-        <input
-          className="search"
-          type="search"
-          placeholder="Search expressions, e.g. fear"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <CategoryTree path="" childrenOf={children} byPath={byPath} selected={current.path} visible={treeVisible} />
+        <ExpressionCategoryTree categories={index.categories} selected={current.path ? [current.path] : []} onChoose={goTo} />
       </aside>
       {activeTab === 'library' && <SidebarResizer />}
 
@@ -367,7 +328,7 @@ export function ExpressionsPage() {
               <button className="small" onClick={() => openInExplorer('expressions', current.path)}>
                 Open Folder
               </button>
-              {subs.length > 0 && (
+              {hasSubcategories && (
                 <label className="muted small-label">
                   <input type="checkbox" checked={includeSub} onChange={(e) => setIncludeSub(e.target.checked)} />
                   Include sub-expressions
@@ -376,18 +337,13 @@ export function ExpressionsPage() {
             </div>
           </div>
         </div>
-        <div className="generation-photo-filters expression-library-filters">
-          <div className="photo-mark-filter-field"><span>Show Only</span><PhotoMarkFilters {...markFilter} onChange={next => { setMarkFilter(next); setKeptInView([]); setOpen(null); }} /></div>
-          <ExpressionPhotoFilters categories={index.categories} filters={{ ...libraryFilters, category: current.path || '*' }} onChange={next => { if (next.category !== (current.path || '*')) goTo(next.category === '*' ? '' : next.category); setLibraryFilters(next); setOpen(null); }} />
-          <label>Photo Type <select value={origin} onChange={e => { setOrigin(e.target.value as 'all' | 'real' | 'ai'); setOpen(null); }}><option value="all">All Photos</option><option value="real">Real / Unmarked Photos</option><option value="ai">AI Photos</option></select></label>
-          <label>Motion Image <select value={motionFilter} onChange={e => { setMotionFilter(e.target.value as 'all' | 'motion' | 'still'); setOpen(null); }}><option value="all">All Photos</option><option value="motion">Motion Images Only</option><option value="still">Still Photos Only</option></select></label>
-          <label>Assessment <select value={assessmentFilter} onChange={e => { setAssessmentFilter(e.target.value as 'all' | 'three-ais' | 'not-three-ais'); setOpen(null); }}><option value="all">All Photos</option><option value="three-ais">Assessed by All Three AIs</option><option value="not-three-ais">Not Assessed by All Three AIs</option></select></label>
-        </div>
-        <div className="expression-review-row">
-          <label className="expression-review-filter">Folder Review <select value={reviewFolders} onChange={e => { const value = e.target.value as FolderReviewMode | 'all'; setReviewFolders(value); setOpen(null); if (value !== 'all') goTo(''); }}><option value="all">All Photos</option><option value="missing">Folder Expression Not Among Guesses</option><option value="higher">Another Expression Has a Higher Score</option></select></label>
-          <label className="small-label"><input type="checkbox" checked={conflictsOnly} onChange={e => { setConflictsOnly(e.target.checked); setOpen(null); }} /> 3-AI Disconfirmed / Removed</label>
-        </div>
-        {reviewFolders !== 'all' && <p className="muted">{reviewFolders === 'missing' ? 'Shows photos with recorded expression guesses, but none matching the folder. Photos without expression guesses are not included.' : 'Shows photos where the folder expression and another expression have scores, and the other score is higher. Photos without comparable scores are not included.'} Other filters still apply. AI guesses can be wrong.</p>}
+        <ExpressionLibraryFilters categories={index.categories} filters={{ ...libraryFilters, attributes: { ...libraryFilters.attributes, category: current.path || '*' } }} onChange={next => {
+          if (next.attributes.category !== (current.path || '*')) goTo(next.attributes.category === '*' ? '' : next.attributes.category);
+          if (next.reviewFolders !== 'all' && next.reviewFolders !== reviewFolders) goTo('');
+          if (next.marks !== libraryFilters.marks) setKeptInView([]);
+          setLibraryFilters(next);
+          setOpen(null);
+        }} />
         {referenceError && <p className="error">{referenceError}</p>}
         <p className="muted">
           {photosLoaded ? `${shown.length} photo${shown.length === 1 ? '' : 's'}` : `${current.totalCount} photo${current.totalCount === 1 ? '' : 's'}`}
@@ -469,59 +425,6 @@ const LibraryGrid = memo(function LibraryGrid({ photos: shown, reviewFolders, ca
         </div>
   );
 });
-
-function CategoryTree({
-  path,
-  childrenOf,
-  byPath,
-  selected,
-  visible,
-}: {
-  path: string;
-  childrenOf: Map<string, ExpressionCategory[]>;
-  byPath: Map<string, ExpressionCategory>;
-  selected: string;
-  visible: Set<string> | null;
-}) {
-  const node = byPath.get(path);
-  if (!node || (visible && path && !visible.has(path))) return null;
-  const kids = childrenOf.get(path) ?? [];
-  const link = (
-    <a
-      href="#"
-      className={`project-link ${path === selected ? 'active' : ''}`}
-      onClick={(e) => {
-        e.preventDefault();
-        goTo(path);
-      }}
-    >
-      <span className="title">{node.name}</span>
-      <span className="muted">{node.totalCount}</span>
-    </a>
-  );
-  if (path === '') {
-    return (
-      <div>
-        {link}
-        {kids.map((k) => (
-          <CategoryTree key={k.path} path={k.path} childrenOf={childrenOf} byPath={byPath} selected={selected} visible={visible} />
-        ))}
-      </div>
-    );
-  }
-  if (kids.length === 0) return <div className="tree-leaf">{link}</div>;
-  const isOpen = visible !== null || selected === path || selected.startsWith(path + '/');
-  return (
-    <details className="tree-node" open={isOpen}>
-      <summary>{link}</summary>
-      <div className="tree-children">
-        {kids.map((k) => (
-          <CategoryTree key={k.path} path={k.path} childrenOf={childrenOf} byPath={byPath} selected={selected} visible={visible} />
-        ))}
-      </div>
-    </details>
-  );
-}
 
 function PhotoActions({ photo, rootDir, categories, onChanged }: {
   photo: ExpressionPhoto; rootDir: string; categories: ExpressionCategory[]; onChanged: (message: string) => void;
