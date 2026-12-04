@@ -44,11 +44,13 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
   const [error, setError] = useState<string | null>(null);
   // A failed Make or Regenerate shows its message under that short's buttons, not at the top.
   const [makeError, setMakeError] = useState<{ id: string; message: string } | null>(null);
-  // The AI for direct clips, notes, and making each short.
+  // The AI for direct clips and notes about the list.
   const [ai, setAi] = useAiFor('shorts');
+  // The AI for making each short, regenerating it, and notes on that short.
+  const [makeAi, setMakeAi] = useAiFor('shorts-make');
   // Which AIs propose recut shorts independently, and which one makes the final pick.
   const [recutAiPlan, setRecutAiPlan] = useRemembered<AnalysisPlan>('hq-recut-shorts-plan', DEFAULT_PLAN, isPlan);
-  const noCapCut = ai === 'gemini';
+  const noCapCut = makeAi === 'gemini';
 
   const fail = (e: Error) => setError(e.message);
   const saveSeq = useRef(0);
@@ -141,9 +143,9 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
     }
   };
   const stop = (job: string) => postJson('/api/shorts/stop', { video, job }).then(refresh, fail);
-  const send = (job: string, text: string, files: string[]) => {
+  const send = (job: string, text: string, files: string[], targetAi: AiId = ai) => {
     setError(null);
-    postJson('/api/shorts/note', { video, job, text, ai, files }).then(refresh, fail);
+    postJson('/api/shorts/note', { video, job, text, ai: targetAi, files }).then(refresh, fail);
   };
   const save = (shorts: PlannedShort[], rejected: PlannedShort[]) => {
     setError(null);
@@ -171,7 +173,7 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
     setError(null);
     setMakeError(null);
     setMaking(s.id);
-    postJson(`/api/shorts/${how}`, { video, id: s.id, draft: source, ai, strategy })
+    postJson(`/api/shorts/${how}`, { video, id: s.id, draft: source, ai: makeAi, strategy })
       .then(
         () => {
           onChanged?.();
@@ -197,7 +199,8 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
         making={making === s.id}
         makeError={makeError?.id === s.id ? makeError.message : null}
         canMake={!!source && !making && !noCapCut}
-        ai={ai}
+        ai={makeAi}
+        onAiChange={setMakeAi}
         onChange={(next) => put(list.map((x) => (x.id === s.id ? next : x)))}
         onDelete={() => put(list.filter((x) => x.id !== s.id))}
         onMove={() => {
@@ -211,7 +214,7 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
         }}
         onMake={() => make(s)}
         onRegenerate={() => make(s, 'regenerate')}
-        onSend={(text, files) => send(`short-${s.id}`, text, files)}
+        onSend={(text, files) => send(`short-${s.id}`, text, files, makeAi)}
         onStop={() => stop(`short-${s.id}`)}
       />
     );
@@ -221,7 +224,7 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
     <div className="card shorts-plan" ref={root}>
       <div className="shorts-proposal-controls">
         <div className="shorts-direct-ai">
-          <AiSelect value={ai} onChange={setAi} label="AI" title="Which AI proposes direct shorts, answers notes and makes each short" />
+          <AiSelect value={ai} onChange={setAi} label="AI" title="Which AI proposes direct shorts and answers notes about the list" />
         </div>
         {proposingDirect ? (
           <button className="shorts-direct-button" onClick={() => stop('shorts')}>Stop Direct Shorts</button>
@@ -389,6 +392,7 @@ function ShortCard({
   makeError,
   canMake,
   ai,
+  onAiChange,
   onChange,
   onDelete,
   onMove,
@@ -406,6 +410,7 @@ function ShortCard({
   makeError: string | null;
   canMake: boolean;
   ai: AiId;
+  onAiChange: (ai: AiId) => void;
   onChange: (next: PlannedShort) => void;
   onDelete: () => void;
   onMove: () => void;
@@ -538,7 +543,14 @@ function ShortCard({
           <div className="short-buttons">
             {!made && (
               <>
-                <button disabled={!canMake} onClick={onMake} title={ai === 'gemini' ? "Gemini can't build CapCut projects. Choose Claude or ChatGPT at the top of this card." : undefined}>
+                <AiSelect
+                  value={ai}
+                  onChange={onAiChange}
+                  disabled={{ gemini: "Gemini can't build CapCut projects. Choose Claude or ChatGPT." }}
+                  label="AI"
+                  title="Which AI makes this short and answers notes"
+                />
+                <button disabled={!canMake} onClick={onMake} title={ai === 'gemini' ? "Gemini can't build CapCut projects. Choose Claude or ChatGPT." : undefined}>
                   {making ? 'Copying the CapCut Project…' : 'Make This Short'}
                 </button>
                 <button className="small" onClick={onMove}>
@@ -550,16 +562,25 @@ function ShortCard({
               </>
             )}
             {made && build?.status !== 'running' && (
-              <button
-                disabled={!canMake}
-                onClick={() =>
-                  confirm(
-                    `Throw away "${short.made}" and make it again from a fresh copy of the longform? Anything you changed in that CapCut project is lost from the project, and its conversation starts over. The old folder and CapCut project go to the HeartQuarters Trash folder.`,
-                  ) && onRegenerate()
-                }
-              >
-                {making ? 'Copying the CapCut Project…' : 'Regenerate'}
-              </button>
+              <>
+                <AiSelect
+                  value={ai}
+                  onChange={onAiChange}
+                  disabled={{ gemini: "Gemini can't build CapCut projects. Choose Claude or ChatGPT." }}
+                  label="AI"
+                  title="Which AI makes this short and answers notes"
+                />
+                <button
+                  disabled={!canMake}
+                  onClick={() =>
+                    confirm(
+                      `Throw away "${short.made}" and make it again from a fresh copy of the longform? Anything you changed in that CapCut project is lost from the project, and its conversation starts over. The old folder and CapCut project go to the HeartQuarters Trash folder.`,
+                    ) && onRegenerate()
+                  }
+                >
+                  {making ? 'Copying the CapCut Project…' : 'Regenerate'}
+                </button>
+              </>
             )}
           </div>
           {makeError && <ErrorNote message={makeError} />}
