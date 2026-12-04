@@ -1,70 +1,217 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-04T12:00:00Z",
+  "generatedAt": "2026-12-04T04:00:00Z",
   "title": "Design System: HeartQuarters",
   "extensions": {
     "colorMeta": {
-      "warm-paper": { "role": "neutral", "displayName": "Warm Paper" },
-      "card-white": { "role": "neutral", "displayName": "Card White" },
-      "ink": { "role": "neutral", "displayName": "Ink" },
-      "pencil-grey": { "role": "neutral", "displayName": "Pencil Grey" },
-      "rule-line": { "role": "neutral", "displayName": "Rule Line" },
-      "heart-rose": { "role": "primary", "displayName": "Heart Rose" },
-      "rose-wash": { "role": "primary", "displayName": "Rose Wash" },
-      "done-green": { "role": "status", "displayName": "Done Green" },
-      "stop-red": { "role": "status", "displayName": "Stop Red" },
-      "tool-face": { "role": "secondary", "displayName": "Tool Face" },
-      "tool-face-hover": { "role": "secondary", "displayName": "Tool Face Hover" },
-      "tool-edge": { "role": "secondary", "displayName": "Tool Edge" },
-      "tool-navy": { "role": "secondary", "displayName": "Tool Navy" },
-      "focus-blue": { "role": "secondary", "displayName": "Focus Blue" }
+      "charcoal": {
+        "role": "neutral",
+        "displayName": "Charcoal"
+      },
+      "charcoal-raised": {
+        "role": "neutral",
+        "displayName": "Charcoal Raised"
+      },
+      "film-black": {
+        "role": "neutral",
+        "displayName": "Film Black"
+      },
+      "sheet-grey": {
+        "role": "neutral",
+        "displayName": "Sheet Grey"
+      },
+      "print-white": {
+        "role": "neutral",
+        "displayName": "Print White"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted"
+      },
+      "rule-line": {
+        "role": "neutral",
+        "displayName": "Rule Line"
+      },
+      "frame-text": {
+        "role": "neutral",
+        "displayName": "Frame Text"
+      },
+      "frame-muted": {
+        "role": "neutral",
+        "displayName": "Frame Muted"
+      },
+      "grease-red": {
+        "role": "primary",
+        "displayName": "Grease Red"
+      },
+      "red-wash": {
+        "role": "primary",
+        "displayName": "Red Wash"
+      },
+      "safelight-amber": {
+        "role": "secondary",
+        "displayName": "Safelight Amber"
+      },
+      "link-blue": {
+        "role": "secondary",
+        "displayName": "Link Blue"
+      },
+      "control-edge": {
+        "role": "neutral",
+        "displayName": "Control Edge"
+      },
+      "done-green": {
+        "role": "status",
+        "displayName": "Done Green"
+      },
+      "stop-red": {
+        "role": "status",
+        "displayName": "Stop Red"
+      },
+      "focus-blue": {
+        "role": "secondary",
+        "displayName": "Focus Blue"
+      }
     },
     "shadows": [
-      { "name": "floating", "value": "0 2px 8px rgba(0,0,0,0.12)", "purpose": "Pop-up messages and menus." },
-      { "name": "dialog", "value": "0 6px 18px #0002", "purpose": "Modal windows." }
+      {
+        "name": "floating",
+        "value": "0 2px 8px rgba(0,0,0,0.12)",
+        "purpose": "Pop-up messages and menus."
+      },
+      {
+        "name": "dialog",
+        "value": "0 6px 18px #0002",
+        "purpose": "Modal windows."
+      }
     ],
     "motion": [
-      { "name": "control-state", "value": "0.12s", "purpose": "Button and dropdown colour, border and press changes." }
+      {
+        "name": "control-state",
+        "value": "0.12s",
+        "purpose": "Control colour and border changes."
+      },
+      {
+        "name": "grease-ring",
+        "value": "0.28s ease-out",
+        "purpose": "The red ring drawing on around a chosen project or film frame; off with reduced motion."
+      }
     ],
-    "breakpoints": [ { "name": "narrow", "value": "800px" } ]
+    "breakpoints": []
   },
   "components": [
-    { "name": "Button", "kind": "button", "refersTo": "button", "description": "The main action of a section, or anything that starts a job or changes Drive.",
+    {
+      "name": "Film Strip",
+      "kind": "custom",
+      "refersTo": "film-strip",
+      "description": "Packaging versions and drafts as thumbnails on film; the chosen one ringed red.",
+      "html": "<div class=\"ds-film\"><button class=\"ds-frame on\" aria-pressed=\"true\"><span class=\"ds-pic\"></span><span class=\"ds-lab\">V01</span></button><button class=\"ds-frame\"><span class=\"ds-pic\"></span><span class=\"ds-lab\">D01</span></button><button class=\"ds-frame\"><span class=\"ds-pic\"></span><span class=\"ds-lab\">D02</span></button></div>",
+      "css": ".ds-film{display:flex;flex-wrap:wrap;width:fit-content;gap:.7rem .55rem;padding:.55rem .6rem .4rem;background:#1a1c20;border-radius:4px}.ds-frame{all:unset;display:flex;flex-direction:column;align-items:center;gap:.2rem;cursor:pointer}.ds-pic{display:block;width:7.5rem;aspect-ratio:16/9;background:#5d6168;border-radius:2px}.ds-frame:hover .ds-pic{outline:2px solid #8a8e95;outline-offset:2px}.ds-frame.on .ds-pic{outline:3px solid #d2412f;outline-offset:3px;border-radius:10px}.ds-frame:focus-visible{outline:3px solid #508ee2;outline-offset:2px}.ds-lab{color:#e3a23b;font:700 .78rem 'Segoe UI',system-ui,sans-serif;letter-spacing:.03em}"
+    },
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "A section's main action, or choosing one of a group.",
       "html": "<button class=\"ds-btn\">Make Drafts</button>",
-      "css": ".ds-btn{font:600 0.9rem 'Segoe UI',system-ui,sans-serif;min-height:24px;padding:0.1rem 0.75rem;border-radius:7px;border:1px solid #b5bdc9;background:#edf1f7;color:#273b58;cursor:pointer;transition:background-color .12s,border-color .12s}.ds-btn:hover{border-color:#7595c3;background:#dce8f8;color:#183f75}.ds-btn:focus-visible{outline:3px solid #508ee2;outline-offset:2px}" },
-    { "name": "Chosen Button", "kind": "button", "refersTo": "button-chosen", "description": "The chosen one of a group.",
-      "html": "<button class=\"ds-btn-chosen\" aria-pressed=\"true\">V01</button>",
-      "css": ".ds-btn-chosen{font:600 0.9rem 'Segoe UI',system-ui,sans-serif;min-height:24px;padding:0.1rem 0.75rem;border-radius:7px;border:1px solid #b5476b;background:#f6e6ec;color:#b5476b;cursor:pointer}.ds-btn-chosen:focus-visible{outline:3px solid #508ee2;outline-offset:2px}" },
-    { "name": "Clickable Text", "kind": "custom", "description": "Secondary actions such as opening a folder or a small edit.",
-      "html": "<button class=\"ds-text-action\">Open Video Folder</button>",
-      "css": ".ds-text-action{font:600 0.9rem 'Segoe UI',system-ui,sans-serif;background:none;border:0;padding:0;color:#273b58;cursor:pointer;transition:color .12s}.ds-text-action:hover{color:#b5476b}.ds-text-action:focus-visible{outline:3px solid #508ee2;outline-offset:2px;border-radius:4px}" },
-    { "name": "Text Input", "kind": "input", "refersTo": "text-input", "description": "Text boxes in the app font.",
-      "html": "<input class=\"ds-input\" placeholder=\"Project name or saved title\">",
-      "css": ".ds-input{font:400 1rem 'Segoe UI',system-ui,sans-serif;padding:0.4rem 0.55rem;border:1px solid #e4e1db;border-radius:6px;background:#fff;color:#1f1d1a}.ds-input:focus{outline:2px solid #f6e6ec;border-color:#b5476b}" },
-    { "name": "Top Tabs", "kind": "nav", "refersTo": "nav-tab-active", "description": "Page tabs in the top bar.",
-      "html": "<nav class=\"ds-nav\"><a href=\"#\">Channel</a><a href=\"#\" class=\"active\">Video Projects</a><a href=\"#\">Substack</a></nav>",
-      "css": ".ds-nav{display:flex;gap:0.1rem;font:400 14px 'Segoe UI',system-ui,sans-serif}.ds-nav a{padding:0.35rem 0.48rem;border-radius:6px;color:#1f1d1a;text-decoration:none}.ds-nav a:hover{background:#f6f5f2}.ds-nav a.active{background:#f6e6ec;color:#b5476b;font-weight:600}" },
-    { "name": "Card With Section", "kind": "card", "refersTo": "card", "description": "A white card holding a collapsible section.",
-      "html": "<div class=\"ds-card\"><details class=\"ds-section\" open><summary>Drafts <span class=\"ds-muted\">10 drafts · Dec 2</span></summary><p>Section content.</p></details></div>",
-      "css": ".ds-card{background:#fff;border:1px solid #e4e1db;border-radius:10px;padding:0.6rem 0.85rem;font:400 0.9rem 'Segoe UI',system-ui,sans-serif;color:#1f1d1a}.ds-section{border:1px solid #e4e1db;border-radius:8px;padding:0.6rem 0.8rem}.ds-section>summary{cursor:pointer;font-weight:600}.ds-muted{color:#77726a;font-weight:400;margin-left:0.4rem}" },
-    { "name": "Status Pill", "kind": "chip", "description": "Small status tag.",
-      "html": "<span class=\"ds-pill\">Linked</span>",
-      "css": ".ds-pill{display:inline-block;border-radius:5px;padding:0.1rem 0.35rem;font:700 0.72rem 'Segoe UI',system-ui,sans-serif;background:#e0f3e6;color:#21673d}" }
+      "css": ".ds-btn{font:600 .9rem 'Segoe UI',system-ui,sans-serif;min-height:24px;padding:.1rem .75rem;border-radius:7px;border:1px solid #c4c2bd;background:#fff;color:#23262b;cursor:pointer;transition:background-color .12s,border-color .12s}.ds-btn:hover{border-color:#23262b;background:#f6f5f3}.ds-btn:active{background:#e6e4e0}.ds-btn:focus-visible{outline:3px solid #508ee2;outline-offset:2px}"
+    },
+    {
+      "name": "Clickable Text",
+      "kind": "custom",
+      "refersTo": "text-action",
+      "description": "Everything that isn't a main action: open, rename, edit, clone; delete in red.",
+      "html": "<button class=\"ds-txt\">Open Video Folder</button> <button class=\"ds-txt del\">Delete Video</button>",
+      "css": ".ds-txt{font:600 .9rem 'Segoe UI',system-ui,sans-serif;background:none;border:0;padding:.1rem .3rem;color:#34567a;cursor:pointer;transition:color .12s}.ds-txt:hover{color:#d2412f}.ds-txt.del{color:#b3261e}.ds-txt.del:hover{color:#7a1812}.ds-txt:focus-visible{outline:3px solid #508ee2;outline-offset:2px;border-radius:4px}"
+    },
+    {
+      "name": "Top Bar",
+      "kind": "nav",
+      "refersTo": "top-bar",
+      "description": "Charcoal frame with page tabs; the active tab underlined red.",
+      "html": "<nav class=\"ds-top\"><b>HeartQuarters</b><a href=\"#\">Channel</a><a href=\"#\" class=\"on\">Video Projects</a><a href=\"#\">Substack</a></nav>",
+      "css": ".ds-top{display:flex;align-items:center;gap:.4rem;background:#23262b;padding:.6rem .9rem;font:400 14px 'Segoe UI',system-ui,sans-serif}.ds-top b{color:#fff;margin-right:.6rem}.ds-top a{color:#e9e8e4;text-decoration:none;padding:.35rem .48rem;border-radius:6px}.ds-top a:hover{background:#3a3d44;color:#fff}.ds-top a.on{color:#fff;font-weight:600;border-radius:0;box-shadow:inset 0 -3px 0 #d2412f}"
+    },
+    {
+      "name": "Project List Row",
+      "kind": "nav",
+      "refersTo": "project-list",
+      "description": "Charcoal list; the open project ringed red.",
+      "html": "<div class=\"ds-list\"><a class=\"ds-row\">022 Worth Telling Them</a><a class=\"ds-row on\">023 SDAM &amp; Grief</a></div>",
+      "css": ".ds-list{background:#2d3036;padding:.4rem;width:16rem;font:400 14px 'Segoe UI',system-ui,sans-serif}.ds-row{display:block;padding:.13rem .5rem;border-radius:6px;color:#e9e8e4}.ds-row:hover{background:#3a3d44}.ds-row.on{border-radius:12px;box-shadow:0 0 0 2px #d2412f}"
+    },
+    {
+      "name": "Card With Section",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "A white card on the grey sheet holding a collapsible section.",
+      "html": "<div class=\"ds-sheet\"><div class=\"ds-card\"><details class=\"ds-sec\" open><summary>Drafts <span class=\"ds-m\">(10)</span></summary><p>Section content.</p></details></div></div>",
+      "css": ".ds-sheet{background:#ecebe8;padding:1rem}.ds-card{background:#fff;border:1px solid #d9d7d2;border-radius:10px;padding:.6rem .85rem;font:400 .9rem 'Segoe UI',system-ui,sans-serif;color:#1f2125}.ds-sec{border:1px solid #d9d7d2;border-radius:8px;padding:.6rem .8rem}.ds-sec>summary{cursor:pointer;font-weight:600}.ds-m{color:#6b6f76;font-weight:400}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "text-input",
+      "description": "Text boxes in the app font.",
+      "html": "<input class=\"ds-in\" placeholder=\"Project name or saved title\">",
+      "css": ".ds-in{font:400 1rem 'Segoe UI',system-ui,sans-serif;padding:.4rem .55rem;border:1px solid #d9d7d2;border-radius:6px;background:#fff;color:#1f2125}.ds-in:focus{outline:2px solid #fbe9e5;border-color:#d2412f}"
+    }
   ],
   "narrative": {
-    "northStar": "The Studio Workbench",
+    "northStar": "The Contact Sheet",
+    "overview": "HeartQuarters is laid out like a photographer's contact sheet: John's work sits in frames, and his choices are ringed in red grease pencil. A charcoal frame holds a neutral grey sheet with white panels; versions and drafts appear as thumbnails on near-black film with amber frame labels. It is a working tool for long desktop sessions, so the world lends colour, the film strip and the red ring, never the layout.",
     "keyCharacteristics": [
-      "Warm paper background, white cards, thin warm-grey borders.",
-      "Dense: small gaps, readable 0.9rem text, little empty space.",
-      "Rose accent only for the chosen, active or current thing.",
-      "Collapsible sections with the ▶ / ▼ triangle and grey counts in the heading.",
-      "Title Case for labels, buttons and headings."
+      "Charcoal frame around a neutral grey sheet with white panels.",
+      "Packaging versions and drafts shown as thumbnails on a film strip.",
+      "Whatever is chosen or open is ringed in grease-pencil red.",
+      "Flat controls; most actions are clickable text, few are buttons.",
+      "Compact, Title Case, collapsible sections with the ▶ / ▼ triangle."
     ],
     "rules": [
-      { "name": "The One Rose Rule", "body": "Heart Rose means \"this one is chosen or active\". It is never used for decoration, headings or plain emphasis.", "section": "colors" },
-      { "name": "The Readable Row Rule", "body": "Main content in tables and lists stays around 0.9rem. Small text is for hints only.", "section": "typography" },
-      { "name": "The Title Case Rule", "body": "Labels, buttons and section headings use Title Case. Explanatory sentences use normal sentence case.", "section": "typography" },
-      { "name": "The Flat Desk Rule", "body": "Nothing that holds content casts a shadow. Only things floating above the page do.", "section": "elevation" }
+      {
+        "name": "The Grease Pencil Rule",
+        "body": "Red means \"this one is chosen or open\", and it is drawn as a ring or outline around the thing, never as a block of colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Frame Rule",
+        "body": "Charcoal belongs only to the frame (top bar, project list) and the film strip. Content always sits on the grey sheet and white panels.",
+        "section": "colors"
+      },
+      {
+        "name": "The Title Case Rule",
+        "body": "Labels, buttons and section headings use Title Case. Explanatory sentences use sentence case.",
+        "section": "typography"
+      },
+      {
+        "name": "The Readable Row Rule",
+        "body": "Main content in tables and lists stays around 0.9rem.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Sheet Rule",
+        "body": "Nothing on the sheet casts a shadow. State is shown by colour, border and the red ring.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do put a page's content on white cards on the grey sheet, like Video Projects.",
+      "Do show packaging versions and drafts with FilmStrip, never as a row of version buttons.",
+      "Do ring the chosen or open thing in Grease Red.",
+      "Do use clickable text for everything except a section's main action and choosing one of a group; Delete is red text.",
+      "Do use <details className=\"yt-section\"> with the triangle for anything collapsible, counts and dates in Muted after the title."
+    ],
+    "donts": [
+      "Don't fill large areas with Grease Red or use it for headings or decoration.",
+      "Don't use charcoal for content areas; it belongs to the frame and the film strip.",
+      "Don't add shadows to panels, sections, tables or buttons.",
+      "Don't put a stripe down one side of a box; use a full border and a tint.",
+      "Don't imitate materials (fake grain, hand-drawn wobble on the ring, sprocket holes).",
+      "Don't build a collapsible area from a button with ▶/▼ inside it."
     ]
   }
 }
