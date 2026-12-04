@@ -111,7 +111,7 @@ function Analysis() {
           </select></label>
           <button type="button" disabled={busy || working} onClick={() => void start()}>Generate New Report</button>
         </div>
-        {job && working && <p role="status">{job.progress} <span className="muted">{AI_OPTIONS.filter((a) => job.models[a.id].match(/working|done|failed/)).map((a) => `${aiName(a.id)}: ${job.models[a.id]}`).join('; ')}</span></p>}
+        {job && working && <p role="status" className="in-progress">{job.progress} <span className="muted">{AI_OPTIONS.filter((a) => job.models[a.id].match(/working|done|failed/)).map((a) => `${aiName(a.id)}: ${job.models[a.id]}`).join('; ')}</span></p>}
       </details>
       <details className="yt-section">
         <summary>Style History <span className="muted">when the look of your Shorts changed</span></summary>

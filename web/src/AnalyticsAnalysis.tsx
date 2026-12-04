@@ -162,7 +162,7 @@ export function AnalyticsAnalysis({ piece, videoId, linkedReportId, refresh = 0,
     {error && <p className="error" role="alert">{error}</p>}
     {runs.map((run, index) => <details className="yt-section" key={run.id} open={index === 0 ? true : undefined}>
       <summary style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-        <span>{channel ? 'Report' : `Analysis ${runs.length - index}`} · Snapshot {reportSnapshot} {run.job?.state === 'working' ? '· Running' : run.recommendations ? '· Complete' : '· Incomplete'}</span>
+        <span>{channel ? 'Report' : `Analysis ${runs.length - index}`} · Snapshot {reportSnapshot} {run.job?.state === 'working' ? <span className="in-progress">Running</span> : run.recommendations ? '· Complete' : '· Incomplete'}</span>
         <span className="yt-linkbar-row" style={{ marginLeft: 'auto' }}>
           {channel && <button type="button" className="danger-outline" disabled={!report || report.state === 'running' || starting || trashing} onClick={event => { event.stopPropagation(); void trashReport(); }}>
             {trashing ? 'Moving Report…' : 'Move Report to Trash'}

@@ -10,6 +10,7 @@
   --charcoal: #23262b;
   --charcoal-2: #2d3036;
   --amber: #e3a23b;
+  --amber-text: #8a5a0a;
   --ok: #2f7d4f;
   --bad: #b3261e;
   font-family: 'Segoe UI', system-ui, sans-serif;
@@ -105,7 +106,7 @@ select::picker-icon { display: none; }
                                 transition: transform 0.15s; display: inline-block; }
 .short-card[open] > summary::before { transform: rotate(90deg); }
 .short-card-title { font-weight: 600; }
-.short-status { color: var(--accent); }
+.short-status.short-made { color: var(--ok); }
 .short-card-body { padding: 0.5rem 0 0.5rem 1.4rem; }
 .short-fields { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-bottom: 0.4rem; }
 .short-fields label, .short-length { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.8rem; color: var(--muted); }
@@ -854,7 +855,13 @@ button.danger-outline:hover:not(:disabled) { border-color: var(--bad); color: va
 .analysis-plan label { display: inline-flex; align-items: center; gap: 0.2rem; }
 .ai-with-button { display: inline-flex; align-items: center; gap: 0.5rem; margin-left: auto; }
 .ai-select-label { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
-.brief-working { font-weight: 600; }
+.brief-working { font-weight: 600; color: var(--amber-text); }
+.brief-working::marker { color: var(--amber); }
+/* Work in progress (DESIGN.md): an amber dot before dark-amber text, readable on white. */
+.in-progress { color: var(--amber-text); font-weight: 600; }
+.in-progress::before { content: ''; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.35em; border-radius: 50%; background: var(--amber); vertical-align: 0.08em; animation: in-progress-pulse 1.6s ease-in-out infinite; }
+@keyframes in-progress-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .in-progress::before { animation: none; } }
 .brief-done { color: var(--ok); }
 .brief-failed { color: var(--bad); }
 .brief-skipped, .brief-waiting { color: var(--muted); }

@@ -477,7 +477,7 @@ function ShortCard({
           {short.score !== undefined && ` · score ${short.score}`}
           {nearMiss && short.reason && ` · ${short.reason}`}
         </span>
-        {status && <span className="short-status small-text">{status}</span>}
+        {status && <span className={`short-status small-text ${making || build?.status === 'running' ? 'in-progress' : build?.status === 'failed' ? 'error' : 'short-made'}`}>{status}</span>}
       </summary>
       {open && (
         <div className="short-card-body">

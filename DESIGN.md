@@ -15,6 +15,7 @@ colors:
   grease-red: "#d2412f"
   red-wash: "#fbe9e5"
   safelight-amber: "#e3a23b"
+  amber-text: "#8a5a0a"
   link-blue: "#34567a"
   control-edge: "#c4c2bd"
   done-green: "#2f7d4f"
@@ -144,7 +145,7 @@ A neutral photographic palette: charcoal and film black for the frame, grey and 
 - **Red Wash** (`red-wash`): the faint background behind a chosen button or option, always with a Grease Red border and text.
 
 ### Secondary
-- **Safelight Amber** (`safelight-amber`): frame labels on the film strip (V01, D03). Reserved for "work in progress" marks as well (not built yet).
+- **Safelight Amber** (`safelight-amber`): frame labels on the film strip (V01, D03), and the dot or bullet that marks work in progress. **Amber Text** (`amber-text`) is the readable dark amber for in-progress words on white.
 - **Link Blue** (`link-blue`): clickable text.
 - **Focus Blue** (`focus-blue`): the 3px keyboard focus outline.
 
@@ -246,6 +247,9 @@ Print White, 1px Rule Line border, 6px radius, the app font. Focus turns the bor
 
 ### Tables
 `channel-table`: plain-text headings on Sheet Grey that stick to the top, 1px row dividers, numbers right-aligned in tabular figures. Sortable headings are a borderless control with ▼/▲, Grease Red on hover.
+
+### Work in Progress
+Anything an AI or a job is doing right now: a Short's "AI is working…" or "copying the CapCut project…", a brief step that is working, a running analysis or Shorts review. Amber Text in 600 weight, led by a small Safelight Amber dot that pulses gently (still when reduced motion is on); in a list, the bullet itself turns amber. In code `className="in-progress"`. Finished is Done Green and failed is Stop Red, so a status reads amber, then green or red.
 
 ### Notices
 Error, next-step and upload-hint boxes have a full 1px border and a tinted background (red, amber, blue), never a stripe down one side.
