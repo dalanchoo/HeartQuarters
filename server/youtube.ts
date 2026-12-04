@@ -21,17 +21,37 @@ export const MAX_THUMBNAIL_BYTES = 50_000_000;
 export interface UploadInput { piece: string; video: string; cover: string; version?: string; subtitle?: string; language?: string; playlistIds?: string[]; title: string; description: string; tags: string[]; privacy: 'private' | 'unlisted' | 'public'; publishAt?: string | null; madeForKids: boolean; synthetic: boolean }
 export interface UploadJob { id: string; piece: string; video: string; status: 'uploading' | 'done' | 'failed' | 'unknown' | 'checked'; sent: number; total: number; createdAt?: string; phase?: 'waiting-thumbnail'; videoId?: string; error?: string; warning?: string; subtitleStatus?: 'uploading' | 'sent' | 'error'; subtitleError?: string; /** The captions file last sent, and whether it added a track or replaced one. */ subtitleFile?: string; subtitleAction?: 'added' | 'replaced'; playlistResults?: { id: string; status: 'added' | 'error'; error?: string }[] }
 const jobs = new Map<string, UploadJob>();
+const fileCache = new Map<string, { mtimeMs: number; ctimeMs: number; size: number; job: UploadJob }>();
 const jobsDir = () => process.env.HQ_YOUTUBE_JOBS_DIR ?? path.join(appDir, 'data', 'youtube-uploads');
-function record(job: UploadJob) { fs.mkdirSync(jobsDir(), { recursive: true }); writeFileSafely(path.join(jobsDir(), `${job.id}.json`), JSON.stringify(job, null, 2)); }
+function record(job: UploadJob) {
+  fs.mkdirSync(jobsDir(), { recursive: true });
+  const file = path.join(jobsDir(), `${job.id}.json`);
+  writeFileSafely(file, JSON.stringify(job, null, 2));
+  fileCache.delete(file);
+}
+function readUploadRecord(file: string, st: fs.Stats): UploadJob | null {
+  const cached = fileCache.get(file);
+  if (cached && cached.mtimeMs === st.mtimeMs && cached.ctimeMs === st.ctimeMs && cached.size === st.size) {
+    return { ...cached.job };
+  }
+  try {
+    const job = JSON.parse(fs.readFileSync(file, 'utf8')) as UploadJob;
+    fileCache.set(file, { mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, size: st.size, job });
+    return { ...job };
+  } catch {
+    return null;
+  }
+}
 export function uploadsFor(piece: string): UploadJob[] {
-  if (!fs.existsSync(jobsDir())) return [];
-  const entries = fs.readdirSync(jobsDir()).filter((f) => /^[\da-f-]+\.json$/i.test(f)).flatMap((f) => {
+  const dir = jobsDir();
+  if (!fs.existsSync(dir)) return [];
+  const entries = fs.readdirSync(dir).filter((f) => /^[\da-f-]+\.json$/i.test(f)).flatMap((f) => {
     try {
-      const file = path.join(jobsDir(), f);
-      const j = JSON.parse(fs.readFileSync(file, 'utf8')) as UploadJob;
-      if (j.piece !== piece) return [];
-      const mtime = fs.statSync(file).mtimeMs;
-      const order = j.createdAt ? Date.parse(j.createdAt) || mtime : mtime;
+      const file = path.join(dir, f);
+      const st = fs.statSync(file);
+      const j = readUploadRecord(file, st);
+      if (!j || j.piece !== piece) return [];
+      const order = j.createdAt ? Date.parse(j.createdAt) || st.mtimeMs : st.mtimeMs;
       const live = jobs.get(j.id); if (live) return [{ job: live, order }];
       if (j.status === 'uploading') { j.status = j.videoId ? 'done' : 'unknown'; if (j.videoId) j.warning = 'The upload completed, but the remaining steps may have been interrupted. Check YouTube Studio.'; }
       if (j.subtitleStatus === 'uploading') { j.subtitleStatus = 'error'; j.subtitleError = 'HeartQuarters restarted while sending subtitles'; }
@@ -42,13 +62,15 @@ export function uploadsFor(piece: string): UploadJob[] {
 }
 /** Every finished upload or link: the project piece folder and its YouTube video id, oldest first. */
 export function linkedVideos(): { piece: string; videoId: string }[] {
-  if (!fs.existsSync(jobsDir())) return [];
-  return fs.readdirSync(jobsDir()).filter((f) => /^[\da-f-]+\.json$/i.test(f)).flatMap((f) => {
+  const dir = jobsDir();
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((f) => /^[\da-f-]+\.json$/i.test(f)).flatMap((f) => {
     try {
-      const file = path.join(jobsDir(), f);
-      const j = JSON.parse(fs.readFileSync(file, 'utf8')) as UploadJob;
-      if (j.status !== 'done' || !j.videoId) return [];
-      return [{ piece: j.piece, videoId: j.videoId, order: (j.createdAt ? Date.parse(j.createdAt) : NaN) || fs.statSync(file).mtimeMs }];
+      const file = path.join(dir, f);
+      const st = fs.statSync(file);
+      const j = readUploadRecord(file, st);
+      if (!j || j.status !== 'done' || !j.videoId) return [];
+      return [{ piece: j.piece, videoId: j.videoId, order: (j.createdAt ? Date.parse(j.createdAt) : NaN) || st.mtimeMs }];
     } catch { return []; }
   }).sort((a, b) => a.order - b.order).map(({ piece, videoId }) => ({ piece, videoId }));
 }
@@ -98,6 +120,7 @@ export function moveUploadRecords(oldFolder: string, newFolder: string): number 
     if (!job.createdAt) job.createdAt = new Date(fs.statSync(file).mtimeMs).toISOString();
     fix(job);
     writeFileSafely(file, JSON.stringify(job, null, 2));
+    fileCache.delete(file);
     changed++;
   }
   return changed;
