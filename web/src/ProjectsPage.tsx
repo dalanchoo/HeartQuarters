@@ -2,8 +2,10 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode,
 import { SidebarResizer } from './SidebarResizer';
 import {
   copyText,
+  fileStamp,
   formatSize,
   getJson,
+  thumbUrl,
   openInExplorer,
   postJson,
   replaceHash,
@@ -630,11 +632,16 @@ function versionLabel(name: string): string {
 }
 
 // Versions are always V01, V02...: a new one takes the next number, and none is ever renamed.
+/** A version's thumbnail: its Thumbnail\Thumbnail.png (or .jpg), else its first picture, else nothing. */
+export function versionThumbnail(version: Piece['versions'][number]) {
+  return version.covers.find((c) => /(^|[\\/])Thumbnail[\\/]Thumbnail\.(png|jpe?g|webp)$/i.test(c.path)) ?? version.covers[0];
+}
+
 function NewPackagingVersion({ piece, source, onCreated }: { piece: Piece; source: { name: string; path: string }; onCreated: (name: string) => void }) {
   const next = `V${String(Math.max(0, ...piece.versions.map((v) => Number(/^V(\d+)/i.exec(v.name)?.[1] ?? 0))) + 1).padStart(2, '0')}`;
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   return <>
-    <button className="small" disabled={busy} title={`Copies everything in ${source.name} into a new version, ${next}. Its Notes.md will say it isn't on YouTube yet.`} onClick={async () => { setBusy(true); setError(''); try {
+    <button className="text-action" disabled={busy} title={`Copies everything in ${source.name} into a new version, ${next}. Its Notes.md will say it isn't on YouTube yet.`} onClick={async () => { setBusy(true); setError(''); try {
       const result = await postJson<{ name: string }>('/api/packaging/copy-version', { piece: piece.path, source: source.path }); onCreated(result.name);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } }}>{busy ? 'Copying…' : `Clone ${versionLabel(source.name)}`}</button>
     {error && <p className="error">{error}</p>}
@@ -645,7 +652,7 @@ function DeletePackagingVersion({ piece, version, locked, onChanged }: { piece: 
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const isDraft = /^D\d+/i.test(version.name);
   return <>
-    <button className="small danger-outline" disabled={busy || locked} onClick={async () => {
+    <button className="text-action delete-action" disabled={busy || locked} onClick={async () => {
       if (!window.confirm(`Delete packaging ${isDraft ? 'draft' : 'version'} ${version.name}? It moves to HeartQuarters Trash with all its files. The video and the other versions stay.`)) return;
       setBusy(true); setError(''); try { await postJson('/api/packaging/trash-version', { piece: piece.path, source: version.path }); onChanged(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
     }}>{busy ? 'Deleting…' : isDraft ? 'Delete Draft' : 'Delete Version'}</button>
@@ -956,15 +963,19 @@ function PieceCard({
             {!version && <div><p className="muted">No packaging yet.</p><button onClick={() => { void postJson<{ name: string; path: string }>('/api/packaging/first-version', { piece: piece.path }).then(result => { setVersionName(result.name); setUnlocked(result.path); onChanged?.(); }, e => window.alert(e instanceof Error ? e.message : String(e))); }}>Create V01</button></div>}
             {version && (() => {
               const isDraft = isDraftVersion(version.name);
+              // Versions and drafts as a contact sheet: each thumbnail a frame on the film, the chosen one ringed in red.
               const versionButtons = (items: typeof piece.versions) => (
-                <div className="versions">
-                  {items.map((v) => (
-                    <div key={v.path} className="version-choice">
-                      <button className={`version small ${v.name === version.name ? 'active' : ''}`} onClick={() => { if (v.name === version.name) return; if (!allowVersionChange()) return; setCompareDirty(false); setVersionName(v.name); setUnlocked(null); }}>
-                        {versionLabel(v.name)}
+                <div className="film-strip">
+                  {items.map((v) => {
+                    const thumb = versionThumbnail(v);
+                    const chosen = v.name === version.name;
+                    return (
+                      <button key={v.path} className={`film-frame${chosen ? ' active' : ''}`} aria-pressed={chosen} title={`Show ${versionLabel(v.name)}`} onClick={() => { if (chosen) return; if (!allowVersionChange()) return; setCompareDirty(false); setVersionName(v.name); setUnlocked(null); }}>
+                        {thumb ? <img src={thumbUrl('projects', thumb.path, 240, fileStamp(thumb))} alt="" loading="lazy" /> : <span className="film-empty">No Thumbnail</span>}
+                        <span className="film-label">{versionLabel(v.name)}</span>
                       </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               );
               return (

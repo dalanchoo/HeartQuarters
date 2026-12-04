@@ -14,7 +14,7 @@ export function ManageButtons({ path, onDone, what = 'Video' }: { path: string; 
       <button className="text-action" onClick={() => setMode('rename')}>
         Rename {what}
       </button>
-      <button className="small danger-outline" onClick={() => setMode('delete')}>
+      <button className="text-action delete-action" onClick={() => setMode('delete')}>
         Delete {what}
       </button>
       {mode && <ManageDialog mode={mode} path={path} onDone={onDone} onClose={() => setMode(null)} />}
