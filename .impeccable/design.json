@@ -20,7 +20,6 @@
       "focus-blue": { "role": "secondary", "displayName": "Focus Blue" }
     },
     "shadows": [
-      { "name": "raised-button", "value": "0 2px 0 #a8b1bf, 0 3px 6px #182b4618", "purpose": "Buttons at rest; being phased out." },
       { "name": "floating", "value": "0 2px 8px rgba(0,0,0,0.12)", "purpose": "Pop-up messages and menus." },
       { "name": "dialog", "value": "0 6px 18px #0002", "purpose": "Modal windows." }
     ],

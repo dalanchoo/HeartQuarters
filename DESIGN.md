@@ -162,10 +162,9 @@ Content sits on white cards (margin-bottom 0.6rem) with collapsible sections ins
 
 ## Elevation & Depth
 
-The workbench is flat. Cards, sections, tables and the sidebar have no shadow; depth comes from white cards on Warm Paper and thin Rule Line borders. Shadows appear only on things that float (menus, pop-up messages, dialogs) and, today, on buttons.
+The workbench is flat. Cards, sections, tables, the sidebar and buttons have no shadow; depth comes from white cards on Warm Paper and thin Rule Line borders. Shadows appear only on things that float (menus, pop-up messages, dialogs).
 
 ### Shadow Vocabulary
-- **Raised button** (`0 2px 0 #a8b1bf, 0 3px 6px #182b4618`): buttons and dropdowns at rest; the button moves down 2px and loses the shadow when pressed. Being phased out (see Components).
 - **Floating** (`0 2px 8px rgba(0,0,0,0.12)`): small pop-up messages and menus.
 - **Dialog** (`0 6px 18px #0002`): modal windows.
 
@@ -181,18 +180,19 @@ Gently rounded throughout. Small tags and step markers 4px, fields and links 6px
 ### Clickable Text (new direction, John, 2026-12-04)
 John finds the app has too many buttons. Going forward, many actions become plain clickable text instead of buttons.
 - **Look:** text in Tool Navy, no box, no border. On hover it turns Heart Rose and shows the pointer. Keyboard focus shows the Focus Blue outline.
-- **Use it for:** secondary and everyday actions, especially opening things (Open Video Folder, Open CapCut, Open V01 Folder), small edits (Edit, Rename), and links between pages.
-- **Keep a button for:** the main action of a section, actions that start a job or change Drive (Make Drafts, Generate, Delete), and choosing one of a group.
+- **The rule (John, 2026-12-04):** a button is only for the one main thing a section exists to do (Make Drafts, Generate, Create V01) and for choosing one of a group (V01, V02). Everything else is clickable text: opening things, Rename, Edit, Clone, and Delete.
+- **Delete is red clickable text** (Stop Red, darker on hover). It still asks for confirmation before it does anything.
+- **One look per row:** actions sitting together in a row share the same look, so a row never mixes buttons and text without a reason from the rule above.
 - It is still a real `<button>` (or link) in the code, styled as text, so the keyboard and screen readers treat it correctly.
 
 ### Buttons
-- **Character:** solid tools you press. Under the new direction they become flatter.
+- **Character:** flat tools (John, 2026-12-04): no shadow and no press movement. The blue-grey face and border are what make a button read as a button.
 - **Shape:** 7px radius, 24px minimum height, padding 0.1rem 0.75rem, 600 weight, 0.9rem.
 - **Default:** Tool Face background, Tool Navy text, Tool Edge border.
-- **Hover / Press / Focus:** Tool Face Hover with a bluer border; pressing moves it down. Focus is a 3px Focus Blue outline.
+- **Hover / Press / Focus:** hover turns Tool Face Hover with a bluer border; pressing darkens it a step further (#cbdcf3). Focus is a 3px Focus Blue outline.
 - **Chosen (one of a group):** Rose Wash background, Heart Rose text and border.
-- **Disabled:** half opacity, no shadow.
-- **Direction:** drop the raised shadow and press movement over time; keep the blue-grey face and border so buttons still read as buttons.
+- **Disabled:** half opacity.
+- **AI send buttons** keep their own tinted faces (orange Claude, green Codex, blue Gemini), also flat.
 
 ### Dropdowns
 Native `<select>` styled to match buttons, with a small navy triangle on the right.
@@ -219,9 +219,10 @@ Small rounded tags (5px radius, 0.72rem, 700 weight) with a soft tinted backgrou
 ### Do:
 - **Do** put a page's content on a white card on the Warm Paper page, like Video Projects.
 - **Do** use `<details className="yt-section">` with a triangle for anything collapsible, counts and dates in grey after the title.
-- **Do** use clickable text (Tool Navy, Heart Rose on hover) for secondary actions such as opening folders and small edits.
+- **Do** use clickable text (Tool Navy, Heart Rose on hover) for everything except a section's main action and choosing one of a group; Delete is red clickable text.
 - **Do** show the chosen one of a group in Rose Wash with Heart Rose text and border.
 - **Do** keep tables at about 0.9rem with sticky headings and wrapping text.
+- **Do** keep buttons and dropdowns flat: colour and border show state, never a shadow.
 
 ### Don't:
 - **Don't** put a button on every action; a row of buttons is a sign some should be clickable text.
