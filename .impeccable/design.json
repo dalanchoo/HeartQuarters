@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T12:00:00Z",
+  "title": "Design System: HeartQuarters",
+  "extensions": {
+    "colorMeta": {
+      "warm-paper": { "role": "neutral", "displayName": "Warm Paper" },
+      "card-white": { "role": "neutral", "displayName": "Card White" },
+      "ink": { "role": "neutral", "displayName": "Ink" },
+      "pencil-grey": { "role": "neutral", "displayName": "Pencil Grey" },
+      "rule-line": { "role": "neutral", "displayName": "Rule Line" },
+      "heart-rose": { "role": "primary", "displayName": "Heart Rose" },
+      "rose-wash": { "role": "primary", "displayName": "Rose Wash" },
+      "done-green": { "role": "status", "displayName": "Done Green" },
+      "stop-red": { "role": "status", "displayName": "Stop Red" },
+      "tool-face": { "role": "secondary", "displayName": "Tool Face" },
+      "tool-face-hover": { "role": "secondary", "displayName": "Tool Face Hover" },
+      "tool-edge": { "role": "secondary", "displayName": "Tool Edge" },
+      "tool-navy": { "role": "secondary", "displayName": "Tool Navy" },
+      "focus-blue": { "role": "secondary", "displayName": "Focus Blue" }
+    },
+    "shadows": [
+      { "name": "raised-button", "value": "0 2px 0 #a8b1bf, 0 3px 6px #182b4618", "purpose": "Buttons at rest; being phased out." },
+      { "name": "floating", "value": "0 2px 8px rgba(0,0,0,0.12)", "purpose": "Pop-up messages and menus." },
+      { "name": "dialog", "value": "0 6px 18px #0002", "purpose": "Modal windows." }
+    ],
+    "motion": [
+      { "name": "control-state", "value": "0.12s", "purpose": "Button and dropdown colour, border and press changes." }
+    ],
+    "breakpoints": [ { "name": "narrow", "value": "800px" } ]
+  },
+  "components": [
+    { "name": "Button", "kind": "button", "refersTo": "button", "description": "The main action of a section, or anything that starts a job or changes Drive.",
+      "html": "<button class=\"ds-btn\">Make Drafts</button>",
+      "css": ".ds-btn{font:600 0.9rem 'Segoe UI',system-ui,sans-serif;min-height:24px;padding:0.1rem 0.75rem;border-radius:7px;border:1px solid #b5bdc9;background:#edf1f7;color:#273b58;cursor:pointer;transition:background-color .12s,border-color .12s}.ds-btn:hover{border-color:#7595c3;background:#dce8f8;color:#183f75}.ds-btn:focus-visible{outline:3px solid #508ee2;outline-offset:2px}" },
+    { "name": "Chosen Button", "kind": "button", "refersTo": "button-chosen", "description": "The chosen one of a group.",
+      "html": "<button class=\"ds-btn-chosen\" aria-pressed=\"true\">V01</button>",
+      "css": ".ds-btn-chosen{font:600 0.9rem 'Segoe UI',system-ui,sans-serif;min-height:24px;padding:0.1rem 0.75rem;border-radius:7px;border:1px solid #b5476b;background:#f6e6ec;color:#b5476b;cursor:pointer}.ds-btn-chosen:focus-visible{outline:3px solid #508ee2;outline-offset:2px}" },
+    { "name": "Clickable Text", "kind": "custom", "description": "Secondary actions such as opening a folder or a small edit.",
+      "html": "<button class=\"ds-text-action\">Open Video Folder</button>",
+      "css": ".ds-text-action{font:600 0.9rem 'Segoe UI',system-ui,sans-serif;background:none;border:0;padding:0;color:#273b58;cursor:pointer;transition:color .12s}.ds-text-action:hover{color:#b5476b}.ds-text-action:focus-visible{outline:3px solid #508ee2;outline-offset:2px;border-radius:4px}" },
+    { "name": "Text Input", "kind": "input", "refersTo": "text-input", "description": "Text boxes in the app font.",
+      "html": "<input class=\"ds-input\" placeholder=\"Project name or saved title\">",
+      "css": ".ds-input{font:400 1rem 'Segoe UI',system-ui,sans-serif;padding:0.4rem 0.55rem;border:1px solid #e4e1db;border-radius:6px;background:#fff;color:#1f1d1a}.ds-input:focus{outline:2px solid #f6e6ec;border-color:#b5476b}" },
+    { "name": "Top Tabs", "kind": "nav", "refersTo": "nav-tab-active", "description": "Page tabs in the top bar.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\">Channel</a><a href=\"#\" class=\"active\">Video Projects</a><a href=\"#\">Substack</a></nav>",
+      "css": ".ds-nav{display:flex;gap:0.1rem;font:400 14px 'Segoe UI',system-ui,sans-serif}.ds-nav a{padding:0.35rem 0.48rem;border-radius:6px;color:#1f1d1a;text-decoration:none}.ds-nav a:hover{background:#f6f5f2}.ds-nav a.active{background:#f6e6ec;color:#b5476b;font-weight:600}" },
+    { "name": "Card With Section", "kind": "card", "refersTo": "card", "description": "A white card holding a collapsible section.",
+      "html": "<div class=\"ds-card\"><details class=\"ds-section\" open><summary>Drafts <span class=\"ds-muted\">10 drafts · Dec 2</span></summary><p>Section content.</p></details></div>",
+      "css": ".ds-card{background:#fff;border:1px solid #e4e1db;border-radius:10px;padding:0.6rem 0.85rem;font:400 0.9rem 'Segoe UI',system-ui,sans-serif;color:#1f1d1a}.ds-section{border:1px solid #e4e1db;border-radius:8px;padding:0.6rem 0.8rem}.ds-section>summary{cursor:pointer;font-weight:600}.ds-muted{color:#77726a;font-weight:400;margin-left:0.4rem}" },
+    { "name": "Status Pill", "kind": "chip", "description": "Small status tag.",
+      "html": "<span class=\"ds-pill\">Linked</span>",
+      "css": ".ds-pill{display:inline-block;border-radius:5px;padding:0.1rem 0.35rem;font:700 0.72rem 'Segoe UI',system-ui,sans-serif;background:#e0f3e6;color:#21673d}" }
+  ],
+  "narrative": {
+    "northStar": "The Studio Workbench",
+    "keyCharacteristics": [
+      "Warm paper background, white cards, thin warm-grey borders.",
+      "Dense: small gaps, readable 0.9rem text, little empty space.",
+      "Rose accent only for the chosen, active or current thing.",
+      "Collapsible sections with the ▶ / ▼ triangle and grey counts in the heading.",
+      "Title Case for labels, buttons and headings."
+    ],
+    "rules": [
+      { "name": "The One Rose Rule", "body": "Heart Rose means \"this one is chosen or active\". It is never used for decoration, headings or plain emphasis.", "section": "colors" },
+      { "name": "The Readable Row Rule", "body": "Main content in tables and lists stays around 0.9rem. Small text is for hints only.", "section": "typography" },
+      { "name": "The Title Case Rule", "body": "Labels, buttons and section headings use Title Case. Explanatory sentences use normal sentence case.", "section": "typography" },
+      { "name": "The Flat Desk Rule", "body": "Nothing that holds content casts a shadow. Only things floating above the page do.", "section": "elevation" }
+    ]
+  }
+}

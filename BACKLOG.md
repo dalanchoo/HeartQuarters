@@ -15,6 +15,8 @@ Automation levels:
 
 ## Current Focus and Decisions
 
+- **Fewer buttons, flatter buttons (John, 2026-12-04).** DESIGN.md now records the app's look ("The Studio Workbench"). John finds there are too many buttons: secondary actions such as opening folders and small edits should become clickable text that turns pink on hover, and buttons should get flatter. Not built yet; screens change one at a time.
+
 - **Video packaging expression chooser (John, 2026-12-03).** Choose Expression shares the Expressions tab's category tree and filters. Suggested branches open and are highlighted, and category checkboxes let John browse several branches together. AI recommendations stay pinned above the scrolling library, with the ranking reason beside them and Full Size under each photo. The library offers Compact and Large sizes. A pair shows its chosen or top-ranked reference. A manual pick applies to that pair's Make Drafts button, while the automatic batch ranks all pairs as before. A generated draft shows the selected round's reference and has its own next-round choice, applied when John generates the next round.
 
 - **Recut Shorts workflow (John, 2026-12-03).** Recut Shorts is the working path. Keep Propose Direct Shorts as a visibly labeled legacy fallback above it. Make and Regenerate use the approved plan and send recut segments in playback order for the edit and captions.
