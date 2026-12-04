@@ -245,7 +245,7 @@ function PieceView({ id, canLeaveDraft, setDirty }: {
           {piece.date && <span className="num">{piece.date}</span>} {piece.title}
           <span className="h1-note">{piece.section}</span>
         </h1>
-        <button className="small" onClick={() => openInExplorer('writing', piece.id)}>
+        <button className="text-action" onClick={() => openInExplorer('writing', piece.id)}>
           Open Folder
         </button>
       </div>

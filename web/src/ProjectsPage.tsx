@@ -2,10 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode,
 import { SidebarResizer } from './SidebarResizer';
 import {
   copyText,
-  fileStamp,
   formatSize,
   getJson,
-  thumbUrl,
   openInExplorer,
   postJson,
   replaceHash,
@@ -16,6 +14,7 @@ import {
   type ProjectNode,
 } from './api';
 import { ManageButtons } from './ManageFolder';
+import { FilmStrip } from './FilmStrip';
 import { AssetsSection } from './AssetsSection';
 import { CleanUp } from './CleanUp';
 import { AboutVideoSection } from './AboutVideoSection';
@@ -632,11 +631,6 @@ function versionLabel(name: string): string {
 }
 
 // Versions are always V01, V02...: a new one takes the next number, and none is ever renamed.
-/** A version's thumbnail: its Thumbnail\Thumbnail.png (or .jpg), else its first picture, else nothing. */
-export function versionThumbnail(version: Piece['versions'][number]) {
-  return version.covers.find((c) => /(^|[\\/])Thumbnail[\\/]Thumbnail\.(png|jpe?g|webp)$/i.test(c.path)) ?? version.covers[0];
-}
-
 function NewPackagingVersion({ piece, source, onCreated }: { piece: Piece; source: { name: string; path: string }; onCreated: (name: string) => void }) {
   const next = `V${String(Math.max(0, ...piece.versions.map((v) => Number(/^V(\d+)/i.exec(v.name)?.[1] ?? 0))) + 1).padStart(2, '0')}`;
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
@@ -965,18 +959,7 @@ function PieceCard({
               const isDraft = isDraftVersion(version.name);
               // Versions and drafts as a contact sheet: each thumbnail a frame on the film, the chosen one ringed in red.
               const versionButtons = (items: typeof piece.versions) => (
-                <div className="film-strip">
-                  {items.map((v) => {
-                    const thumb = versionThumbnail(v);
-                    const chosen = v.name === version.name;
-                    return (
-                      <button key={v.path} className={`film-frame${chosen ? ' active' : ''}`} aria-pressed={chosen} title={`Show ${versionLabel(v.name)}`} onClick={() => { if (chosen) return; if (!allowVersionChange()) return; setCompareDirty(false); setVersionName(v.name); setUnlocked(null); }}>
-                        {thumb ? <img src={thumbUrl('projects', thumb.path, 240, fileStamp(thumb))} alt="" loading="lazy" /> : <span className="film-empty">No Thumbnail</span>}
-                        <span className="film-label">{versionLabel(v.name)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <FilmStrip items={items} chosen={version.name} root="projects" label={(v) => versionLabel(v.name)} onPick={(v) => { if (!allowVersionChange()) return; setCompareDirty(false); setVersionName(v.name); setUnlocked(null); }} />
               );
               return (
                 <>

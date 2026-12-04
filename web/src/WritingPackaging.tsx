@@ -10,6 +10,7 @@ import { WritingConversations } from './WritingConversations';
 import { CopyDirectionControls, CopyDirectionFrame, localCopyDirection } from './CopyDirection';
 import { LockSwitch } from './LockSwitch';
 import { PackagingChoice } from './PackagingChoice';
+import { FilmStrip } from './FilmStrip';
 import { VersionCompare } from './VersionCompare';
 import { VersionNotes } from './VersionNotes';
 import {
@@ -80,21 +81,15 @@ export function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; o
   // The buttons for a group of versions or drafts, and what you can do with the selected one. A draft can't be cloned:
   // copy its fields into an unlocked version instead.
   const choices = (items: typeof versions, current: (typeof versions)[number]) => (
-    <div className="versions">
-      {items.map((v) => (
-        <div key={v.path} className="version-choice">
-          <button className={`version small ${v === current ? 'active' : ''}`} onClick={() => { if (v !== current) select(v.name); }}>{v.name}</button>
-        </div>
-      ))}
-    </div>
+    <FilmStrip items={items} chosen={current.name} root="writing" onPick={(v) => select(v.name)} />
   );
   const actions = (current: (typeof versions)[number], clone: boolean) => (
     <>
       <div className="versions version-actions">
-        <button className="small" onClick={() => openInExplorer('writing', current.path)}>Open {current.name} Folder</button>
-        <button className="small danger-outline" disabled={busy || locked} onClick={deleteVersion}>Delete {clone ? 'Version' : 'Draft'}</button>
+        <button className="text-action" onClick={() => openInExplorer('writing', current.path)}>Open {current.name} Folder</button>
+        <button className="text-action delete-action" disabled={busy || locked} onClick={deleteVersion}>Delete {clone ? 'Version' : 'Draft'}</button>
         {clone && (
-          <button className="small" disabled={busy} title={`Copies ${current.name}'s Substack.md into a new version. Add its own thumbnail there.`} onClick={() => void makeVersion(current.path)}>
+          <button className="text-action" disabled={busy} title={`Copies ${current.name}'s Substack.md into a new version. Add its own thumbnail there.`} onClick={() => void makeVersion(current.path)}>
             {busy ? 'Copying…' : `Clone ${current.name}`}
           </button>
         )}
@@ -128,7 +123,7 @@ export function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; o
               <NoThumbnail ratio="1200 / 630" />
             )}
             <div className="versions piece-actions">
-              <button className="small" onClick={() => openInExplorer('writing', piece.id)}>Open Writing Folder</button>
+              <button className="text-action" onClick={() => openInExplorer('writing', piece.id)}>Open Writing Folder</button>
             </div>
           </div>
 

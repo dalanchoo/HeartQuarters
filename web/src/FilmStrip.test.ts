@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { versionThumbnail } from './ProjectsPage';
+import { versionThumbnail } from './FilmStrip';
 
 const file = (path: string) => ({ name: path.split('/').pop() ?? path, path, size: 1, modified: 1 });
 const version = (covers: string[]) => ({ name: 'V01', path: 'P/Packaging/V01', docs: [], notes: null, covers: covers.map(file) });
