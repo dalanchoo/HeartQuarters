@@ -981,10 +981,11 @@ details.page-section:not(.action-menu):not(.new-version):not(.playlist-select de
 .expression-chooser[open] { display: flex; flex-direction: column; gap: 0.5rem; margin: auto; }
 .expression-chooser::backdrop { background: #0006; }
 .expression-chooser h3, .expression-chooser h4 { margin: 0.2rem 0; }
-.expression-chooser-browser { display: grid; grid-template-columns: minmax(190px, 245px) minmax(0, 1fr); gap: 0.6rem; min-height: 0; }
+.expression-chooser-browser { display: grid; grid-template: "heading main" auto "categories main" minmax(0, 1fr) / minmax(190px, 245px) minmax(0, 1fr); column-gap: 0.6rem; min-height: 0; }
+.expression-chooser-heading { grid-area: heading; min-width: 0; padding: 0.15rem 0.45rem 0.45rem; overflow-wrap: anywhere; border-right: 1px solid var(--line); }
+.expression-chooser-main { grid-area: main; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .expression-chooser-categories, .expression-chooser-content { min-height: 0; overflow: auto; padding: 0.45rem; }
-.expression-chooser-categories { border-right: 1px solid var(--line); }
-.expression-chooser-content { position: relative; }
+.expression-chooser-categories { grid-area: categories; border-right: 1px solid var(--line); }
 .expression-chooser-categories .search { width: 100%; margin: 0.35rem 0; }
 .expression-chooser-categories p { margin: 0.25rem 0; }
 .expression-chooser-categories .expression-category-row { display: flex; align-items: center; gap: 0.2rem; }
@@ -994,7 +995,13 @@ details.page-section:not(.action-menu):not(.new-version):not(.playlist-select de
 .expression-chooser-categories .suggested-category { color: var(--accent); font-weight: 650; }
 .expression-chooser-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
 .expression-chooser-selection { margin-right: auto; overflow-wrap: anywhere; }
-.expression-chooser-recommendations { border-bottom: 1px solid var(--line); padding-bottom: 0.5rem; margin-bottom: 0.5rem; }
+.expression-chooser-recommendations { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 42%); gap: 0.65rem; border-bottom: 1px solid var(--line); padding: 0.45rem; }
+.expression-chooser-ranked { min-width: 0; }
+.expression-chooser-strip { display: grid; grid-auto-flow: column; grid-auto-columns: 136px; gap: 0.4rem; overflow-x: auto; padding: 0.35rem; }
+.expression-chooser-ranking-details { min-width: 0; }
+.expression-chooser-ranking-details > p { margin: 0.3rem 0 0; }
+.expression-chooser-reason summary { overflow-wrap: anywhere; }
+.expression-chooser-reason p { margin: 0.35rem 0; max-height: 5.2rem; overflow-y: auto; overflow-wrap: anywhere; }
 .expression-chooser-view { margin-top: 0.55rem; }
 .expression-chooser-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(135px, 100%), 1fr)); gap: 0.5rem; margin: 0.5rem 0; }
 .expression-chooser-grid--large { grid-template-columns: repeat(auto-fill, minmax(min(245px, 100%), 1fr)); }
@@ -1002,10 +1009,16 @@ details.page-section:not(.action-menu):not(.new-version):not(.playlist-select de
 .expression-chooser-tile button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 .expression-chooser-tile img { display: block; width: 100%; height: 135px; object-fit: contain; margin-bottom: 0.3rem; }
 .expression-chooser-grid--large .expression-chooser-tile img { height: 250px; }
-.expression-chooser-tile p { margin: 0.3rem 0; }
+.expression-chooser-strip .expression-chooser-tile img { height: 86px; }
+.expression-chooser-tile > a { display: block; width: fit-content; margin: 0.2rem 0.3rem; }
 @media (max-width: 700px) {
-  .expression-chooser-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 24vh) minmax(0, 1fr); }
+  .expression-chooser-browser { grid-template: "heading" auto "categories" minmax(0, 15vh) "main" minmax(0, 1fr) / minmax(0, 1fr); }
+  .expression-chooser-heading { border-right: 0; }
   .expression-chooser-categories { border-right: 0; border-bottom: 1px solid var(--line); }
+  .expression-chooser-recommendations { grid-template-columns: minmax(0, 1fr) minmax(135px, 38%); gap: 0.3rem; }
+  .expression-chooser-strip { grid-auto-columns: 92px; }
+  .expression-chooser-strip .expression-chooser-tile img { height: 54px; }
+  .expression-chooser-reason p { max-height: 3.5rem; }
   .expression-chooser .expression-review-filter { flex-wrap: wrap; }
   .expression-chooser select { max-width: 100%; }
 }
