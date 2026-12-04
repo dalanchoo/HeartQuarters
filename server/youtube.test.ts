@@ -37,6 +37,8 @@ describe('YouTube uploads', () => {
     expect(() => validateUpload({ ...input, title: '' })).toThrow(/title/);
     expect(() => validateUpload({ ...input, madeForKids: undefined as unknown as boolean })).toThrow(/audience/);
     expect(() => validateUpload({ ...input, privacy: 'anything' as UploadInput['privacy'] })).toThrow(/visibility/);
+    expect(() => validateUpload({ ...input, privacy: 'public', publishAt: new Date(Date.now() + 86_400_000).toISOString() })).toThrow(/Only private/);
+    expect(() => validateUpload({ ...input, publishAt: new Date(Date.now() - 60_000).toISOString() })).toThrow(/future/);
   });
   it('uploads the original bytes and records the returned video ID', async () => {
     const fetchMock = vi.fn()

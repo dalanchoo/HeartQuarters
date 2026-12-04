@@ -34,6 +34,51 @@ import { canSelectIncomingCopy } from './stagedPackaging';
 type Status = { configured: boolean; connected: boolean; captionAccess: boolean };
 type Existing = { video: YoutubeVideoSettings; playlists: YoutubePlaylist[]; selected: string[] };
 type FileChoice = { path: string; name: string };
+type VisibilityChoice = YoutubeVideoSettings['privacy'] | 'scheduled';
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+function toLocalDateTimeInput(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+function fromLocalDateTimeInput(local: string): string | null {
+  if (!local) return null;
+  const d = new Date(local);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+function VisibilityFields({
+  visibility,
+  scheduledAt,
+  onVisibilityChange,
+  onScheduledAtChange,
+}: {
+  visibility: VisibilityChoice;
+  scheduledAt: string;
+  onVisibilityChange: (v: VisibilityChoice) => void;
+  onScheduledAtChange: (v: string) => void;
+}) {
+  return (
+    <>
+      <label>
+        Visibility
+        <select value={visibility} onChange={(e) => onVisibilityChange(e.target.value as VisibilityChoice)}>
+          <option value="private">Private</option>
+          <option value="scheduled">Scheduled</option>
+          <option value="unlisted">Unlisted</option>
+          <option value="public">Public</option>
+        </select>
+      </label>
+      {visibility === 'scheduled' && (
+        <label>
+          Publish At
+          <input type="datetime-local" value={scheduledAt} onChange={(e) => onScheduledAtChange(e.target.value)} />
+        </label>
+      )}
+    </>
+  );
+}
 
 // ---- The link to YouTube, shared by the status line and Local vs YouTube ------------------------------------
 
@@ -402,7 +447,8 @@ export function LocalVsYouTube({ piece, doc: originalDoc, covers, version, link,
   const [youtubeThumbnail, setYoutubeThumbnail] = useState(false);
   const [youtubeCaptions, setYoutubeCaptions] = useState(false);
   const localBaseline = useRef<string | null>(null);
-  const [privacy, setPrivacy] = useState<YoutubeVideoSettings['privacy']>('private');
+  const [visibility, setVisibility] = useState<VisibilityChoice>('private');
+  const [scheduledAt, setScheduledAt] = useState('');
   const [playlists, setPlaylists] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   // `confirmed` = the values YouTube itself reported when saving; right after a save, reading the video again can still return the old ones.
@@ -415,7 +461,9 @@ export function LocalVsYouTube({ piece, doc: originalDoc, covers, version, link,
       let r = await cachedYoutube<Existing>(url, fresh);
       if (confirmed) { r = { ...r, video: { ...r.video, ...confirmed } }; rememberYoutube(url, r); }
       setData(r);
-      setPrivacy(r.video.privacy);
+      const isScheduled = r.video.privacy === 'private' && !!r.video.publishAt;
+      setVisibility(isScheduled ? 'scheduled' : r.video.privacy);
+      setScheduledAt(isScheduled ? toLocalDateTimeInput(r.video.publishAt) : '');
       setPlaylists(r.selected);
       setStaged([]);
       const posted = job.videoId ? await getJson<Record<string, CommentCheck>>(`/api/youtube/own-comments?ids=${encodeURIComponent(job.videoId)}`).then((all) => all[job.videoId!] ?? null, () => null) : undefined;
@@ -516,13 +564,20 @@ export function LocalVsYouTube({ piece, doc: originalDoc, covers, version, link,
   };
   const hasTitle = Boolean(safeLocalValue('Title').trim());
   const uploadingJob = link.job?.status === 'uploading' ? link.job : link.jobs?.find((j) => j.status === 'uploading');
+  const baselineIsScheduled = !!(data && data.video.privacy === 'private' && data.video.publishAt);
+  const baselineVisibility: VisibilityChoice = !data ? 'private' : baselineIsScheduled ? 'scheduled' : data.video.privacy;
+  const baselineScheduledAt = baselineIsScheduled ? toLocalDateTimeInput(data?.video.publishAt) : '';
+  const visibilityChanged = !!data && (visibility !== baselineVisibility || (visibility === 'scheduled' && scheduledAt !== baselineScheduledAt));
+  const desiredPrivacy: YoutubeVideoSettings['privacy'] = visibility === 'scheduled' ? 'private' : visibility;
+  const desiredPublishAt = visibility === 'scheduled' ? fromLocalDateTimeInput(scheduledAt) : null;
+  const scheduleMissing = visibility === 'scheduled' && !desiredPublishAt;
   const pending = [
     ...staged.map((k) => (k === 'Thumbnail' ? `Thumbnail: ${localThumb?.name ?? ''}` : k === 'Captions' ? `Captions: ${subtitle.split('/').pop()}` : k === 'Description' || k === 'Tags' ? `${k}: the local file's` : `${k}: "${safeLocalValue(k)}"`)),
-    ...(data && privacy !== data.video.privacy ? [`Visibility: ${data.video.privacy} → ${privacy}`] : []),
+    ...(visibilityChanged ? [visibility === 'scheduled' ? `Visibility: ${baselineVisibility} → scheduled (${scheduledAt ? new Date(scheduledAt).toLocaleString() : 'choose date & time'})` : `Visibility: ${baselineVisibility} → ${visibility}`] : []),
     ...(data ? data.playlists.filter((p) => playlists.includes(p.id) !== data.selected.includes(p.id)).map((p) => `Playlist: ${playlists.includes(p.id) ? 'add to' : 'take out of'} ${p.title}`) : []),
   ];
   const playlistsRead = Math.max(1, Math.ceil((quota?.playlists ?? 10) / 50)) + (quota?.playlists ?? 10);
-  const fieldsStaged = staged.some((k) => isSync(k)) || (data && privacy !== data.video.privacy);
+  const fieldsStaged = staged.some((k) => isSync(k)) || visibilityChanged;
   const playlistChanges = data ? data.playlists.filter((p) => playlists.includes(p.id) !== data.selected.includes(p.id)).length : 0;
   const pushCost = playlistsRead + 1 + (fieldsStaged ? 50 : 0) + playlistsRead + 50 * playlistChanges + (staged.includes('Thumbnail') ? 50 : 0) + (staged.includes('Captions') ? 500 : 0) + readVideoCost(quota);
 
@@ -545,7 +600,8 @@ export function LocalVsYouTube({ piece, doc: originalDoc, covers, version, link,
         } else if (k === 'Made for kids') desired.madeForKids = localBoolean(value);
         else if (k === 'Altered content') desired.synthetic = localBoolean(value);
       }
-      desired.privacy = privacy;
+      desired.privacy = desiredPrivacy;
+      desired.publishAt = desiredPublishAt;
       const result = await postJson<{ errors: string[]; confirmed?: Partial<YoutubeVideoSettings>; notesRecorded?: boolean; notesWarning?: string }>('/api/youtube/video-settings', {
         piece: piece.path,
         version,
@@ -817,14 +873,7 @@ export function LocalVsYouTube({ piece, doc: originalDoc, covers, version, link,
               <summary>Publishing</summary>
               <div className="yt-grid">
                 <PlaylistChoices playlists={data.playlists} selected={playlists} setSelected={setPlaylists} />
-                <label>
-                  Visibility
-                  <select value={privacy} onChange={(e) => setPrivacy(e.target.value as YoutubeVideoSettings['privacy'])}>
-                    <option value="private">Private</option>
-                    <option value="unlisted">Unlisted</option>
-                    <option value="public">Public</option>
-                  </select>
-                </label>
+                <VisibilityFields visibility={visibility} scheduledAt={scheduledAt} onVisibilityChange={setVisibility} onScheduledAtChange={setScheduledAt} />
               </div>
               <Related longform={longform} />
             </details>
@@ -847,8 +896,8 @@ export function LocalVsYouTube({ piece, doc: originalDoc, covers, version, link,
           {pending.map(p => <li key={`push-${p}`}>Send to YouTube: {p}</li>)}
         </ul></> : <span className="muted small-text">No Changes Selected.</span>}
       </div>
-      <button disabled={busy || !dirty || (!!pending.length && (out || !data || !link.status?.captionAccess)) || (!!(draft.pending || fromYoutube.length || youtubeThumbnail || youtubeCaptions) && !!originalDoc.locked)} onClick={() => void applyChanges()}>Apply Changes</button>{' '}
-      <button disabled={busy || !dirty} onClick={() => { draft.discard(); setFromYoutube([]); setYoutubeThumbnail(false); setYoutubeCaptions(false); setStaged([]); localBaseline.current = null; if (data) { setPrivacy(data.video.privacy); setPlaylists(data.selected); } setMessage('Changes discarded.'); }}>Discard Changes</button>{pending.length > 0 && <span className="muted small-text"> {units(pushCost)}</span>}
+      <button disabled={busy || !dirty || scheduleMissing || (!!pending.length && (out || !data || !link.status?.captionAccess)) || (!!(draft.pending || fromYoutube.length || youtubeThumbnail || youtubeCaptions) && !!originalDoc.locked)} onClick={() => void applyChanges()}>Apply Changes</button>{' '}
+      <button disabled={busy || !dirty} onClick={() => { draft.discard(); setFromYoutube([]); setYoutubeThumbnail(false); setYoutubeCaptions(false); setStaged([]); localBaseline.current = null; if (data) { setVisibility(baselineVisibility); setScheduledAt(baselineScheduledAt); setPlaylists(data.selected); } setMessage('Changes discarded.'); }}>Discard Changes</button>{pending.length > 0 && <span className="muted small-text"> {units(pushCost)}</span>}
       {!linked && !uploadingJob && !hasTitle && <p className="muted small-text">Not on YouTube Yet. Enter a title so you can upload.</p>}
       {error && <p className="error apply-result" role="alert">{plainYoutubeError(error, quota)}</p>}
       {message && <p className="picked-label small-text" role="status">{message}</p>}
@@ -985,7 +1034,8 @@ function NewUpload({ piece, version, doc, covers, link, longform, localThumb, su
   const [video, setVideo] = useState(piece.exports[0]?.path ?? '');
   const [cover, setCover] = useState(localThumb?.path ?? '');
   const [subtitle, setSubtitle] = useState(defaultSubtitle(subtitles));
-  const [privacy, setPrivacy] = useState('private');
+  const [visibility, setVisibility] = useState<VisibilityChoice>('private');
+  const [scheduledAt, setScheduledAt] = useState('');
   const [playlists, setPlaylists] = useState<YoutubePlaylist[] | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -1053,19 +1103,12 @@ function NewUpload({ piece, version, doc, covers, link, longform, localThumb, su
             ))}
           </select>
         </label>
-        <label>
-          Visibility
-          <select value={privacy} onChange={(e) => setPrivacy(e.target.value)}>
-            <option value="private">Private</option>
-            <option value="unlisted">Unlisted</option>
-            <option value="public">Public</option>
-          </select>
-        </label>
+        <VisibilityFields visibility={visibility} scheduledAt={scheduledAt} onVisibilityChange={setVisibility} onScheduledAtChange={setScheduledAt} />
         {playlists ? <PlaylistChoices playlists={playlists} selected={selected} setSelected={setSelected} /> : <p className="small-text">Loading playlists…</p>}
       </div>
       <Related longform={longform} />
       <button
-        disabled={busy || !playlists || !title.trim() || !synthetic || ((!!subtitle || selected.length > 0) && !link.status?.captionAccess)}
+        disabled={busy || !playlists || !title.trim() || !synthetic || (visibility === 'scheduled' && !fromLocalDateTimeInput(scheduledAt)) || ((!!subtitle || selected.length > 0) && !link.status?.captionAccess)}
         onClick={async () => {
           if (link.jobs?.some((j) => j.status === 'done') && !window.confirm('This project already has a video linked on YouTube. Upload another copy?')) return;
           setBusy(true);
@@ -1082,7 +1125,8 @@ function NewUpload({ piece, version, doc, covers, link, longform, localThumb, su
               title,
               description: value('Description'),
               tags: value('Tags').split(',').map((t) => t.trim()).filter(Boolean),
-              privacy,
+              privacy: visibility === 'scheduled' ? 'private' : visibility,
+              publishAt: visibility === 'scheduled' ? fromLocalDateTimeInput(scheduledAt) : null,
               madeForKids: kids === 'yes',
               synthetic: synthetic === 'yes',
             });

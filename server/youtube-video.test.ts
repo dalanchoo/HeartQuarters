@@ -87,4 +87,28 @@ describe('YouTube video settings', () => {
     const baseline = { etag: 'tag', title: 'Original', description: 'Text', tags: ['tag'], language: 'en-US', privacy: 'private' as const, madeForKids: false, synthetic: true, thumbnail: null };
     await expect(updateYoutubeVideo('token', 'id', baseline, { ...baseline, synthetic: null })).rejects.toThrow(/instead of clearing/);
   });
+  it('schedules, updates, and clears publishAt on a private video', async () => {
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    const mock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ items: [resource] }))
+      .mockResolvedValueOnce(Response.json({ etag: 's1', status: { ...resource.status, publishAt: future } }))
+      .mockResolvedValueOnce(Response.json({ items: [{ ...resource, etag: 's1', status: { ...resource.status, publishAt: future } }] }))
+      .mockResolvedValueOnce(Response.json({ etag: 's2', status: resource.status }));
+    vi.stubGlobal('fetch', mock);
+    const baseline = { etag: 'tag', title: 'Original', description: 'Text', tags: ['tag'], language: 'en-US', privacy: 'private' as const, publishAt: null, madeForKids: false, synthetic: true, thumbnail: null };
+    const scheduled = await updateYoutubeVideo('token', 'id', baseline, { ...baseline, publishAt: future });
+    expect(JSON.parse(mock.mock.calls[1][1].body).status.publishAt).toBe(future);
+    expect(scheduled.publishAt).toBe(future);
+
+    const cleared = await updateYoutubeVideo('token', 'id', { ...baseline, etag: 's1', publishAt: future }, { ...baseline, etag: 's1', publishAt: null });
+    expect(JSON.parse(mock.mock.calls[3][1].body).status.publishAt).toBeUndefined();
+    expect(cleared.publishAt).toBeNull();
+  });
+  it('rejects scheduling in the past or on non-private videos', async () => {
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    const baseline = { etag: 'tag', title: 'Original', description: 'Text', tags: ['tag'], language: 'en-US', privacy: 'private' as const, publishAt: null, madeForKids: false, synthetic: true, thumbnail: null };
+    await expect(updateYoutubeVideo('token', 'id', baseline, { ...baseline, publishAt: past })).rejects.toThrow(/future/);
+    await expect(updateYoutubeVideo('token', 'id', baseline, { ...baseline, privacy: 'unlisted', publishAt: future })).rejects.toThrow(/Only private/);
+  });
 });

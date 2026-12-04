@@ -3,7 +3,7 @@ import { youtubeFetch } from './youtube-quota.js';
 
 export interface YoutubeVideoSettings {
   etag: string; title: string; description: string; tags: string[]; language: string | null;
-  privacy: 'private' | 'unlisted' | 'public'; madeForKids: boolean | null; synthetic: boolean | null;
+  privacy: 'private' | 'unlisted' | 'public'; publishAt?: string | null; madeForKids: boolean | null; synthetic: boolean | null;
   thumbnail: string | null; customThumbnail?: boolean | null;
   /** Every image size YouTube lists, largest first. It sometimes lists sizes it doesn't serve. */
   thumbnails?: string[];
@@ -70,6 +70,7 @@ function videoSettings(resource: VideoResource): YoutubeVideoSettings | null {
     tags: Array.isArray(snippet.tags) ? snippet.tags.filter((t): t is string => typeof t === 'string') : [],
     language: typeof snippet.defaultAudioLanguage === 'string' ? snippet.defaultAudioLanguage : null,
     privacy: status.privacyStatus as YoutubeVideoSettings['privacy'],
+    publishAt: status.privacyStatus === 'private' && typeof status.publishAt === 'string' && status.publishAt ? status.publishAt : null,
     madeForKids: typeof status.selfDeclaredMadeForKids === 'boolean' ? status.selfDeclaredMadeForKids : null,
     synthetic: typeof status.containsSyntheticMedia === 'boolean' ? status.containsSyntheticMedia : null,
     thumbnail: thumbnails[0] ?? null, thumbnails,
@@ -77,13 +78,29 @@ function videoSettings(resource: VideoResource): YoutubeVideoSettings | null {
   };
 }
 
+/** Normalizes a publishAt timestamp for comparison, or null when unscheduled. */
+function normalizePublishAt(value: unknown, privacy: YoutubeVideoSettings['privacy']): string | null {
+  if (privacy !== 'private' || typeof value !== 'string' || !value.trim()) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : value.trim();
+}
+
+/** Validates a new schedule time: must be a valid future ISO timestamp. */
+export function checkPublishAt(value: unknown, privacy: string): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (privacy !== 'private') throw new Error('Only private videos can be scheduled.');
+  const ms = typeof value === 'string' ? Date.parse(value) : NaN;
+  if (!Number.isFinite(ms) || ms <= Date.now()) throw new Error('Choose a future date and time to schedule.');
+  return new Date(ms).toISOString();
+}
+
 /** The values a push can change, to see whether someone changed them on YouTube meanwhile. */
 function comparable(s: YoutubeVideoSettings): string {
-  return JSON.stringify([s.title, s.description, s.tags, s.language, s.privacy, s.madeForKids, s.synthetic]);
+  return JSON.stringify([s.title, s.description, s.tags, s.language, s.privacy, normalizePublishAt(s.publishAt, s.privacy), s.madeForKids, s.synthetic]);
 }
 
 /** The values YouTube itself confirmed in its answer to a save. Reading the video again right after can still return the old values. */
-export type ConfirmedSettings = Partial<Pick<YoutubeVideoSettings, 'etag' | 'title' | 'description' | 'tags' | 'language' | 'privacy' | 'madeForKids' | 'synthetic'>>;
+export type ConfirmedSettings = Partial<Pick<YoutubeVideoSettings, 'etag' | 'title' | 'description' | 'tags' | 'language' | 'privacy' | 'publishAt' | 'madeForKids' | 'synthetic'>>;
 
 export async function updateYoutubeVideo(token: string, id: string, baseline: YoutubeVideoSettings, desired: YoutubeVideoSettings): Promise<ConfirmedSettings> {
   if (!baseline || !desired || typeof baseline.etag !== 'string') throw new Error('Load the current YouTube settings first.');
@@ -91,17 +108,26 @@ export async function updateYoutubeVideo(token: string, id: string, baseline: Yo
   if (!['private', 'unlisted', 'public'].includes(desired.privacy) || ![true, false, null].includes(desired.madeForKids) || ![true, false, null].includes(desired.synthetic)) throw new Error('Check visibility and audience settings.');
   if ((baseline.madeForKids !== null && desired.madeForKids === null) || (baseline.synthetic !== null && desired.synthetic === null) || (baseline.language !== null && desired.language === null)) throw new Error('Choose a value instead of clearing an existing YouTube setting.');
   if (desired.language !== null && desired.language !== baseline.language) videoLanguage(desired.language);
+  const baselinePublishAt = normalizePublishAt(baseline.publishAt, baseline.privacy);
+  if (desired.publishAt && desired.privacy !== 'private') throw new Error('Only private videos can be scheduled.');
+  const desiredPublishAt = normalizePublishAt(desired.publishAt, desired.privacy);
+  const scheduleChanged = desiredPublishAt !== baselinePublishAt;
+  if (scheduleChanged && desiredPublishAt !== null) checkPublishAt(desired.publishAt, desired.privacy);
   const snippetChanged = desired.title !== baseline.title || desired.description !== baseline.description || JSON.stringify(desired.tags) !== JSON.stringify(baseline.tags) || desired.language !== baseline.language;
-  const statusChanged = desired.privacy !== baseline.privacy || desired.madeForKids !== baseline.madeForKids || desired.synthetic !== baseline.synthetic;
+  const statusChanged = desired.privacy !== baseline.privacy || scheduleChanged || desired.madeForKids !== baseline.madeForKids || desired.synthetic !== baseline.synthetic;
   // Nothing to change here (only a thumbnail, captions or playlists are being sent): no need to ask YouTube.
   if (!snippetChanged && !statusChanged) return {};
   // Refuse only if a value that matters changed since it was loaded (someone edited it in Studio). YouTube's etag
   // isn't used for this: it changes by itself for a while after a save, which wrongly refused a second push.
   const current = await readYoutubeVideo(token, id);
   if (comparable(current.settings) !== comparable(baseline)) {
-    const names = ['title', 'description', 'tags', 'language', 'privacy', 'made for kids', 'altered content'];
-    const keys = ['title', 'description', 'tags', 'language', 'privacy', 'madeForKids', 'synthetic'] as const;
-    const differs = keys.map((key, i) => JSON.stringify(current.settings[key]) !== JSON.stringify(baseline[key]) ? names[i] : '').filter(Boolean);
+    const names = ['title', 'description', 'tags', 'language', 'privacy', 'schedule', 'made for kids', 'altered content'];
+    const keys = ['title', 'description', 'tags', 'language', 'privacy', 'publishAt', 'madeForKids', 'synthetic'] as const;
+    const differs = keys.map((key, i) => {
+      const a = key === 'publishAt' ? normalizePublishAt(current.settings.publishAt, current.settings.privacy) : current.settings[key];
+      const b = key === 'publishAt' ? baselinePublishAt : baseline[key];
+      return JSON.stringify(a) !== JSON.stringify(b) ? names[i] : '';
+    }).filter(Boolean);
     throw new Error(`This video changed on YouTube${differs.length ? ` (${differs.join(', ')} differ)` : ''}. Reload its settings before saving.`);
   }
   const payload: Record<string, unknown> = { id }; const parts: string[] = [];
@@ -115,7 +141,7 @@ export async function updateYoutubeVideo(token: string, id: string, baseline: Yo
   if (statusChanged) {
     const source = current.resource.status!; const status: Record<string, unknown> = {};
     for (const key of ['privacyStatus', 'license', 'embeddable', 'publicStatsViewable', 'selfDeclaredMadeForKids', 'containsSyntheticMedia']) if (source[key] !== undefined) status[key] = source[key];
-    if (source.publishAt && desired.privacy === 'private') status.publishAt = source.publishAt;
+    if (desiredPublishAt && desired.privacy === 'private') status.publishAt = desiredPublishAt;
     status.privacyStatus = desired.privacy;
     if (desired.madeForKids !== null) status.selfDeclaredMadeForKids = desired.madeForKids;
     if (desired.synthetic !== null) status.containsSyntheticMedia = desired.synthetic;
@@ -136,6 +162,7 @@ export async function updateYoutubeVideo(token: string, id: string, baseline: Yo
   }
   if (statusChanged && st) {
     if (['private', 'unlisted', 'public'].includes(String(st.privacyStatus))) confirmed.privacy = st.privacyStatus as YoutubeVideoSettings['privacy'];
+    confirmed.publishAt = st.privacyStatus === 'private' && typeof st.publishAt === 'string' && st.publishAt ? st.publishAt : null;
     if (typeof st.selfDeclaredMadeForKids === 'boolean') confirmed.madeForKids = st.selfDeclaredMadeForKids;
     if (typeof st.containsSyntheticMedia === 'boolean') confirmed.synthetic = st.containsSyntheticMedia;
   }
