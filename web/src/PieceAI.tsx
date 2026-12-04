@@ -160,7 +160,7 @@ export function PieceAI({
       </summary>
       <div className="piece-ai-buttons">
         <AiSelect value={ai} onChange={setAi} title="Which AI Generate, Regenerate and your notes go to" label="AI" />
-        <button disabled={busy || !state?.canGenerate || !!noCapCut} title={generateTitle} onClick={generate}>
+        <button className="main-action" disabled={busy || !state?.canGenerate || !!noCapCut} title={generateTitle} onClick={generate}>
           {starting ? 'Starting…' : state?.generated ? 'Regenerate' : 'Generate'}
         </button>
         {run && !busy && (

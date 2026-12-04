@@ -141,7 +141,7 @@ export function AnalyticsAnalysis({ piece, videoId, linkedReportId, refresh = 0,
       <AnalysisPlanPicker plan={plan} onChange={setPlan} />
       {!!snapshots.length && <label>{channel ? 'Stats Snapshot' : 'Saved Snapshot'} <select value={selected} onChange={e => { setError(''); setSelected(e.target.value); }}>{snapshots.map(name => <option key={name}>{name}</option>)}</select></label>}
       {videoId && <button type="button" disabled={busy} onClick={() => void fetchStats()}>{fetching ? 'Fetching Video Analytics…' : 'Fetch Video Analytics'}</button>}
-      <button type="button" disabled={(!videoId && !selected) || busy || running} onClick={() => void start()}>{starting ? (videoId ? 'Preparing Video Stats…' : 'Starting Analysis…') : startLabel}</button>
+      <button className="main-action" type="button" disabled={(!videoId && !selected) || busy || running} onClick={() => void start()}>{starting ? (videoId ? 'Preparing Video Stats…' : 'Starting Analysis…') : startLabel}</button>
     </div>;
   return <section className={channel ? 'card' : undefined} aria-label={piece ? 'Video Analysis' : 'What to Make Next'}>
     {channel && <>

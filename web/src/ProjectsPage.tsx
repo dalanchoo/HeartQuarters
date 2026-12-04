@@ -954,7 +954,7 @@ function PieceCard({
 
           <div className="piece-docs">
             {version && <ThumbnailImport key={version.path} piece={piece.path} version={version.path} versions={piece.versions} locked={locked} onSaved={() => onChanged?.()} />}
-            {!version && <div><p className="muted">No packaging yet.</p><button onClick={() => { void postJson<{ name: string; path: string }>('/api/packaging/first-version', { piece: piece.path }).then(result => { setVersionName(result.name); setUnlocked(result.path); onChanged?.(); }, e => window.alert(e instanceof Error ? e.message : String(e))); }}>Create V01</button></div>}
+            {!version && <div><p className="muted">No packaging yet.</p><button className="main-action" onClick={() => { void postJson<{ name: string; path: string }>('/api/packaging/first-version', { piece: piece.path }).then(result => { setVersionName(result.name); setUnlocked(result.path); onChanged?.(); }, e => window.alert(e instanceof Error ? e.message : String(e))); }}>Create V01</button></div>}
             {version && (() => {
               const isDraft = isDraftVersion(version.name);
               // Versions and drafts as a contact sheet: each thumbnail a frame on the film, the chosen one ringed in red.

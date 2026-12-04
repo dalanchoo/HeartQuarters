@@ -171,7 +171,7 @@ export function NewUpload({ piece, version, doc, covers, link, longform, localTh
         {playlists ? <PlaylistChoices playlists={playlists} selected={selected} setSelected={setSelected} /> : <p className="small-text">Loading playlists…</p>}
       </div>
       <Related longform={longform} />
-      <button
+      <button className="main-action"
         disabled={busy || !playlists || !title.trim() || !synthetic || (visibility === 'scheduled' && !fromLocalDateTimeInput(scheduledAt)) || ((!!subtitle || selected.length > 0) && !link.status?.captionAccess)}
         onClick={async () => {
           if (link.jobs?.some((j) => j.status === 'done') && !window.confirm('This project already has a video linked on YouTube. Upload another copy?')) return;

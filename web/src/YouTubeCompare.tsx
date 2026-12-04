@@ -580,7 +580,7 @@ export function LocalVsYouTube({ piece, doc: originalDoc, covers, version, link,
           {pending.map(p => <li key={`push-${p}`}>Send to YouTube: {p}</li>)}
         </ul></> : <span className="muted small-text">No Changes Selected.</span>}
       </div>
-      <button disabled={busy || !dirty || scheduleMissing || (!!pending.length && (out || !data || !link.status?.captionAccess)) || (!!(draft.pending || fromYoutube.length || youtubeThumbnail || youtubeCaptions) && !!originalDoc.locked)} onClick={() => void applyChanges()}>Apply Changes</button>{' '}
+      <button className="main-action" disabled={busy || !dirty || scheduleMissing || (!!pending.length && (out || !data || !link.status?.captionAccess)) || (!!(draft.pending || fromYoutube.length || youtubeThumbnail || youtubeCaptions) && !!originalDoc.locked)} onClick={() => void applyChanges()}>Apply Changes</button>{' '}
       <button disabled={busy || !dirty} onClick={() => { draft.discard(); setFromYoutube([]); setYoutubeThumbnail(false); setYoutubeCaptions(false); setStaged([]); localBaseline.current = null; if (data) { setVisibility(baselineVisibility); setScheduledAt(baselineScheduledAt); setPlaylists(data.selected); } setMessage('Changes discarded.'); }}>Discard Changes</button>{pending.length > 0 && <span className="muted small-text"> {units(pushCost)}</span>}
       {!linked && !uploadingJob && !hasTitle && <p className="muted small-text">Not on YouTube Yet. Enter a title so you can upload.</p>}
       {error && <p className="error apply-result" role="alert">{plainYoutubeError(error, quota)}</p>}

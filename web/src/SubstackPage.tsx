@@ -169,7 +169,7 @@ function NewWritingDialog({ sections, onClose, onCreated }: {
         {error && <p className="error" role="alert">{error}</p>}
         <div className="modal-actions">
           <button type="button" className="small" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="submit" disabled={busy || !title.trim() || !section}>{busy ? 'Creating…' : 'Create'}</button>
+          <button className="main-action" type="submit" disabled={busy || !title.trim() || !section}>{busy ? 'Creating…' : 'Create'}</button>
         </div>
       </form>
     </dialog>

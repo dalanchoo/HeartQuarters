@@ -214,7 +214,7 @@ function NewFolderDialog({
             <button type="button" className="small" onClick={onClose} disabled={busy}>
               Cancel
             </button>
-            <button type="submit" disabled={!ready}>
+            <button className="main-action" type="submit" disabled={!ready}>
               {busy ? (copyDraft ? 'Copying…' : 'Making…') : 'Create'}
             </button>
           </div>

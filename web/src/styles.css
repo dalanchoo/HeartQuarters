@@ -39,6 +39,10 @@ button:active:not(:disabled) { box-shadow: none; background: #e6e4e0; }
 button:focus-visible, .button-link:focus-visible, .action-menu > summary:focus-visible, .new-version > summary:focus-visible { outline: 3px solid #508ee2; outline-offset: 2px; }
 button:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
 button.small { min-height: 24px; padding: 0.1rem 0.7rem; font-size: 0.9rem; text-transform: none; letter-spacing: 0; }
+/* A section's main action (DESIGN.md): the one charcoal button, so the thing the section is for stands out. */
+button.main-action { background: var(--charcoal); border-color: var(--charcoal); color: #fff; }
+button.main-action:hover:not(:disabled) { background: #3a3d44; border-color: #3a3d44; color: #fff; }
+button.main-action:active:not(:disabled) { background: #15171a; border-color: #15171a; }
 /* Clickable text (DESIGN.md): everything except a main action or a choice. No box; turns red on hover. */
 button.text-action { min-height: 0; padding: 0.1rem 0.3rem; border: 0; border-radius: 4px; background: none; box-shadow: none; color: #34567a; }
 button.text-action:hover:not(:disabled), button.text-action:active:not(:disabled) { background: none; color: var(--accent); transform: none; box-shadow: none; }

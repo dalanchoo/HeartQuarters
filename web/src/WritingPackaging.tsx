@@ -132,7 +132,7 @@ export function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; o
             {!version && (
               <div>
                 <p className="muted">No packaging yet.</p>
-                <button disabled={busy} onClick={() => void makeVersion()}>{busy ? 'Creating…' : 'Create V01'}</button>
+                <button className="main-action" disabled={busy} onClick={() => void makeVersion()}>{busy ? 'Creating…' : 'Create V01'}</button>
               </div>
             )}
             {version && realVersions.length > 0 && (
@@ -145,7 +145,7 @@ export function WritingPackaging({ piece, onChanged }: { piece: WritingDetail; o
             {version && realVersions.length === 0 && (
               <div>
                 <p className="muted">No versions yet, only drafts. Make V01, then copy the draft’s fields into it.</p>
-                <button disabled={busy} onClick={() => void makeVersion()}>{busy ? 'Creating…' : 'Create V01'}</button>
+                <button className="main-action" disabled={busy} onClick={() => void makeVersion()}>{busy ? 'Creating…' : 'Create V01'}</button>
               </div>
             )}
             {version && draftVersions.length > 0 && (

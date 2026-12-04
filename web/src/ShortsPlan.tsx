@@ -241,7 +241,7 @@ export function ShortsPlanCard({ video, onChanged }: { video: string; onChanged?
             <button disabled>Proposing Recut Shorts…</button>
           )
         ) : (
-          <button onClick={() => propose('recut')}>{state.recut.plan ? 'Propose Recut Shorts Again' : 'Propose Recut Shorts'}</button>
+          <button className="main-action" onClick={() => propose('recut')}>{state.recut.plan ? 'Propose Recut Shorts Again' : 'Propose Recut Shorts'}</button>
         )}
       </div>
       {strategy === 'recut' && state.recut.briefJob && (
@@ -550,7 +550,7 @@ function ShortCard({
                   label="AI"
                   title="Which AI makes this short and answers notes"
                 />
-                <button disabled={!canMake} onClick={onMake} title={ai === 'gemini' ? "Gemini can't build CapCut projects. Choose Claude or ChatGPT." : undefined}>
+                <button className="main-action" disabled={!canMake} onClick={onMake} title={ai === 'gemini' ? "Gemini can't build CapCut projects. Choose Claude or ChatGPT." : undefined}>
                   {making ? 'Copying the CapCut Project…' : 'Make This Short'}
                 </button>
                 <button className="small" onClick={onMove}>

@@ -272,7 +272,7 @@ function MakeDrafts({ m, anyFace, count, blocked }: { m: MakeDraftsState; /** Wh
       <div className="batch-thumbs-bar">
         <label className="small-text batch-ai-check"><input type="checkbox" checked={m.useCodex} disabled={working} onChange={(e) => m.setUseCodex(e.target.checked)} /> ChatGPT</label>
         <label className="small-text batch-ai-check"><input type="checkbox" checked={m.useGemini} disabled={working} onChange={(e) => m.setUseGemini(e.target.checked)} /> Gemini</label>
-        <button className="small" disabled={working || blocked} onClick={() => m.make()}>{working ? 'Making Drafts…' : `Make ${total} ${total === 1 ? 'Draft' : 'Drafts'}`}</button>
+        <button className="small main-action" disabled={working || blocked} onClick={() => m.make()}>{working ? 'Making Drafts…' : `Make ${total} ${total === 1 ? 'Draft' : 'Drafts'}`}</button>
         {anyFace && imageAis.length > 0 && <AiSelect value={m.rankAi} onChange={m.setRankAi} title="Which AI ranks the photos for a package that has none picked" />}
         <span className="muted small-text">{!imageAis.length ? 'No AI is checked, so the drafts have their text only.' : anyFace ? 'Makes a draft with a thumbnail for each package and checked AI, with the photo picked for the package or its top-ranked one. A package\'s own button makes only its drafts.' : 'Makes a draft with a thumbnail for each package and checked AI. A package\'s own button makes only its drafts.'}</span>
       </div>

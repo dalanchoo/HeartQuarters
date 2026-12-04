@@ -226,7 +226,7 @@ function TopPicks({ piece, picks, thumbs, onChanged }: { piece: string; picks: B
         <label className="small-text batch-ai-check">
           <input type="checkbox" checked={useGemini} disabled={batchWorking} onChange={(e) => setUseGemini(e.target.checked)} /> Gemini
         </label>
-        <button className="small" disabled={batchWorking || !selectedAis.length} onClick={() => makeAll()}>
+        <button className="small main-action" disabled={batchWorking || !selectedAis.length} onClick={() => makeAll()}>
           {batchWorking ? `Making ${batch.ais.length === 2 ? `All ${picks.length * 2}` : `${picks.length} ${batch.ais[0] === 'codex' ? 'ChatGPT' : 'Gemini'}`} Drafts…` : `Make ${aiLabel} Drafts`}
         </button>
         <AiSelect value={rankAi} onChange={setRankAi} title="Which AI picks the best photo for each pair" />

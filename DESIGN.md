@@ -74,6 +74,11 @@ components:
     rounded: "{rounded.button}"
     padding: "0.1rem 0.75rem"
     height: "24px"
+  button-main:
+    backgroundColor: "{colors.charcoal}"
+    textColor: "{colors.print-white}"
+    rounded: "{rounded.button}"
+    padding: "0.1rem 0.75rem"
   button-chosen:
     backgroundColor: "{colors.red-wash}"
     textColor: "{colors.grease-red}"
@@ -220,6 +225,7 @@ Packaging versions and drafts on Video Projects and Substack writings (`FilmStri
 - **Shape:** 7px radius, 24px minimum height, padding 0.1rem 0.75rem, 600 weight, 0.9rem.
 - **Default:** Print White, Charcoal text, Control Edge border. Flat.
 - **Hover / Press:** border turns Charcoal; pressing darkens the face (#e6e4e0). Focus: 3px Focus Blue outline.
+- **Main action:** one per section, the thing the section exists for (Make All Drafts, Propose Recut Shorts, Generate, Upload, Create): Charcoal face and border, white text; hover lifts to #3a3d44. In code `className="main-action"`. Never in the charcoal frame, where it would disappear, and never on a destructive action.
 - **Chosen:** Red Wash background, Grease Red text and border.
 - **Disabled:** half opacity.
 - **AI send buttons** keep their own tints (orange Claude, green Codex, blue Gemini), flat.
