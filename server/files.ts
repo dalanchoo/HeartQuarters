@@ -30,3 +30,14 @@ export function writeFileSafely(file: string, data: string | Uint8Array, check =
     throw e;
   }
 }
+
+/** Moves a file or folder into Trash; when Trash is on another drive (EXDEV), copies it there first, then removes it. */
+export function moveToTrash(from: string, to: string): void {
+  try {
+    fs.renameSync(from, to);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e;
+    fs.cpSync(from, to, { recursive: true, errorOnExist: true, force: false });
+    fs.rmSync(from, { recursive: true });
+  }
+}

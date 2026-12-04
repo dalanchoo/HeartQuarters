@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, safeResolve } from './config.js';
 import { listDrafts, plainDraftName } from './create.js';
-import { writeFileSafely } from './files.js';
+import { moveToTrash, writeFileSafely } from './files.js';
 import { capCutMentionsPath, replaceCapCutPath, requireCapCutClosed, trashSlot } from './manage.js';
 import { writable } from './safe-files.js';
 
@@ -405,7 +405,7 @@ export function runCleanup(piece: string, token: unknown): { removed: number; mo
     const from = writable(path.join(projects, item.path));
     const to = path.join(slot, item.path);
     fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.renameSync(from, to);
+    moveToTrash(from, to);
   }
   if (inVideo !== 'Shorts') removeEmptyFolders(safeResolve('projects', `${video}/${inVideo}`), inVideo);
   return { removed: plan.remove.length, moved: plan.move.length, freed: plan.freed, trash: slot };

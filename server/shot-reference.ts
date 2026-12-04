@@ -7,7 +7,7 @@ import { expressionPrompt, imageFormat, type Options } from './expression-genera
 import { readLikenessReferences } from './expression-references.js';
 import { readShotList, type ExpressionShot } from './expression-shot-list.js';
 import { makeImage, type ImageAi, type MakeImage } from './image-ai.js';
-import { writeFileSafely } from './files.js';
+import { moveToTrash, writeFileSafely } from './files.js';
 import { writable } from './safe-files.js';
 import { addGeneratedImageToInbox, copyAiImageToInbox } from './expression-inbox.js';
 import { trashSlot } from './manage.js';
@@ -257,16 +257,6 @@ export function copyShotPictures(fromId: string, toId: string): number {
 function trashName(label: string, what: string): string {
   const clean = label.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '');
   return `Shot List - ${clean || 'Look'} (${what})`;
-}
-
-/** Moves a file or folder into Trash; when Trash is on another drive, copies it there first, then removes it. */
-function moveToTrash(from: string, to: string): void {
-  try { fs.renameSync(from, to); }
-  catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e;
-    fs.cpSync(from, to, { recursive: true, errorOnExist: true, force: false });
-    fs.rmSync(from, { recursive: true });
-  }
 }
 
 /**

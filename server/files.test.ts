@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeFileSafely } from './files';
+import { moveToTrash, writeFileSafely } from './files';
 import { makeTree, removeTree } from './testing';
 
 let tmp: string;
@@ -46,6 +46,26 @@ describe('writeFileSafely', () => {
       writeFileSafely(path.join(tmp, 'YouTube.md'), 'retried');
       expect(calls).toBe(2);
       expect(fs.readFileSync(path.join(tmp, 'YouTube.md'), 'utf8')).toBe('retried');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe('moveToTrash', () => {
+  it('moves a folder and falls back to copy-then-remove on EXDEV', () => {
+    const src = path.join(tmp, 'src-dir');
+    fs.mkdirSync(src);
+    fs.writeFileSync(path.join(src, 'note.txt'), 'hello');
+    const dst = path.join(tmp, 'trash-dir');
+
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('EXDEV'), { code: 'EXDEV' });
+    });
+    try {
+      moveToTrash(src, dst);
+      expect(fs.existsSync(src)).toBe(false);
+      expect(fs.readFileSync(path.join(dst, 'note.txt'), 'utf8')).toBe('hello');
     } finally {
       spy.mockRestore();
     }

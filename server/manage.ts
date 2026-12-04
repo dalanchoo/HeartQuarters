@@ -11,7 +11,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config, safeResolve } from './config.js';
-import { writeFileSafely } from './files.js';
+import { moveToTrash, writeFileSafely } from './files.js';
 import { writable } from './safe-files.js';
 import { moveUploadRecords, uploadingInside } from './youtube.js';
 import { STANDALONE_GROUP, checkDraftName, checkFolderName, listDrafts, plainDraftName } from './create.js';
@@ -310,7 +310,7 @@ export function trashDraft(name: string): string {
   if (!config.trashDir) throw new Error('No trash folder is set in config.json. Nothing was changed.');
   const slot = trashSlot(`${draft} (regenerated)`);
   fs.mkdirSync(path.join(slot, 'CapCut Drafts'));
-  fs.renameSync(path.join(config.capcutDraftsDir, draft), path.join(slot, 'CapCut Drafts', draft));
+  moveToTrash(path.join(config.capcutDraftsDir, draft), path.join(slot, 'CapCut Drafts', draft));
   return slot;
 }
 
@@ -325,13 +325,13 @@ export function deleteFolder(id: string, drafts: unknown): ManageResult {
   if (!config.trashDir) throw new Error('No trash folder is set in config.json. Nothing was changed.');
 
   const slot = trashSlot(name);
-  fs.renameSync(dir, path.join(slot, name));
+  moveToTrash(dir, path.join(slot, name));
   const notes = [`Moved "${name}" to the trash.`];
   if (chosen.length) {
     fs.mkdirSync(path.join(slot, 'CapCut Drafts'));
     for (const d of chosen) {
       try {
-        fs.renameSync(path.join(config.capcutDraftsDir, d), path.join(slot, 'CapCut Drafts', d));
+        moveToTrash(path.join(config.capcutDraftsDir, d), path.join(slot, 'CapCut Drafts', d));
         notes.push(`Moved the CapCut draft "${d}" too.`);
       } catch (e) {
         notes.push(`Couldn't move the CapCut draft "${d}": ${e instanceof Error ? e.message : e}`);

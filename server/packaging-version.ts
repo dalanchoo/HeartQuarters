@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config, safeResolve, type RootId } from './config.js';
+import { moveToTrash } from './files.js';
 import { makeFolder, readText, writable, writeFile } from './safe-files.js';
 import { NOTES_FILE, type BriefPick } from './projects.js';
 import { pacificDay } from './youtube-quota.js';
@@ -24,7 +25,7 @@ export function trashPackagingVersion(piece: string, source: string, root: RootI
   const holder = fs.mkdtempSync(path.join(config.trashDir, 'Packaging-'));
   const name = path.basename(from);
   const to = path.join(holder, name);
-  fs.renameSync(from, to);
+  moveToTrash(from, to);
   // Deleting a draft (Dxx) renames the highest remaining draft into its slot so D01..Dnn stays contiguous.
   const deletedDraft = /^D(\d+)$/i.exec(name);
   if (deletedDraft) {
