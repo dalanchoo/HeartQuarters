@@ -278,14 +278,7 @@ function TopPicks({ piece, picks, thumbs, onChanged }: { piece: string; picks: B
               <p className="small-text"><span className="muted">Why:</span> {p.why}</p>
               {p.backedBy.length > 0 && <p className="muted small-text">Backed by {p.backedBy.join(', ')}</p>}
             </details>
-            {(p.description || p.tags || p.pinnedComment) && (
-              <details className="yt-section">
-                <summary>Metadata</summary>
-                {p.description && <p className="small-text" style={{ whiteSpace: 'pre-wrap' }}><span className="muted">Description:</span> {p.description}</p>}
-                {p.tags && <p className="small-text"><span className="muted">Tags:</span> {p.tags}</p>}
-                {p.pinnedComment && <p className="small-text" style={{ whiteSpace: 'pre-wrap' }}><span className="muted">Pinned Comment:</span> {p.pinnedComment}</p>}
-              </details>
-            )}
+            <PickMetadata pick={p} />
           </div>;
         })}
       </div>
@@ -475,6 +468,18 @@ function WriteBrief({ piece, hasBrief, hasPicks, folder, briefFile, research, on
 }
 
 
+function PickMetadata({ pick }: { pick: BriefPick }) {
+  if (!pick.description && !pick.tags && !pick.pinnedComment) return null;
+  return (
+    <details className="yt-section">
+      <summary>Metadata</summary>
+      {pick.description && <p className="small-text" style={{ whiteSpace: 'pre-wrap' }}><span className="muted">Description:</span> {pick.description}</p>}
+      {pick.tags && <p className="small-text"><span className="muted">Tags:</span> {pick.tags}</p>}
+      {pick.pinnedComment && <p className="small-text" style={{ whiteSpace: 'pre-wrap' }}><span className="muted">Pinned Comment:</span> {pick.pinnedComment}</p>}
+    </details>
+  );
+}
+
 function Conversation({ piece, conversation, job, thumbs, onChanged }: { piece: string; conversation: DraftConversation; job?: ThumbJob; thumbs: ThumbJobs; onChanged?: () => void }) {
   const [chooseExpression, setChooseExpression] = useState(false);
   const [nextPhoto, setNextPhoto] = useState(conversation.nextPhoto ?? null);
@@ -586,6 +591,7 @@ function Conversation({ piece, conversation, job, thumbs, onChanged }: { piece: 
         {conversation.ai && <button className="small" disabled={working} onClick={() => setChooseExpression(true)}>Choose Expression</button>}
       </div>
       {nextPhoto && <ExpressionReference photo={nextPhoto} label="Next Round" />}
+      {pick && <PickMetadata pick={pick} />}
       {chooseExpression && <ExpressionChooser
         target={{ piece, conversation: conversation.path }}
         pick={conversation.pick}

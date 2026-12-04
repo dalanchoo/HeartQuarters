@@ -872,8 +872,8 @@ textarea[readonly]:focus { outline: none; }
 .draft-pair-title { font-weight: 600; }
 .draft-no-thumb, .no-thumbnail { width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; margin-bottom: 0.4rem; }
 .thumbnail-chat { display: flex; flex-direction: column; gap: 0.45rem; margin: 0.4rem 0; }
-.thumbnail-chat-log { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem; padding-right: 0.2rem; }
-.thumbnail-chat textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
+.thumbnail-chat-log { max-height: 140px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.4rem; padding-right: 0.2rem; }
+.thumbnail-chat textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; min-height: 3.5rem; }
 .thumbnail-chat .chat-default-send { outline: 2px solid currentColor; outline-offset: 1px; }
 .draft-round-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
 .draft-round-actions .ai-send-btn { white-space: nowrap; }
