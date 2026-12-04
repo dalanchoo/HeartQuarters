@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, safeResolve } from './config.js';
 import { readProject } from './projects.js';
+import { readText, writeFile } from './safe-files.js';
+import { setField } from './use-draft.js';
 
 export type NewKind = 'top' | 'part' | 'short' | 'standalone';
 
@@ -131,6 +133,14 @@ function templateDir(kind: NewKind): string {
   return template;
 }
 
+const TITLE_PREFIX_RE = /^(?:999-\d{4}-\d+|\d+[A-Z]?(?:_S\d+)?)\s*[-–]\s*/i;
+
+/** Temporary title for a brand-new video's V01 YouTube.md so it can be uploaded for processing. */
+export function placeholderTitle(name: string): string {
+  const topic = name.replace(TITLE_PREFIX_RE, '').trim();
+  return topic ? `${topic} Placeholder` : 'Placeholder';
+}
+
 /** Copies a template folder to `dest`, which must not exist yet. */
 function copyTemplate(kind: NewKind, dest: string, name: string) {
   const template = templateDir(kind);
@@ -142,6 +152,10 @@ function copyTemplate(kind: NewKind, dest: string, name: string) {
       const renamed = path.join(dest, name + file.slice('XXX - Topic'.length));
       if (!fs.existsSync(renamed)) fs.renameSync(path.join(dest, file), renamed);
     }
+  }
+  const ytFile = path.join(dest, 'Packaging', 'V01', 'YouTube.md');
+  if (fs.existsSync(ytFile)) {
+    writeFile(ytFile, setField(readText(ytFile), 'Title', placeholderTitle(name)));
   }
 }
 

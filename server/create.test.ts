@@ -12,6 +12,7 @@ import {
   checkDraftName,
   draftsForVideo,
   findDraft,
+  placeholderTitle,
   plainDraftName,
   suggestPrefix,
 } from './create';
@@ -29,10 +30,12 @@ const exists = (...p: string[]) => fs.existsSync(path.join(projects(), ...p));
 
 beforeEach(() => {
   tmp = makeTree({
-    'Video Projects/_HeartQuarters/Templates/--- LONGFORM TEMPLATE/Packaging/V01/YouTube.md': 'Title:\n',
+    'Video Projects/_HeartQuarters/Templates/--- LONGFORM TEMPLATE/Packaging/V01/YouTube.md': '# YouTube Info\n\n## Title\n\n## Description\n',
     'Video Projects/_HeartQuarters/Templates/--- LONGFORM TEMPLATE/XXX - Topic - Script.docx': 'docx',
     'Video Projects/_HeartQuarters/Templates/--- SHORTS TEMPLATE/Packaging/V01/TikTok.md': '',
+    'Video Projects/_HeartQuarters/Templates/--- SHORTS TEMPLATE/Packaging/V01/YouTube.md': '# YouTube Info\n\n## Title\n\n## Description\n',
     'Video Projects/_HeartQuarters/Templates/--- STANDALONE SHORTS TEMPLATE/Raw/': '',
+    'Video Projects/_HeartQuarters/Templates/--- STANDALONE SHORTS TEMPLATE/Packaging/V01/YouTube.md': '# YouTube Info\n\n## Title\n\n## Description\n',
     'Video Projects/021 - Mountain Acid Trip/Longform/Exports/': '',
     'Video Projects/022 - Worth Telling Them/Longform/Exports/': '',
     'Video Projects/022 - Worth Telling Them/Shorts/022_S01 - One/Exports/': '',
@@ -96,8 +99,23 @@ describe('createVideoFolder', () => {
     expect(exists('023 - New One', 'Longform', 'Packaging', 'V01', 'YouTube.md')).toBe(true);
     // The script gets the video's name.
     expect(exists('023 - New One', 'Longform', '023 - New One - Script.docx')).toBe(true);
+    // V01 YouTube.md gets a placeholder title for uploading right away.
+    expect(fs.readFileSync(path.join(projects(), '023 - New One', 'Longform', 'Packaging', 'V01', 'YouTube.md'), 'utf8')).toBe(
+      '# YouTube Info\n\n## Title\nNew One Placeholder\n\n## Description\n',
+    );
     // The template itself is untouched.
     expect(exists('_HeartQuarters', 'Templates', '--- LONGFORM TEMPLATE', 'XXX - Topic - Script.docx')).toBe(true);
+    expect(
+      fs.readFileSync(path.join(projects(), '_HeartQuarters', 'Templates', '--- LONGFORM TEMPLATE', 'Packaging', 'V01', 'YouTube.md'), 'utf8'),
+    ).toBe('# YouTube Info\n\n## Title\n\n## Description\n');
+  });
+
+  it('builds a placeholder title from each kind of folder name', () => {
+    expect(placeholderTitle('023 - The Crib Story')).toBe('The Crib Story Placeholder');
+    expect(placeholderTitle('023 - SDAM and Grief')).toBe('SDAM and Grief Placeholder');
+    expect(placeholderTitle('015B - Listening')).toBe('Listening Placeholder');
+    expect(placeholderTitle('021_S01 - Cut In Half')).toBe('Cut In Half Placeholder');
+    expect(placeholderTitle(`999-${YEAR}-23 - Emotional Dumping`)).toBe('Emotional Dumping Placeholder');
   });
 
   it('makes a new part inside a series', async () => {
@@ -110,12 +128,21 @@ describe('createVideoFolder', () => {
     const r = await createVideoFolder('short', '021 - Mountain Acid Trip', '021_S01 - Cut In Half');
     expect(r.showId).toBe('021 - Mountain Acid Trip');
     expect(exists('021 - Mountain Acid Trip', 'Shorts', '021_S01 - Cut In Half', 'Packaging', 'V01', 'TikTok.md')).toBe(true);
+    expect(
+      fs.readFileSync(
+        path.join(projects(), '021 - Mountain Acid Trip', 'Shorts', '021_S01 - Cut In Half', 'Packaging', 'V01', 'YouTube.md'),
+        'utf8',
+      ),
+    ).toContain('## Title\nCut In Half Placeholder\n');
   });
 
   it("makes a standalone short in this year's folder", async () => {
     const r = await createVideoFolder('standalone', '', `999-${YEAR}-23 - New`);
     expect(r.showId).toBe(`999 - Shorts/${YEAR}/999-${YEAR}-23 - New`);
     expect(exists('999 - Shorts', String(YEAR), `999-${YEAR}-23 - New`, 'Raw')).toBe(true);
+    expect(
+      fs.readFileSync(path.join(projects(), '999 - Shorts', String(YEAR), `999-${YEAR}-23 - New`, 'Packaging', 'V01', 'YouTube.md'), 'utf8'),
+    ).toContain('## Title\nNew Placeholder\n');
   });
 
   it("makes a standalone short in the year folder its name says, even when that is not this year", async () => {
