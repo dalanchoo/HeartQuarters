@@ -364,6 +364,58 @@ describe('a conversation', () => {
     expect(done.messages.at(-1)?.text).toBe('Done without newline.');
   });
 
+  it('sends long prompts via stdin for Claude and ChatGPT, and records a clean error if spawn fails', async () => {
+    const stdinClaude = path.join(tmp, 'stdin-claude.cjs');
+    fs.writeFileSync(
+      stdinClaude,
+      `const args = process.argv.slice(2);
+       let body = '';
+       process.stdin.setEncoding('utf8');
+       process.stdin.on('data', (c) => { body += c; });
+       process.stdin.on('end', () => {
+         const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+         out({ type: 'assistant', message: { content: [{ type: 'text', text: 'Stdin:' + body.length + ':hasP:' + (args[0] === '-p' && args[1] === '--output-format') }] } });
+         out({ type: 'result', subtype: 'success', is_error: false, result: 'ok' });
+       });`,
+    );
+    const stdinCodex = path.join(tmp, 'stdin-codex.cjs');
+    fs.writeFileSync(
+      stdinCodex,
+      `const args = process.argv.slice(2);
+       let body = '';
+       process.stdin.setEncoding('utf8');
+       process.stdin.on('data', (c) => { body += c; });
+       process.stdin.on('end', () => {
+         const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+         out({ type: 'thread.started', thread_id: 'thread-long' });
+         out({ type: 'item.completed', item: { type: 'agent_message', text: 'CodexStdin:' + body.length + ':dash:' + (args.at(-1) === '-') } });
+         out({ type: 'turn.completed', usage: {} });
+       });`,
+    );
+    config.claudeCommand = [process.execPath, stdinClaude];
+    config.codexCommand = [process.execPath, stdinCodex];
+
+    startEdit(VIDEO, 'claude');
+    let run = await settle();
+    expect(run.status).toBe('idle');
+
+    const longNote = 'A'.repeat(20_000);
+    sendNote(VIDEO, longNote, 'edit', 'claude');
+    run = await settle();
+    expect(run.status).toBe('idle');
+    expect(run.messages.at(-1)?.text).toBe(`Stdin:${longNote.length}:hasP:true`);
+
+    sendNote(VIDEO, longNote, 'edit', 'codex');
+    run = await settle();
+    expect(run.status).toBe('idle');
+    expect(run.messages.at(-1)?.text).toMatch(/^CodexStdin:\d+:dash:true$/);
+
+    sendNote(VIDEO, 'G'.repeat(40_000), 'edit', 'gemini');
+    const failed = getRun(VIDEO)!;
+    expect(failed.status).toBe('failed');
+    expect(failed.error).toMatch(/too long/i);
+  });
+
   it('refuses a video without a Longform folder or a CapCut project, or outside the video folder', () => {
     expect(() => startEdit('../Drafts', 'claude')).toThrow();
     fs.rmSync(path.join(tmp, 'Drafts', VIDEO), { recursive: true });

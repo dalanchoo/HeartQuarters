@@ -258,10 +258,13 @@ const SYSTEM_NOTE =
   'question when you need him. When you need him (for example to close CapCut, or to decide something), say so ' +
   'clearly and end your turn.';
 
+/** Windows refuses a command line over ~32,000 chars; longer prompts go on stdin for Claude and ChatGPT. */
+const LONG_ARG_CHARS = 16_000;
+
 /** The command line for one turn. Tools are allowed up front: a background run can't stop to ask. */
-export function claudeArgs(run: ClaudeRun, message: string, first: boolean): string[] {
+export function claudeArgs(run: ClaudeRun, message: string, first: boolean, useStdin = false): string[] {
   return [
-    '-p', message,
+    ...(useStdin ? ['-p'] : ['-p', message]),
     '--output-format', 'stream-json', '--verbose',
     ...(first ? ['--session-id', run.sessionId] : ['--resume', run.sessionId]),
     ...aiModelArgs('claude'),
@@ -360,14 +363,31 @@ function runTurn(run: ClaudeRun, message: string, first: boolean, cwd: string) {
   const videoDir = safeResolve('projects', run.video);
   const said = first ? `${otherAiNote(ai)}\n\n${message}` : message;
   const session = first ? null : run.sessionId;
+  const useStdin = ai !== 'gemini' && (ai === 'codex' ? said.length : message.length) > LONG_ARG_CHARS;
+  const stdinPrompt = ai === 'codex' ? said : message;
   const args =
     ai === 'codex'
-      ? codexArgs(session, said, codexWritableFolders(videoDir))
+      ? codexArgs(session, useStdin ? '-' : said, codexWritableFolders(videoDir))
       : ai === 'gemini'
         ? geminiArgs(session, said, [videoDir])
-        : claudeArgs(run, message, first);
+        : claudeArgs(run, message, first, useStdin);
   const read = ai === 'codex' ? readCodexEvent : ai === 'gemini' ? geminiReader() : readEvent;
-  const child = spawn(cmd, [...pre, ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+  let child: ChildProcess;
+  try {
+    child = spawn(cmd, [...pre, ...args], { cwd, stdio: [useStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    run.status = 'failed';
+    run.activity = '';
+    run.error = (e as NodeJS.ErrnoException)?.code === 'ENAMETOOLONG'
+      ? `That message is too long for ${name} to start at once. Shorten the note and try again.`
+      : `Couldn't start ${name}: ${e instanceof Error ? e.message : String(e)}`;
+    save(run);
+    return;
+  }
+  if (useStdin && child.stdin) {
+    child.stdin.on('error', () => { /* the program exited before reading it all; its close/exit code says what happened */ });
+    child.stdin.end(stdinPrompt, 'utf8');
+  }
   running.set(key, child);
   run.status = 'running';
   run.activity = 'Starting…';
@@ -388,8 +408,8 @@ function runTurn(run: ClaudeRun, message: string, first: boolean, cwd: string) {
     }
     if (ev.text || ev.activity || ev.done || ev.sessionId) save(run);
   };
-  child.stdout.setEncoding('utf8');
-  child.stdout.on('data', (chunk: string) => {
+  child.stdout!.setEncoding('utf8');
+  child.stdout!.on('data', (chunk: string) => {
     // Output still arriving from a turn that was stopped (or replaced) must not save that turn's conversation over the
     // newer one with the same key.
     if (running.get(key) !== child) return;
@@ -401,8 +421,8 @@ function runTurn(run: ClaudeRun, message: string, first: boolean, cwd: string) {
       processLine(line);
     }
   });
-  child.stderr.setEncoding('utf8');
-  child.stderr.on('data', (chunk: string) => {
+  child.stderr!.setEncoding('utf8');
+  child.stderr!.on('data', (chunk: string) => {
     stderr = (stderr + chunk).slice(-2000);
   });
   let finishing = false;
