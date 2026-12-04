@@ -1529,18 +1529,16 @@ body.is-resizing-chat-compose { user-select: none; cursor: row-resize; }
 .claude-reply.note-dragging { outline: 2px dashed var(--accent); outline-offset: 3px; border-radius: 8px; background: var(--accent-soft); }
 .claude-reply:has(> .chat-pending-files, > .error) { flex-wrap: wrap; }
 .claude-reply > .chat-pending-files, .claude-reply > .error { flex-basis: 100%; margin: 0; }
+.claude-reply--multi { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 0.45rem; }
 .chat-pending-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 0.85rem; }
 .related-links { list-style: none; padding: 0; margin: 0.45rem 0; }
 .chat-compose textarea { font: inherit; font-size: 0.9rem; padding: 0.45rem 0.55rem; border: 1px solid var(--line); border-radius: 6px; resize: vertical; min-height: 2.5rem; max-height: 60vh; }
 .chat-compose-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
-.chat-compose .chat-default-send {
+.chat-send-buttons .chat-default-send {
   outline: 2px solid currentColor; outline-offset: 1px;
 }
-.chat-compose .chat-default-send:focus-visible { outline-offset: 3px; }
+.chat-send-buttons .chat-default-send:focus-visible { outline-offset: 3px; }
 .chat-attach-actions { display: flex; gap: 0.4rem; }
-/* The AI the conversation is with, among the Send to … buttons of an AI box. */
-.claude-buttons .note-default-send { outline: 2px solid currentColor; outline-offset: 1px; }
-.claude-buttons .ai-send-btn { white-space: nowrap; }
 
 /* Compare Thumbnails on a writing: images shown as Substack crops a social preview (1200 x 630), or whole. */
 .thumb-whole { display: block; width: 100%; max-width: 480px; margin: 0.25rem 0 0.4rem; border: 1px solid var(--line); border-radius: 6px; }

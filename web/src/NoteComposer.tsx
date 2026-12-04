@@ -121,7 +121,7 @@ export function NoteComposer({
 
   const busy = disabled || uploading;
   return (
-    <div className={`claude-reply${dragging ? ' note-dragging' : ''}`} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+    <div className={`claude-reply${sendTo ? ' claude-reply--multi' : ''}${dragging ? ' note-dragging' : ''}`} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {pending.length > 0 && (
         <div className="chat-pending-files">
           {pending.map((p) => (
@@ -144,12 +144,12 @@ export function NoteComposer({
         placeholder={allowFiles && !disabled ? `${placeholder} (paste or drop screenshots and files here)` : placeholder}
         disabled={disabled}
       />
-      <div className="claude-buttons">
+      <div className={sendTo ? 'chat-send-buttons' : 'claude-buttons'}>
         {sendTo ? (
           sendTo.map((t) => (
             <button
               key={t.id}
-              className={`ai-send-btn ai-send-btn--${t.id}${t.isDefault ? ' note-default-send' : ''}`}
+              className={`ai-send-btn ai-send-btn--${t.id}${t.isDefault ? ' chat-default-send' : ''}`}
               disabled={busy || !!t.disabled || (!note.trim() && !pending.length)}
               title={t.disabled || t.title}
               onClick={() => void send(t.id)}
