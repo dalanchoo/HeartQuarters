@@ -163,18 +163,18 @@ export function PieceAI({
         <button disabled={busy || !state?.canGenerate || !!noCapCut} title={generateTitle} onClick={generate}>
           {starting ? 'Starting…' : state?.generated ? 'Regenerate' : 'Generate'}
         </button>
+        {run && !busy && (
+          <button
+            className="small piece-ai-clear"
+            onClick={() => {
+              setError(null);
+              postJson('/api/piece-ai/clear', { video, piece }).then(() => setRun(null), fail);
+            }}
+          >
+            Clear Conversation
+          </button>
+        )}
       </div>
-      {run && !busy && (
-        <button
-          className="small piece-ai-clear"
-          onClick={() => {
-            setError(null);
-            postJson('/api/piece-ai/clear', { video, piece }).then(() => setRun(null), fail);
-          }}
-        >
-          Clear Conversation
-        </button>
-      )}
       {run ? (
         <ClaudeChat
           run={run}
