@@ -57,6 +57,8 @@ export interface DraftConversation {
   roundPicks?: Record<string, BriefPick>;
   /** The photo of John it uses now (from Conversation.json), relative to the expressions library, if known. */
   photo: string | null;
+  nextPhoto?: string | null;
+  roundPhotos?: Record<string, string | null>;
   /** Which image AI is currently active for this conversation (from Conversation.json), if known. */
   ai?: 'codex' | 'gemini' | null;
 }
@@ -330,12 +332,26 @@ function readConversationPick(folder: string, savedPick: unknown): BriefPick | n
   }
 }
 
-function readDraftConversation(folder: string): { ai?: unknown; pick?: unknown; photo?: string; roundPackaging?: Record<string, RoundPackaging> } {
+function readDraftConversation(folder: string): { ai?: unknown; pick?: unknown; photo?: string; nextPhoto?: string; roundPhotos?: Record<string, string>; roundPackaging?: Record<string, RoundPackaging> } {
   try {
     return JSON.parse(readText(path.join(folder, 'Conversation.json'))) ?? {};
   } catch {
     return {};
   }
+}
+
+/** Recover the reference history of drafts made before references were recorded by round. */
+function legacyRoundPhotos(requests: string): Record<string, string | null> {
+  const rounds = requests.split(/^## (\d+) ?(\(change request from John\)|\(pasted by John\))?\s*$/m);
+  const result: Record<string, string | null> = {};
+  let photo = /^Photo: ([^\r\n]+)/m.exec(rounds[0])?.[1] ?? null;
+  for (let i = 1; i < rounds.length; i += 3) {
+    const pasted = rounds[i + 1] === '(pasted by John)';
+    const changed = /\r?\n\r?\nNew photo: ([^\r\n]+)(?:\r?\n\r?\nReference images: [^\r\n]+)?\s*$/.exec(rounds[i + 2])?.[1];
+    if (!pasted && changed) photo = changed;
+    result[rounds[i]] = pasted ? null : photo;
+  }
+  return result;
 }
 
 /** Packaging\Drafts: Brief.md, and one folder per AI conversation with its images and Requests.md. */
@@ -351,9 +367,16 @@ function readDrafts(packagingRoot: string): Drafts | null {
       const info = readDraftConversation(cDir);
       const pick = readConversationPick(cDir, info.pick);
       const images = filesIn(cDir, IMAGE_EXTS).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const requests = named(filesIn(cDir, DOC_EXTS), 'requests.md');
+      let legacy: Record<string, string | null> = {};
+      if (requests) {
+        try { legacy = legacyRoundPhotos(readText(path.join(cDir, requests.name))); } catch { /* older draft has no readable history */ }
+      }
+      const roundPhotos: Record<string, string | null> = {};
       const roundPicks: Record<string, BriefPick> = {};
       for (const image of images) {
         const number = roundNumber(image.name);
+        roundPhotos[image.name] = number ? info.roundPhotos?.[number] ?? legacy[number] ?? null : null;
         if (!number || !info.roundPackaging?.[number]) continue;
         const revised = applyRoundPackaging(pick, info.roundPackaging[number]);
         if (revised) roundPicks[image.name] = revised;
@@ -362,10 +385,12 @@ function readDrafts(packagingRoot: string): Drafts | null {
       name: c,
       path: rel(cDir),
         images,
-      requests: named(filesIn(cDir, DOC_EXTS), 'requests.md'),
+      requests,
         pick,
         ...(Object.keys(roundPicks).length ? { roundPicks } : {}),
         photo: typeof info.photo === 'string' && info.photo ? info.photo : null,
+        nextPhoto: typeof info.nextPhoto === 'string' ? info.nextPhoto : null,
+        roundPhotos,
         ai: info.ai === 'codex' || info.ai === 'gemini' ? info.ai : null,
     };
   });

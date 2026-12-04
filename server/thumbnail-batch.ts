@@ -5,8 +5,9 @@ import path from 'node:path';
 import type { AiId } from './ai.js';
 import { safeResolve } from './config.js';
 import { rankPair, readSavedRanking, type RankingDeps } from './photo-ranking.js';
-import { DRAFTS_FOLDER, PICKS_FILE, readPicks, type BriefPick } from './projects.js';
-import { readable } from './safe-files.js';
+import { CHOICE_FILE, DRAFTS_FOLDER, PICKS_FILE, readChoice, readPicks, type BriefPick } from './projects.js';
+import { readText, readable, writeFile } from './safe-files.js';
+import { checkedLibraryReference } from './expression-photo-path.js';
 import { makeImage, startThumbnailFor, type ImageAi, type MakeImage, type ThumbJob } from './thumbnails.js';
 
 export interface BatchPairStatus {
@@ -47,6 +48,57 @@ function draftsOf(piece: string): string {
   return path.join(dir, 'Packaging', DRAFTS_FOLDER);
 }
 
+function pairAt(drafts: string, index: number): BriefPick {
+  const pick = Number.isInteger(index) ? readPicks(readable(path.join(drafts, PICKS_FILE)))?.[index] : undefined;
+  if (!pick) throw new Error('That is not one of the top 3 pairs.');
+  return pick;
+}
+
+export function thumbnailPair(piece: string, index: number): BriefPick {
+  return pairAt(draftsOf(piece), index);
+}
+
+const pairKey = (pick: BriefPick) => JSON.stringify([pick.title, pick.thumbnailText]);
+const PAIR_EXPRESSIONS = 'Pair Expressions.json';
+
+function savedExpressions(drafts: string): Record<string, string | null> {
+  try {
+    const saved = JSON.parse(readText(path.join(drafts, PAIR_EXPRESSIONS)));
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('Pair Expressions.json must contain expression choices.');
+    return saved;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    return {};
+  }
+}
+
+function chosenExpression(saved: Record<string, string | null>, previous: ReturnType<typeof readChoice>, pick: BriefPick): string | null {
+  const key = pairKey(pick);
+  if (Object.hasOwn(saved, key)) return saved[key];
+  return previous && pairKey(previous.pick) === key ? previous.photo : null;
+}
+
+export function pairExpressions(piece: string, deps: RankingDeps = {}) {
+  const drafts = draftsOf(piece);
+  const picks = readPicks(readable(path.join(drafts, PICKS_FILE))) ?? [];
+  const saved = savedExpressions(drafts);
+  const previous = readChoice(path.join(drafts, CHOICE_FILE));
+  return picks.map(pick => ({
+    photo: chosenExpression(saved, previous, pick),
+    recommended: readSavedRanking(piece, pick, deps)?.ranked[0]?.photo ?? null,
+  }));
+}
+
+export function choosePairExpression(piece: string, index: number, value: unknown) {
+  const drafts = draftsOf(piece);
+  const pick = pairAt(drafts, index);
+  const photo = value === null ? null : checkedLibraryReference(value).name;
+  const saved = savedExpressions(drafts);
+  saved[pairKey(pick)] = photo;
+  writeFile(path.join(drafts, PAIR_EXPRESSIONS), JSON.stringify(saved, null, 2) + '\n');
+  return { photo };
+}
+
 /**
  * Picks the best photo for a pair: reuses its saved ranking if the offered photos haven't changed and it has at least
  * one photo; otherwise asks `ai` to rank the pair's candidates.
@@ -80,6 +132,8 @@ export function startBatchThumbnails(piece: string, ai: AiId = 'claude', deps: B
   // `only`: just these pairs (numbered from 0); left out, all of them.
   const wanted = Array.isArray(only) ? new Set(only.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < picks.length)) : null;
   if (wanted && !wanted.size) throw new Error('That is not one of the top 3 pairs.');
+  const saved = wanted ? savedExpressions(drafts) : {};
+  const previous = wanted ? readChoice(path.join(drafts, CHOICE_FILE)) : null;
   const make = deps.make ?? makeImage;
   const rankingDeps = deps.ranking ?? {};
   const job: BatchThumbJob = {
@@ -97,7 +151,8 @@ export function startBatchThumbnails(piece: string, ai: AiId = 'claude', deps: B
       pair.state = 'ranking';
       let photo: string | null = null;
       try {
-        photo = await bestPhotoForPair(piece, pick, ai, rankingDeps);
+        const chosen = chosenExpression(saved, previous, pick);
+        photo = chosen ?? await bestPhotoForPair(piece, pick, ai, rankingDeps);
       } catch (e) {
         pair.state = 'skipped';
         pair.reason = e instanceof Error ? e.message : String(e);

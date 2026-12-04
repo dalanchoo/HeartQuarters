@@ -43,6 +43,7 @@ see your projects, edit metadata, watch videos, and run jobs
 | Expressions library (thumbnail photos) | `D:\Google Drive\HeartMind\Assets\Expressions\<Category>\<Sub>\` with `<Name>.txt` (definition), `_<Name>.png` (reference), photos + `<photo>.txt` tags |
 | Expression shot list | `D:\Google Drive\HeartMind\Assets\Expressions\Expression Shot List.json`; suggested looks, their video sources, and whether they have been photographed |
 | Expression reference photo lists | `...\Assets\Expressions\Expression Starred Photos.json` (stars) and `Expression Reference Photos.json` (photos that show the AI what John looks like) |
+| Video packaging expression choices | `Packaging\Drafts\Pair Expressions.json` stores manual picks for a pair's Make Drafts button. Each draft's `Conversation.json` stores the next-round choice and the references used by newer rounds. Older rounds read their references from `Requests.md`. |
 | Shot reference pictures | `...\Assets\Expressions\_ShotReferences\<shot id>\` (AI target-look pictures and their job file) |
 | Which YouTube video a piece is | `<piece folder>\YouTube Link.txt` (one line, the video address). The upload records in `data\youtube-uploads` are rebuilt from it when the engine starts. |
 | Expression inbox | `D:\Google Drive\HeartMind\Assets\Expressions\_Inbox\`; photos and sidecars awaiting assessment and classification |

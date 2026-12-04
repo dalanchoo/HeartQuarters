@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AI_NAMES } from './ai.js';
 import { config, safeResolve } from './config.js';
-import { resolveExpressionPhoto } from './expression-photo-path.js';
+import { checkedLibraryReference, resolveExpressionPhoto } from './expression-photo-path.js';
 import { CHOICE_FILE, DRAFTS_FOLDER, readChoice, type BriefChoice, type BriefPick } from './projects.js';
 import { appendDiscussionMessages } from './thumbnail-discussion.js';
 import { archiveDraftRound } from './packaging-version.js';
@@ -28,6 +28,8 @@ export interface ConversationInfo {
   ai: ImageAi;
   session: string;
   photo: string;
+  nextPhoto?: string;
+  roundPhotos?: Record<string, string>;
   pick?: BriefChoice['pick'];
   /** Changes from the original pick, keyed by generated image number. */
   roundPackaging?: Record<string, RoundPackaging>;
@@ -53,6 +55,27 @@ function draftsFolder(piece: string): string {
   const dir = safeResolve('projects', piece);
   if (!fs.existsSync(path.join(dir, 'Packaging'))) throw new Error(`"${piece}" has no Packaging folder.`);
   return path.join(dir, 'Packaging', DRAFTS_FOLDER);
+}
+
+function draftFolder(piece: string, conversation: string): string {
+  const folder = safeResolve('projects', conversation);
+  if (path.dirname(folder).toLowerCase() !== draftsFolder(piece).toLowerCase()) throw new Error("That isn't one of this video's drafts.");
+  return folder;
+}
+
+export function draftExpressionPair(piece: string, conversation: string) {
+  return readConversation(draftFolder(piece, conversation))?.pick ?? null;
+}
+
+export function chooseDraftExpression(piece: string, conversation: string, value: unknown) {
+  const folder = draftFolder(piece, conversation);
+  if (imageJob(rel(folder))?.state === 'working') throw new Error('Wait for this round to finish.');
+  const info = readConversation(folder);
+  if (!info) throw new Error('Choose a generated draft.');
+  const photo = value === null ? null : checkedLibraryReference(value).name;
+  info.nextPhoto = photo && photo !== info.photo ? photo : undefined;
+  writeFile(path.join(folder, CONVERSATION_FILE), JSON.stringify(info, null, 2) + '\n');
+  return { photo: info.nextPhoto ?? null };
 }
 
 /** A Short's cover is portrait; everything else is a 16:9 longform thumbnail. */
@@ -147,7 +170,7 @@ export function startThumbnailFor(piece: string, pick: BriefChoice['pick'], phot
       const answer = await make(ai, prompt, work, '01.png', { photo });
       const copied = writable(path.join(folder, '01.png'));
       fs.copyFileSync(answer.image, copied, fs.constants.COPYFILE_EXCL);
-      const info: ConversationInfo = { ai, session: answer.session, photo: photoPath, pick };
+      const info: ConversationInfo = { ai, session: answer.session, photo: photoPath, pick, roundPhotos: { '01': photoPath } };
       writeFile(path.join(folder, CONVERSATION_FILE), JSON.stringify(info, null, 2) + '\n');
       appendDiscussionMessages(piece, folder, [{ from: ai, text: answer.reply?.trim() || 'Generated round 01.' }]);
       archiveDraftRound(piece, copied, pick, `Draft ${name}, round 01, by ${AI_NAMES[ai]}.`);
@@ -174,9 +197,8 @@ export function startThumbnail(piece: string, ai: unknown, make: MakeImage = mak
 export function changeThumbnail(piece: string, conversation: string, text: unknown, make: MakeImage = makeImage, refs: ChangeRefs = {}): { job: ThumbJob; finished: Promise<void> } {
   const request = String(text ?? '').trim();
   if (!request) throw new Error('Say what to change.');
-  const drafts = draftsFolder(piece);
-  const folder = safeResolve('projects', conversation);
-  if (path.dirname(folder).toLowerCase() !== drafts.toLowerCase()) throw new Error("That isn't one of this video's drafts.");
+  const folder = draftFolder(piece, conversation);
+  const drafts = path.dirname(folder);
   const running = imageJob(rel(folder));
   if (running?.state === 'working') throw new Error(`${AI_NAMES[running.ai]} is still working on this one.`);
   const info = readConversation(folder);
@@ -185,8 +207,8 @@ export function changeThumbnail(piece: string, conversation: string, text: unkno
   const switchingAi = targetAi !== info.ai;
   if (!switchingAi && !info.session) throw new Error('The AI gave no conversation to continue. Make a new one.');
   // The photo of John chosen now, when he asked for it to be sent: it becomes the conversation's photo.
-  let newPhoto: { name: string; full: string } | null = null;
-  if (refs.photo === true) {
+  let newPhoto = info.nextPhoto ? checkedLibraryReference(info.nextPhoto) : null;
+  if (!newPhoto && refs.photo === true) {
     const chosen = readChoice(path.join(drafts, CHOICE_FILE))?.photo;
     if (!chosen) throw new Error('No photo is chosen for the pair. Pick one first.');
     const full = resolveExpressionPhoto(chosen);
@@ -217,15 +239,16 @@ export function changeThumbnail(piece: string, conversation: string, text: unkno
       const refNote = saved.length ? `\n\nReference images: ${saved.map((f) => `${REFERENCES_FOLDER}/${path.basename(f)}`).join(', ')}` : '';
       const photoNote = newPhoto ? `\n\nNew photo: ${newPhoto.name}` : '';
       appendText(path.join(folder, REQUESTS_FILE), `\n## ${number} (change request from John)\n\n${request}${photoNote}${refNote}\n`);
-      if (switchingAi || newPhoto || Object.keys(changes).length) {
-        writeFile(path.join(folder, CONVERSATION_FILE), JSON.stringify({
-          ...info,
-          ai: targetAi,
-          session: switchingAi ? answer.session : info.session,
-          photo: newPhoto?.name ?? info.photo,
-          roundPackaging: { ...info.roundPackaging, [number]: changes },
-        }, null, 2) + '\n');
-      }
+      const photo = newPhoto?.name ?? info.photo;
+      writeFile(path.join(folder, CONVERSATION_FILE), JSON.stringify({
+        ...info,
+        ai: targetAi,
+        session: switchingAi ? answer.session : info.session,
+        photo,
+        nextPhoto: undefined,
+        roundPhotos: { ...info.roundPhotos, [number]: photo },
+        roundPackaging: Object.keys(changes).length ? { ...info.roundPackaging, [number]: changes } : info.roundPackaging,
+      }, null, 2) + '\n');
       appendDiscussionMessages(piece, folder, [{ from: targetAi, text: answer.reply?.trim() || `Generated round ${number}.` }]);
       archiveDraftRound(piece, copied, pick, `Draft ${path.basename(folder)}, round ${number}, by ${AI_NAMES[targetAi]}.`);
     } catch (e) {

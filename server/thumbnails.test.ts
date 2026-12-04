@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
-import { changeThumbnail, fallbackGeneratedImage, firstRequest, geminiImageArgs, isShort, lastReply, newestImage, nextConversationName, noImageError, pasteDraftThumbnail, sessionFrom, startThumbnail, thumbJobs, type MakeImage } from './thumbnails';
+import { changeThumbnail, chooseDraftExpression, fallbackGeneratedImage, firstRequest, geminiImageArgs, isShort, lastReply, newestImage, nextConversationName, noImageError, pasteDraftThumbnail, sessionFrom, startThumbnail, thumbJobs, type MakeImage } from './thumbnails';
 import { makeTree, removeTree } from './testing';
 import { readProject, type BriefPick } from './projects';
 import { checkedPick } from './thumbnail-feedback';
@@ -116,7 +116,13 @@ describe('Make Thumbnail', () => {
     const folder = path.join(drafts(), 'ChatGPT 01');
     expect(fs.readFileSync(path.join(folder, '01.png'), 'utf8')).toBe('image 1');
     expect(fs.readFileSync(path.join(folder, 'Requests.md'), 'utf8')).toContain('Photo: Positive/Relief/Relief_008.jpg');
-    expect(JSON.parse(fs.readFileSync(path.join(folder, 'Conversation.json'), 'utf8'))).toEqual({ ai: 'codex', session: 'session-codex', photo: 'Positive/Relief/Relief_008.jpg', pick: PICK });
+    expect(JSON.parse(fs.readFileSync(path.join(folder, 'Conversation.json'), 'utf8'))).toEqual({
+      ai: 'codex',
+      session: 'session-codex',
+      photo: 'Positive/Relief/Relief_008.jpg',
+      pick: PICK,
+      roundPhotos: { '01': 'Positive/Relief/Relief_008.jpg' },
+    });
     expect(calls[0].photo).toBe(path.join(tmp, 'Expressions', 'Positive', 'Relief', 'Relief_008.jpg'));
     expect(calls[0].prompt).toContain('ROPE BROKE ME OPEN');
     expect(thumbJobs(LONGFORM)).toHaveLength(1);
@@ -276,6 +282,31 @@ describe('change requests', () => {
 });
 
 describe('a change with the photo chosen since', () => {
+  it('keeps the next-round expression through failure, then records both rounds with their own references', async () => {
+    choose();
+    await startThumbnail(LONGFORM, 'codex', fakeMake).finished;
+    const conversation = `${LONGFORM}/Packaging/Drafts/ChatGPT 01`;
+    const next = 'Empathy/Compassion/Compassion_005.jpg';
+    const initial = 'Positive/Relief/Relief_008.jpg';
+    const card = () => readProject('005 - Series/005A - One').videos[0].pieces[0].drafts!.conversations[0];
+    expect(() => chooseDraftExpression(LONGFORM, '022 - Other/Longform/Packaging/Drafts/Gemini 01', next)).toThrow();
+    expect(() => chooseDraftExpression(LONGFORM, conversation, 'project:other.png')).toThrow();
+    chooseDraftExpression(LONGFORM, conversation, next);
+    expect(card()).toMatchObject({ photo: initial, nextPhoto: next, roundPhotos: { '01.png': initial } });
+    const failed = changeThumbnail(LONGFORM, conversation, 'use the new expression', async () => { throw new Error('Try again'); });
+    await failed.finished;
+    expect(failed.job.state).toBe('failed');
+    expect(card().nextPhoto).toBe(next);
+    await changeThumbnail(LONGFORM, conversation, 'use the new expression', fakeMake).finished;
+    expect(calls[1].photo).toBe(path.join(tmp, 'Expressions', next));
+    expect(card()).toMatchObject({ photo: next, nextPhoto: null, roundPhotos: { '01.png': initial, '02.png': next } });
+    const infoPath = path.join(drafts(), 'ChatGPT 01', 'Conversation.json');
+    const info = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
+    delete info.roundPhotos;
+    fs.writeFileSync(infoPath, JSON.stringify(info));
+    expect(card().roundPhotos).toEqual({ '01.png': initial, '02.png': next });
+  });
+
   it('sends that photo as the new identity reference, and it becomes the conversation photo', async () => {
     choose();
     await startThumbnail(LONGFORM, 'codex', fakeMake).finished;

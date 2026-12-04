@@ -1,33 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { NoThumbnail } from './NoThumbnail';
-import { BriefBox, BriefPlanPicker, DEFAULT_BRIEF_SLOTS, STATE_WORDS, ThumbnailWords, briefPlan, isBriefSlots, readImages, useRevokePreviews, type BriefSlots, type Pasted, type Reference } from './BriefParts';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { fileUrl, filesFromClipboard, getJson, getText, openInExplorer, postJson, thumbUrl, type BatchThumbJob, type BriefChoice, type BriefJob, type BriefPick, type BriefSource, type DraftConversation, type Drafts, type ExpressionIndex, type ThumbJob } from './api';
+import { BriefBox, BriefPlanPicker, DEFAULT_BRIEF_SLOTS, STATE_WORDS, ThumbnailWords, briefPlan, isBriefSlots, type BriefSlots, type Pasted } from './BriefParts';
+import { fileUrl, getJson, getText, openInExplorer, postJson, thumbUrl, type BatchThumbJob, type BriefJob, type BriefPick, type BriefSource, type DraftConversation, type Drafts, type ThumbJob } from './api';
 import { PopOutDraft } from './PopOutDraft';
-import { ScrollToBottomButton } from './ScrollToBottomButton';
-import { categoriesIn, photosIn } from './expressionPick';
 import { CopyButton } from './PackagingDoc';
 import { combineNotes, researchQuestion, type ResearchFacts } from './researchPrompt';
-import { isCurrentChoice, orderDraftConversations } from './draftPackaging';
-import { readReferences } from './expressionPlanning';
-import { CategoryPicker } from './CategoryPicker';
-import type { DiscussionJob, DiscussionMessage } from '../../server/thumbnail-discussion';
-import type { PhotoRanking, RankingJob } from '../../server/photo-ranking';
-import { isAiExpression } from '../../server/expression-origin';
-import type { AiId } from '../../server/ai';
+import { orderDraftConversations } from './draftPackaging';
 import type { ExpressionShot } from '../../server/expression-shot-list';
 import { expressionShotSuggestions } from '../../server/expression-shot-suggestions';
 import { YouTubeOpenLink } from './YouTubeOpenLink';
-import { AI_OPTIONS, AiSelect, aiName, useAiFor, useRemembered } from './AiChoice';
+import { AiSelect, aiName, useAiFor, useRemembered } from './AiChoice';
 import { FileText, TextToggle, ThumbnailChat } from './ThumbnailChat';
-import { PhotoPicker } from './PhotoPicker';
+import { ExpressionChooser, ExpressionReference } from './ExpressionChooser';
 
 // The card's "Thumbnail & Title Drafts" section: the brainstorming in Packaging\Drafts before a version is made.
 // At the top, Write Brief: the AIs John chose write Brief.md and review it, each with vidIQ if ticked, and the summary
 // AI picks the top 3 title and thumbnail pairs (server/brief.ts). The top 3 show as cards to choose from; the full brief opens below them, then one
 // box per AI conversation with every image it made, newest first, and what was asked. Once a pair and its photo are
-// chosen, Make Thumbnail asks ChatGPT or Gemini for one (server/thumbnails.ts), and each draft has a box for changes.
+// chosen, Make Drafts asks ChatGPT or Gemini for an image (server/thumbnails.ts), and each draft has a box for changes.
 export function DraftsSection({ piece, drafts, research, onChanged }: { piece: string; drafts: Drafts | null; research?: Research; onChanged?: () => void }) {
   const [open, setOpen] = useState(false);
   const thumbs = useThumbJobs(piece, open, onChanged);
@@ -35,7 +25,6 @@ export function DraftsSection({ piece, drafts, research, onChanged }: { piece: s
   const conversations = drafts?.conversations.length ?? 0;
   // The brief, the top 3 and the photos take a lot of room; once there are drafts, they start folded away.
   const [briefOpen, setBriefOpen] = useState(conversations === 0);
-  const briefSummary = [drafts?.brief ? 'brief written' : 'no brief yet', drafts?.choice ? `pair ${drafts.choice.index + 1} chosen` : null, drafts?.choice?.photo ? `photo ${drafts.choice.photo.split('/').pop()}` : null].filter(Boolean).join(', ');
   return (
     <details className="drafts" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
@@ -50,12 +39,11 @@ export function DraftsSection({ piece, drafts, research, onChanged }: { piece: s
       {open && (
         <details className="brief-area" open={briefOpen} onToggle={(e) => setBriefOpen(e.currentTarget.open)}>
           <summary>
-            Brief, Top 3, Photo and Make Thumbnail <span className="muted small-text">· {briefSummary}</span>
+            Brief, Top 3 and Make Drafts <span className="muted small-text">· {drafts?.brief ? 'brief written' : 'no brief yet'}</span>
           </summary>
           <WriteBrief piece={piece} hasBrief={!!drafts?.brief} hasPicks={!!drafts?.picks} folder={drafts?.path} briefFile={drafts?.brief ?? null} research={research} onChanged={onChanged} />
           {drafts && (drafts.brief || drafts.picks) && <ShotListSuggestions piece={piece} brief={drafts.brief} picks={drafts.picks ?? []} />}
-          {drafts?.picks && <TopPicks piece={piece} picks={drafts.picks} choice={drafts.choice} thumbs={thumbs} onChanged={onChanged} />}
-          {drafts?.choice?.photo && <MakeThumbnail piece={piece} choice={drafts.choice} thumbs={thumbs} onChanged={onChanged} />}
+          {drafts?.picks && <TopPicks piece={piece} picks={drafts.picks} thumbs={thumbs} onChanged={onChanged} />}
         </details>
       )}
       {drafts && (
@@ -65,7 +53,7 @@ export function DraftsSection({ piece, drafts, research, onChanged }: { piece: s
               <summary>Generated Packages <span className="muted">{conversations} {conversations === 1 ? 'conversation' : 'conversations'} · {images} {images === 1 ? 'image' : 'images'}{thumbs.jobs.some((j) => j.state === 'working') ? ' · some still being made' : ''}</span></summary>
               <div className="drafts-grid">
                 {orderDraftConversations(drafts.conversations).map((c) => (
-                  <Conversation key={c.path} piece={piece} conversation={c} chosenPhoto={drafts.choice?.photo ?? null} job={thumbs.jobs.find((j) => j.conversation === c.path)} thumbs={thumbs} onChanged={onChanged} />
+                  <Conversation key={c.path} piece={piece} conversation={c} job={thumbs.jobs.find((j) => j.conversation === c.path)} thumbs={thumbs} onChanged={onChanged} />
                 ))}
               </div>
             </details>
@@ -129,7 +117,7 @@ export function shotListMessage({ added, merged }: { added: number; merged: numb
 interface ThumbJobs {
   jobs: ThumbJob[];
   /** Call after starting one: checks again, and keeps checking while any is working. */
-  refresh: () => void;
+  refresh: (started?: ThumbJob) => void;
 }
 
 /** The thumbnails being made for this piece. While any is working, checks every few seconds; when one finishes, the card reloads. */
@@ -157,51 +145,35 @@ function useThumbJobs(piece: string, open: boolean, onChanged?: () => void): Thu
     const timer = setInterval(() => void load(() => active), 4000);
     return () => { active = false; clearInterval(timer); };
   }, [working, open, piece]);
-  return { jobs, refresh: () => void load() };
+  return { jobs, refresh: started => {
+    if (started) {
+      before.current[started.conversation] = started.state;
+      setJobs(current => [...current.filter(j => j.conversation !== started.conversation), started]);
+    }
+    void load();
+  } };
 }
 
-/** Make Thumbnail: sends the chosen pair and photo to ChatGPT or Gemini. Each go becomes a new draft below. */
-function MakeThumbnail({ piece, choice, thumbs, onChanged }: { piece: string; choice: BriefChoice; thumbs: ThumbJobs; onChanged?: () => void }) {
-  const [error, setError] = useState('');
-  const make = (ai: 'codex' | 'gemini') => {
-    setError('');
-    postJson('/api/thumbs/make', { piece, ai }).then(
-      () => {
-        thumbs.refresh();
-        onChanged?.(); // the new draft's box appears at once, marked as working
-      },
-      (e: Error) => setError(e.message),
-    );
-  };
-  return (
-    <div className="make-thumbnail">
-      <h4>Make Thumbnail</h4>
-      <p className="muted small-text">
-        For {choice.pick.thumbnailText.toUpperCase()} with {choice.photo?.split('/').pop()}. Each go is a new draft below, and takes a minute or two.
-        In tests, ChatGPT kept your likeness better than Gemini.
-      </p>
-      <div className="claude-buttons">
-        <button className="small" onClick={() => make('codex')}>
-          Make with ChatGPT
-        </button>
-        <button className="small" onClick={() => make('gemini')}>
-          Make with Gemini
-        </button>
-      </div>
-      {error && <p className="error">{error}</p>}
-    </div>
-  );
-}
-
-/** The top 3 title and thumbnail pairs, as cards. Choose saves one (Choice.json); then its photos appear to pick from. */
-function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; picks: BriefPick[]; choice: BriefChoice | null; thumbs: ThumbJobs; onChanged?: () => void }) {
-  const [busy, setBusy] = useState(false);
+/** Pair choices apply to the Make Drafts button on that pair's card. */
+function TopPicks({ piece, picks, thumbs, onChanged }: { piece: string; picks: BriefPick[]; thumbs: ThumbJobs; onChanged?: () => void }) {
+  const [chooser, setChooser] = useState<number | null>(null);
+  const [expressions, setExpressions] = useState<{ photo: string | null; recommended: string | null }[]>([]);
   const [error, setError] = useState('');
   const [rankAi, setRankAi] = useAiFor('rank-photos');
   const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
   const [useCodex, setUseCodex] = useRemembered('hq-batch-codex', true, isBool);
   const [useGemini, setUseGemini] = useRemembered('hq-batch-gemini', true, isBool);
   const [batch, setBatch] = useState<BatchThumbJob | null>(null);
+  const loadExpressions = (active = () => true) => getJson<typeof expressions>(`/api/thumbs/pair-expressions?piece=${encodeURIComponent(piece)}`).then(
+    result => { if (active()) setExpressions(result); },
+    (e: Error) => { if (active()) setError(e.message); },
+  );
+  const pickKeys = JSON.stringify(picks.map(p => [p.title, p.thumbnailText]));
+  useEffect(() => {
+    let active = true;
+    void loadExpressions(() => active);
+    return () => { active = false; };
+  }, [piece, pickKeys, batch?.state]);
   const lastPairs = useRef('');
   const loadBatch = (isActive?: () => boolean) =>
     getJson<BatchThumbJob | null>(`/api/thumbs/batch?piece=${encodeURIComponent(piece)}`).then(
@@ -243,13 +215,6 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
       (e: Error) => setError(e.message),
     );
   };
-  // The saved choice counts only while it's still one of these picks (a new brief brings new picks).
-  const chosen = isCurrentChoice(choice, picks) ? choice!.index : null;
-  const choose = (index: number) => {
-    setBusy(true);
-    setError('');
-    postJson('/api/brief/choose', { piece, index }).then(() => onChanged?.(), (e: Error) => setError(e.message)).finally(() => setBusy(false));
-  };
   const batchWorking = batch?.state === 'working';
   const totalDrafts = picks.length * selectedAis.length;
   const aiLabel = useCodex && useGemini ? `All ${totalDrafts}` : useCodex ? `${totalDrafts} ChatGPT` : useGemini ? `${totalDrafts} Gemini` : '0';
@@ -267,7 +232,7 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
           {batchWorking ? `Making ${batch.ais.length === 2 ? `All ${picks.length * 2}` : `${picks.length} ${batch.ais[0] === 'codex' ? 'ChatGPT' : 'Gemini'}`} Drafts…` : `Make ${aiLabel} Drafts`}
         </button>
         <AiSelect value={rankAi} onChange={setRankAi} title="Which AI picks the best photo for each pair" />
-        <span className="muted small-text">Picks the #1 photo for each pair and makes drafts with the checked AIs.</span>
+        <span className="muted small-text">Uses the AI’s top pick for each pair.</span>
       </div>
       {batch && (
         <ul className="batch-thumbs-status small-text">
@@ -276,7 +241,7 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
               <strong>Pair {p.index + 1}</strong> ({p.thumbnailText.toUpperCase()}):{' '}
               {p.state === 'pending' && <span className="muted">Waiting…</span>}
               {p.state === 'ranking' && <span>Picking best photo…</span>}
-              {p.state === 'generating' && <span>Making ChatGPT &amp; Gemini drafts with {p.photo?.split('/').pop()}…</span>}
+              {p.state === 'generating' && <span>Making drafts with {p.photo?.split('/').pop()}…</span>}
               {p.state === 'done' && (
                 <span>
                   Done with {p.photo?.split('/').pop()}
@@ -291,13 +256,21 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
       )}
       {batch?.state === 'failed' && batch.error && <p className="error small-text">{batch.error}</p>}
       <div className="top-picks-grid">
-        {picks.map((p, i) => (
-          <div key={i} className={`top-pick${chosen === i ? ' chosen' : ''}`}>
-            <div className="top-pick-actions"><button className="small" disabled={busy || chosen === i} onClick={() => choose(i)}> {chosen === i ? 'Choosing Photo' : 'Choose Photo'} </button> <button className="small" disabled={batchWorking || !selectedAis.length} onClick={() => makeAll([i])} title="Picks the #1 photo for this pair and makes its drafts with the checked AIs">Make {selectedAis.length || 1} {selectedAis.length === 1 ? 'Draft' : 'Drafts'}</button></div>
+        {picks.map((p, i) => {
+          const expression = expressions[i];
+          const reference = expression?.photo ?? expression?.recommended;
+          return <div key={JSON.stringify([p.title, p.thumbnailText])} className="top-pick">
             <div className="top-pick-text">
               <ThumbnailWords text={p.thumbnailText} accent={p.accent} />
             </div>
             <p className="top-pick-title">{p.title}</p>
+            <div className="packaging-expression-row">
+              {reference && <ExpressionReference photo={reference} label={expression?.photo ? 'Your Pick' : 'AI’s Top Pick'} />}
+              <div className="top-pick-actions">
+                <button className="small" onClick={() => setChooser(i)}>Choose Expression</button>
+                <button className="small" disabled={batchWorking || !selectedAis.length} onClick={() => makeAll([i])}>Make {selectedAis.length || 1} {selectedAis.length === 1 ? 'Draft' : 'Drafts'}</button>
+              </div>
+            </div>
             <details className="yt-section">
               <summary>Expression, Concept and Why</summary>
               <p className="small-text"><span className="muted">Expression:</span> {p.expression}</p>
@@ -313,11 +286,21 @@ function TopPicks({ piece, picks, choice, thumbs, onChanged }: { piece: string; 
                 {p.pinnedComment && <p className="small-text" style={{ whiteSpace: 'pre-wrap' }}><span className="muted">Pinned Comment:</span> {p.pinnedComment}</p>}
               </details>
             )}
-          </div>
-        ))}
+          </div>;
+        })}
       </div>
       {error && <p className="error">{error}</p>}
-      {chosen !== null && choice && <PhotoPicker key={chosen} pick={choice.pick} photo={choice.photo} endpoints={{ rankingUrl: `/api/brief/ranking?piece=${encodeURIComponent(piece)}`, rankUrl: '/api/brief/rank-photos', rankBody: { piece }, photoUrl: '/api/brief/photo', photoBody: { piece }, pairShotUrl: '/api/brief/pair-shot' }} onChanged={onChanged} />}
+      {chooser !== null && picks[chooser] && <ExpressionChooser
+        target={{ piece, index: chooser }}
+        pick={picks[chooser]}
+        photo={expressions[chooser]?.photo ?? expressions[chooser]?.recommended ?? null}
+        resetLabel={expressions[chooser]?.photo ? 'Use AI’s Top Pick' : undefined}
+        onClose={() => { setChooser(null); void loadExpressions(); }}
+        onSave={async photo => {
+          await postJson('/api/thumbs/pair-expression', { piece, index: chooser, photo });
+          setExpressions(current => current.map((entry, index) => index === chooser ? { ...entry, photo } : entry));
+        }}
+      />}
     </div>
   );
 }
@@ -492,14 +475,15 @@ function WriteBrief({ piece, hasBrief, hasPicks, folder, briefFile, research, on
 }
 
 
-function Conversation({ piece, conversation, chosenPhoto, job, thumbs, onChanged }: { piece: string; conversation: DraftConversation; chosenPhoto: string | null; job?: ThumbJob; thumbs: ThumbJobs; onChanged?: () => void }) {
-  // A photo of John chosen since this conversation started can go with a new round, as its new identity reference.
-  const newPhoto = chosenPhoto && chosenPhoto !== conversation.photo ? chosenPhoto : null;
-  const [sendPhoto, setSendPhoto] = useState(false);
+function Conversation({ piece, conversation, job, thumbs, onChanged }: { piece: string; conversation: DraftConversation; job?: ThumbJob; thumbs: ThumbJobs; onChanged?: () => void }) {
+  const [chooseExpression, setChooseExpression] = useState(false);
+  const [nextPhoto, setNextPhoto] = useState(conversation.nextPhoto ?? null);
+  useEffect(() => setNextPhoto(conversation.nextPhoto ?? null), [conversation.nextPhoto, conversation.images.length]);
   const rounds = [...conversation.images].reverse(); // newest first
   const [shown, setShown] = useState<string | undefined>(undefined);
   const current = rounds.find((r) => r.path === shown) ?? rounds[0];
   const pick = (current && conversation.roundPicks?.[current.name]) ?? conversation.pick;
+  const reference = current ? conversation.roundPhotos?.[current.name] : conversation.photo;
   const [using, setUsing] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [used, setUsed] = useState('');
@@ -508,15 +492,13 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs, onChanged
   const windowTitle = pick?.title ? `${conversation.name} — ${pick.title}` : conversation.name;
   const discussionUrl = `/api/thumbs/discussion?piece=${encodeURIComponent(piece)}&image=${encodeURIComponent(current?.path ?? '')}&conversation=${encodeURIComponent(conversation.path)}`;
   const working = job?.state === 'working';
-  const withPhoto = !!newPhoto && sendPhoto;
   const generateRound = (ai: 'codex' | 'gemini', text: string, pasted: string[], onDone: () => void) => {
     setError('');
-    postJson('/api/thumbs/change', { piece, conversation: conversation.path, text, pasted, drafts: [], photo: withPhoto, ai }).then(
-      () => {
-        setSendPhoto(false);
+    postJson<ThumbJob>('/api/thumbs/change', { piece, conversation: conversation.path, text, pasted, ai }).then(
+      started => {
         setShown(undefined); // show the new round when it arrives
         onDone();
-        thumbs.refresh();
+        thumbs.refresh(started);
       },
       (e: Error) => setError(e.message),
     );
@@ -599,6 +581,23 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs, onChanged
           )}
         </div>
       )}
+      <div className="packaging-expression-row">
+        {reference ? <ExpressionReference photo={reference} label="Reference Photo" /> : <span className="muted small-text">No Reference Photo Recorded</span>}
+        {conversation.ai && <button className="small" disabled={working} onClick={() => setChooseExpression(true)}>Choose Expression</button>}
+      </div>
+      {nextPhoto && <ExpressionReference photo={nextPhoto} label="Next Round" />}
+      {chooseExpression && <ExpressionChooser
+        target={{ piece, conversation: conversation.path }}
+        pick={conversation.pick}
+        photo={nextPhoto ?? conversation.photo}
+        resetLabel={nextPhoto ? 'Clear Next Round Pick' : undefined}
+        onClose={() => setChooseExpression(false)}
+        onSave={async photo => {
+          const saved = await postJson<{ photo: string | null }>('/api/thumbs/draft-expression', { piece, conversation: conversation.path, photo });
+          setNextPhoto(saved.photo);
+          onChanged?.();
+        }}
+      />}
       {working && <p className="brief-working small-text">{job?.ai ? aiName(job.ai) : conversation.name.replace(/ \d+$/, '')} is working on it…</p>}
       {job?.state === 'failed' && <p className="error small-text">{job.error}</p>}
       <ThumbnailChat
@@ -611,10 +610,7 @@ function Conversation({ piece, conversation, chosenPhoto, job, thumbs, onChanged
         jobState={job?.state}
         generatingAi={working ? job?.ai : undefined}
         canGenerate={rounds.length > 0 && !working}
-        newPhoto={newPhoto}
-        conversationPhoto={conversation.photo}
-        sendPhoto={sendPhoto}
-        onSendPhotoChange={setSendPhoto}
+        hasNextExpression={!!nextPhoto}
         onGenerate={generateRound}
       />
       <div className="draft-use">

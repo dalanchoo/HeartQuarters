@@ -63,7 +63,7 @@ import { applyExpressionChange, previewExpressionChange } from './expression-man
 import { readExpressionReferences, readLikenessReferences, saveExpressionReferences, saveLikenessReferences } from './expression-references.js';
 import { approveExpression, assignExpressionCategory, candidateFile, expressionJobs, previewExpressionPrompt, rejectExpression, startExpressionGeneration } from './expression-generation.js';
 import { thumbnail } from './thumbs.js';
-import { pairShot, rankingJob, readMadeFor, readRanking, startRanking } from './photo-ranking.js';
+import { pairShot, rankingJob, readMadeFor, readRanking, readSavedRanking, startRanking } from './photo-ranking.js';
 import { draftPair, readWritingDiscussion, sendWritingDiscussion, writingDiscussionImage } from './substack-discussion.js';
 import { clearDiscussion, discussionImage, readDiscussion, sendDiscussionMessage } from './thumbnail-discussion.js';
 import { cleanupPlan, runCleanup } from './cleanup.js';
@@ -73,8 +73,8 @@ import { aiOverview, chooseAiModel, isAiId, parseAi } from './ai.js';
 import { aiSignIns, openSignIn } from './ai-signin.js';
 import { getRun, parseShortsJob, sendNote, startShortsProposal, stopRun } from './claude.js';
 import { askAi, briefSource, briefSourceText, chooseBriefPhoto, chooseBriefPick, getBrief, parseBriefPlan, startBrief, startPicks } from './brief.js';
-import { changeThumbnail, parseImageAi, pasteDraftThumbnail, startThumbnail, thumbJobs } from './thumbnails.js';
-import { batchThumbJob, parseBatchAis, startBatchThumbnails } from './thumbnail-batch.js';
+import { changeThumbnail, chooseDraftExpression, draftExpressionPair, parseImageAi, pasteDraftThumbnail, startThumbnail, thumbJobs } from './thumbnails.js';
+import { batchThumbJob, choosePairExpression, pairExpressions, parseBatchAis, startBatchThumbnails, thumbnailPair } from './thumbnail-batch.js';
 import { startThumbnailReview, thumbnailReviews } from './thumbnail-feedback.js';
 import { useDraft } from './use-draft.js';
 import {
@@ -995,6 +995,16 @@ app.get('/api/thumbs/batch', handle((req, res) => {
   res.json(batchThumbJob(String(req.query.piece ?? '')));
 }));
 
+app.get('/api/thumbs/pair-expressions', handle((req, res) => {
+  res.json(pairExpressions(String(req.query.piece ?? '')));
+}));
+app.post('/api/thumbs/pair-expression', handle((req, res) => {
+  res.json(choosePairExpression(String(req.body?.piece ?? ''), req.body?.index, req.body?.photo));
+}));
+app.post('/api/thumbs/draft-expression', handle((req, res) => {
+  res.json(chooseDraftExpression(String(req.body?.piece ?? ''), String(req.body?.conversation ?? ''), req.body?.photo));
+}));
+
 // { piece, ai, ais }: rank photos for all top 3 pairs (with `ai`) and generate drafts for the selected `ais` (ChatGPT, Gemini, or both).
 app.post('/api/thumbs/make-all', handle((req, res) => {
   res.json(startBatchThumbnails(String(req.body?.piece ?? ''), parseAi(req.body?.ai ?? 'claude'), undefined, parseBatchAis(req.body?.ais), req.body?.only).job);
@@ -1036,20 +1046,31 @@ app.get('/api/cleanup/status', handle((_req, res) => {
   res.json(cleanupStatus());
 }));
 
-// ?piece=: the saved photo ranking for the chosen pair, and whether Claude is ranking now. See photo-ranking.ts.
+function expressionRankingPair(piece: string, target: { index?: unknown; conversation?: unknown }) {
+  if (typeof target.conversation === 'string') return draftExpressionPair(piece, target.conversation);
+  if (target.index !== undefined) return thumbnailPair(piece, Number(target.index));
+  return undefined;
+}
+
+// The saved ranking for a top pair, a draft's original pair, or the legacy chosen pair.
 app.get('/api/brief/ranking', handle((req, res) => {
   const piece = String(req.query.piece ?? '');
-  res.json({ ranking: readRanking(piece), job: rankingJob(piece), madeFor: readMadeFor(piece) });
+  const pick = expressionRankingPair(piece, req.query);
+  res.json({ ranking: pick ? readSavedRanking(piece, pick) : pick === undefined ? readRanking(piece) : null, job: rankingJob(piece), madeFor: pick === null ? [] : readMadeFor(piece, pick) });
 }));
 
 // { piece }: the Shot List look for the chosen pair's expression (added if the brief didn't), to generate a picture of it.
 app.post('/api/brief/pair-shot', handle((req, res) => {
-  res.json(pairShot(String(req.body?.piece ?? '')));
+  const piece = String(req.body?.piece ?? '');
+  res.json(pairShot(piece, expressionRankingPair(piece, req.body ?? {}) ?? undefined));
 }));
 
 // { piece }: the chosen AI looks at the pair's category photos and those generated for this video, and ranks the best five.
 app.post('/api/brief/rank-photos', handle((req, res) => {
-  res.json(startRanking(String(req.body?.piece ?? ''), undefined, parseAi(req.body?.ai ?? 'claude')).job);
+  const piece = String(req.body?.piece ?? '');
+  const pick = expressionRankingPair(piece, req.body ?? {});
+  if (pick === null) throw new Error('This draft has no saved pair to rank.');
+  res.json(startRanking(piece, undefined, parseAi(req.body?.ai ?? 'claude'), pick).job);
 }));
 
 // { piece, notes, picker }: only the last step, the picker AI choosing the top 3 pairs, on the brief that's already there.

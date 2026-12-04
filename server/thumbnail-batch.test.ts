@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
 import type { ExpressionPhoto } from './expressions';
-import { batchThumbJob, startBatchThumbnails } from './thumbnail-batch';
+import { batchThumbJob, choosePairExpression, pairExpressions, startBatchThumbnails } from './thumbnail-batch';
 import type { MakeImage } from './thumbnails';
 import { makeTree, removeTree } from './testing';
 
@@ -45,6 +45,37 @@ afterEach(() => {
 });
 
 describe('Make All 6 Drafts', () => {
+  it('uses a persisted manual expression for the one pair and uses the AI rankings in the automatic batch', async () => {
+    const selected = PHOTOS[1].path;
+    expect(() => choosePairExpression(LONGFORM, 0, '../outside.jpg')).toThrow();
+    choosePairExpression(LONGFORM, 0, selected);
+    expect(pairExpressions(LONGFORM).map(entry => entry.photo)).toEqual([selected, null, null]);
+    const smallFile = path.join(tmp, 'small.jpg');
+    fs.writeFileSync(smallFile, 'small');
+    const deps = {
+      ranking: {
+        photos: () => PHOTOS, starred: () => [], shots: () => [], small: async () => smallFile,
+        ask: async (_ai: unknown, prompt: string) => JSON.stringify({
+          ranked: [{ photo: PHOTOS[prompt.includes('Pair One Title') ? 0 : 1].path, why: 'Best match' }],
+        }),
+      },
+      make: (async (_ai, _prompt, cwd, out) => {
+        const image = path.join(cwd, out);
+        fs.writeFileSync(image, 'image');
+        return { image, session: 'session' };
+      }) satisfies MakeImage,
+    };
+    const one = startBatchThumbnails(LONGFORM, 'claude', deps, ['codex'], [0]);
+    await one.finished;
+    expect(one.job.pairs[0]).toMatchObject({ state: 'done', photo: selected });
+    const all = startBatchThumbnails(LONGFORM, 'claude', deps, ['codex']);
+    await all.finished;
+    expect(all.job.pairs[0]).toMatchObject({ state: 'done', photo: PHOTOS[0].path });
+    expect(pairExpressions(LONGFORM, deps.ranking)[0]).toEqual({ photo: selected, recommended: PHOTOS[0].path });
+    choosePairExpression(LONGFORM, 0, null);
+    expect(pairExpressions(LONGFORM)[0].photo).toBeNull();
+  });
+
   it('can make the drafts of only one pair', async () => {
     const smallFile = path.join(tmp, 'small.jpg');
     fs.writeFileSync(smallFile, 'small');

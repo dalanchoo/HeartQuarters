@@ -24,10 +24,7 @@ export function ThumbnailChat({
   jobState,
   generatingAi,
   canGenerate,
-  newPhoto,
-  conversationPhoto,
-  sendPhoto,
-  onSendPhotoChange,
+  hasNextExpression = false,
   onGenerate,
   generateAis = ['codex', 'gemini'],
   feedbackPrompt = FEEDBACK_PROMPT,
@@ -41,10 +38,7 @@ export function ThumbnailChat({
   jobState?: ThumbJob['state'];
   generatingAi?: ThumbJob['ai'];
   canGenerate: boolean;
-  newPhoto: string | null;
-  conversationPhoto: string | null;
-  sendPhoto: boolean;
-  onSendPhotoChange: (checked: boolean) => void;
+  hasNextExpression?: boolean;
   onGenerate: (ai: 'codex' | 'gemini', text: string, pasted: string[], onDone: () => void) => void;
   /** The image AIs that can make the next round: a Substack conversation can only continue with the AI that began it. */
   generateAis?: Array<'codex' | 'gemini'>;
@@ -110,11 +104,11 @@ export function ThumbnailChat({
     );
   };
   const latestChangeRequest = [...messages].reverse().find((m) => m.changeRequest && (!m.image || m.image === image))?.changeRequest ?? '';
-  const withPhoto = !!newPhoto && sendPhoto;
-  const canSubmitRound = canGenerate && !!(draft.trim() || latestChangeRequest || withPhoto);
+  const canSubmitRound = canGenerate && !!(draft.trim() || latestChangeRequest || hasNextExpression);
+  const changeHint = draft.trim() ? 'Generates a new round from what you typed' : hasNextExpression ? 'Generates a new round with the selected expression' : latestChangeRequest ? 'Generates a new round from the latest Change Request above' : 'Type changes or discuss first';
   const triggerGenerate = (ai: 'codex' | 'gemini') => {
     const pasted = pics.flatMap((p) => (p.kind === 'pasted' ? [p.data] : []));
-    const text = draft.trim() || latestChangeRequest || (withPhoto ? 'Use the newly chosen photo of John.' : '');
+    const text = draft.trim() || (hasNextExpression ? 'Use the expression from the newly chosen reference photo. Keep the rest of the thumbnail the same.' : latestChangeRequest);
     if (!text) return;
     onGenerate(ai, text, pasted, () => {
       setDraft('');
@@ -195,15 +189,6 @@ export function ThumbnailChat({
           </div>
         )}
       </div>
-      {newPhoto && (
-        <label className="new-photo-choice small-text">
-          <input type="checkbox" checked={sendPhoto} onChange={(e) => onSendPhotoChange(e.target.checked)} />
-          <span>
-            Use the Photo Chosen Now: <strong>{newPhoto.split('/').pop()}</strong>
-            {conversationPhoto && <span className="muted"> (this conversation uses {conversationPhoto.split('/').pop()})</span>}
-          </span>
-        </label>
-      )}
       <div className="chat-send-buttons">
         {AI_OPTIONS.map((opt) => {
           const isDefault = opt.id === defaultAi;
@@ -227,10 +212,10 @@ export function ThumbnailChat({
         <button className="small" type="button" disabled={replying} onClick={insertFeedback} title="Inserts a feedback prompt you can edit before sending">
           Ask for Feedback
         </button>
-        {generateAis.includes('codex') && <button className="small ai-send-btn ai-send-btn--codex" type="button" disabled={!canSubmitRound} onClick={() => triggerGenerate('codex')} title={draft.trim() ? 'Generates a new round with ChatGPT from what you typed' : latestChangeRequest ? 'Generates a new round with ChatGPT from the latest Change Request above' : 'Type changes or discuss first'}>
+        {generateAis.includes('codex') && <button className="small ai-send-btn ai-send-btn--codex" type="button" disabled={!canSubmitRound} onClick={() => triggerGenerate('codex')} title={changeHint}>
           Generate With ChatGPT
         </button>}
-        {generateAis.includes('gemini') && <button className="small ai-send-btn ai-send-btn--gemini" type="button" disabled={!canSubmitRound} onClick={() => triggerGenerate('gemini')} title={draft.trim() ? 'Generates a new round with Gemini from what you typed' : latestChangeRequest ? 'Generates a new round with Gemini from the latest Change Request above' : 'Type changes or discuss first'}>
+        {generateAis.includes('gemini') && <button className="small ai-send-btn ai-send-btn--gemini" type="button" disabled={!canSubmitRound} onClick={() => triggerGenerate('gemini')} title={changeHint}>
           Generate With Gemini
         </button>}
       </div>

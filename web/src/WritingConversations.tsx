@@ -125,10 +125,6 @@ function WritingConversation({ id, conversation, onChange }: { id: string; conve
         jobState={job?.state}
         generatingAi={working ? conversation.ai ?? undefined : undefined}
         canGenerate={rounds.length > 0 && !working && !!conversation.ai}
-        newPhoto={null}
-        conversationPhoto={conversation.photo || null}
-        sendPhoto={false}
-        onSendPhotoChange={() => {}}
         onGenerate={generateRound}
         generateAis={conversation.ai ? [conversation.ai] : []}
         feedbackPrompt={FEEDBACK_PROMPT}

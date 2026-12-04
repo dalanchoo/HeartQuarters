@@ -10,8 +10,12 @@ function usePickerPopup(onClose?: () => void) {
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const owner = trigger.current?.ownerDocument;
+  const portal = trigger.current?.closest('dialog') ?? owner?.body ?? document.body;
   useLayoutEffect(() => {
     if (!open) return;
+    const window = trigger.current?.ownerDocument.defaultView;
+    if (!window) return;
     const place = () => {
       const rect = trigger.current?.getBoundingClientRect(); if (!rect) return;
       const width = Math.min(Math.max(rect.width, 260), window.innerWidth - 16);
@@ -27,13 +31,15 @@ function usePickerPopup(onClose?: () => void) {
   }, [open]);
   useEffect(() => {
     if (!open) return;
+    const document = trigger.current?.ownerDocument;
+    if (!document) return;
     const close = () => { setOpen(false); onClose?.(); };
     const outside = (event: PointerEvent) => { const target = event.target as Node; if (!trigger.current?.contains(target) && !popup.current?.contains(target)) close(); };
     const focusOutside = (event: FocusEvent) => { const target = event.target as Node; if (!trigger.current?.contains(target) && !popup.current?.contains(target)) close(); };
     document.addEventListener('pointerdown', outside); document.addEventListener('focusin', focusOutside);
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('focusin', focusOutside); };
   }, [open, onClose]);
-  return { open, setOpen, position, trigger, popup, search };
+  return { open, setOpen, position, trigger, popup, search, portal };
 }
 
 /** A single category control with its search at the top of the open menu. */
@@ -41,11 +47,11 @@ export function CategoryPicker({ label, value, options, onChange, disabled = fal
   label: string; value: string; options: CategoryOption[]; onChange: (value: string) => void; disabled?: boolean; placeholder?: string; searchPlaceholder?: string; emptyMessage?: string;
 }) {
   const [query, setQuery] = useState(''); const [active, setActive] = useState(-1);
-  const { open, setOpen, position, trigger, popup, search } = usePickerPopup();
+  const { open, setOpen, position, trigger, popup, search, portal } = usePickerPopup();
   const id = useId(); const filtered = filterCategoryOptions(options, query);
   const selected = options.find(option => option.value === value);
   const choose = (option: CategoryOption) => { if (option.disabled) return; onChange(option.value); setOpen(false); trigger.current?.focus(); };
-  useEffect(() => { if (open) document.getElementById(`${id}-option-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active, id, open]);
+  useEffect(() => { if (open) trigger.current?.ownerDocument.getElementById(`${id}-option-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active, id, open]);
   return <div className="category-picker"><span className="category-picker-label" id={`${id}-label`}>{label}</span>
     <button ref={trigger} type="button" className="category-picker-trigger" title={selected?.label ?? placeholder} disabled={disabled} aria-labelledby={`${id}-label ${id}-value`} aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-list`} onClick={() => { if (!open) { setQuery(''); setActive(nextCategoryIndex(options, -1, 1)); } setOpen(!open); }}>
       <span id={`${id}-value`}>{selected?.label ?? placeholder}</span><span aria-hidden="true">▾</span>
@@ -58,7 +64,7 @@ export function CategoryPicker({ label, value, options, onChange, disabled = fal
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); trigger.current?.focus(); }
       }} />
       <div id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`} className="category-picker-options">{filtered.length ? filtered.map((option, i) => <div id={`${id}-option-${i}`} role="option" aria-selected={option.value === value} aria-disabled={option.disabled || undefined} className={i === active ? 'active' : ''} key={option.value} onMouseEnter={() => { if (!option.disabled) setActive(i); }} onMouseDown={e => e.preventDefault()} onClick={() => choose(option)}>{option.label}</div>) : <p className="muted">{emptyMessage}</p>}</div>
-    </div>, document.body)}
+    </div>, portal)}
   </div>;
 }
 
@@ -67,7 +73,7 @@ export function AttributeFilterPicker({ label, value, options, onChange, allLabe
   label: string; value: AttributeSelection; options: CategoryOption[]; onChange: (value: AttributeSelection) => void; allLabel: string; searchPlaceholder: string; emptyMessage?: string; disabled?: boolean;
 }) {
   const [query, setQuery] = useState('');
-  const { open, setOpen, position, trigger, popup, search } = usePickerPopup();
+  const { open, setOpen, position, trigger, popup, search, portal } = usePickerPopup();
   const id = useId(); const filtered = filterCategoryOptions(options, query);
   const labels = new Map(options.map(option => [option.value, option.label]));
   const summaryParts = [...value.include.map(tag => labels.get(tag) ?? tag), ...value.exclude.map(tag => `Not ${labels.get(tag) ?? tag}`)];
@@ -95,6 +101,6 @@ export function AttributeFilterPicker({ label, value, options, onChange, allLabe
           <button type="button" className={`small attribute-filter-not${excluded ? ' active' : ''}`} aria-pressed={excluded} aria-label={`Not ${option.label}`} onClick={() => toggleExclude(option.value)}>Not</button>
         </div>;
       }) : <p className="muted">{emptyMessage}</p>}</div>
-    </div>, document.body)}
+    </div>, portal)}
   </div>;
 }

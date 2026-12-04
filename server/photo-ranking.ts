@@ -139,11 +139,11 @@ export function photosMadeFor(piece: string, expression: string, photos: Express
 }
 
 /** The library photos generated for the chosen pair, for the photo picker. No pair or an unreadable Shot List means none. */
-export function readMadeFor(piece: string): string[] {
+export function readMadeFor(piece: string, pick?: BriefPick): string[] {
   const drafts = draftsOf(piece);
   try {
-    const choice = readChoice(readable(path.join(drafts, CHOICE_FILE)));
-    return choice ? [...photosMadeFor(piece, choice.pick.expression, expressionIndex().photos, readShotList())] : [];
+    const target = pick ?? readChoice(readable(path.join(drafts, CHOICE_FILE)))?.pick;
+    return target ? [...photosMadeFor(piece, target.expression, expressionIndex().photos, readShotList())] : [];
   } catch { return []; }
 }
 
@@ -151,12 +151,12 @@ export function readMadeFor(piece: string): string[] {
  * The Shot List look for the chosen pair's expression, so John can generate a picture of it. The brief normally added
  * it already (matched by the pick's exact words, even after a merge); an older brief gets it added now.
  */
-export function pairShot(piece: string): { id: string } {
-  const choice = readChoice(readable(path.join(draftsOf(piece), CHOICE_FILE)));
-  if (!choice) throw new Error('Choose one of the top 3 pairs first.');
-  const text = choice.pick.expression.trim();
+export function pairShot(piece: string, pick?: BriefPick): { id: string } {
+  const target = pick ?? readChoice(readable(path.join(draftsOf(piece), CHOICE_FILE)))?.pick;
+  if (!target) throw new Error('Choose one of the top 3 pairs first.');
+  const text = target.expression.trim();
   if (!text) throw new Error('This pair names no expression to generate.');
-  const cues = choice.pick.photoAttributes ?? [];
+  const cues = target.photoAttributes ?? [];
   const mine = (shot: ExpressionShot) => shotHasSuggestion(shot, text, cues) && shot.sources.some(source => source.piece === piece);
   const found = readShotList().find(mine);
   if (found) return { id: found.id };
@@ -164,7 +164,7 @@ export function pairShot(piece: string): { id: string } {
   changeShotList(shots => {
     const again = shots.find(mine);
     if (again) { id = again.id; return; }
-    const shot = shotFromSuggestion(text, { piece, context: `Chosen: ${choice.pick.title}`, text, ...(cues.length ? { cues } : {}) });
+    const shot = shotFromSuggestion(text, { piece, context: `Chosen: ${target.title}`, text, ...(cues.length ? { cues } : {}) });
     shots.push(shot); id = shot.id;
   });
   return { id };
@@ -341,16 +341,16 @@ export async function rankPair(piece: string, pick: BriefPick, deps: RankingDeps
 }
 
 /** Starts a ranking for the chosen pair. Returns the job at once; `finished` settles when the AI is done. */
-export function startRanking(piece: string, deps: RankingDeps = {}, ai: AiId = 'claude'): { job: RankingJob; finished: Promise<void> } {
+export function startRanking(piece: string, deps: RankingDeps = {}, ai: AiId = 'claude', pick?: BriefPick): { job: RankingJob; finished: Promise<void> } {
   const drafts = draftsOf(piece);
   if (jobs.get(piece)?.state === 'working') throw new Error('An AI is already looking at the photos for this video.');
-  const choice = readChoice(readable(path.join(drafts, CHOICE_FILE)));
-  if (!choice) throw new Error('Choose one of the top 3 pairs first.');
-  const candidates = pairCandidates(piece, choice.pick, deps);
+  const target = pick ?? readChoice(readable(path.join(drafts, CHOICE_FILE)))?.pick;
+  if (!target) throw new Error('Choose one of the top 3 pairs first.');
+  const candidates = pairCandidates(piece, target, deps);
   if (!candidates.length) throw new Error("No eligible photos matched this pair's expression tags or folders. Thumbs-down photos, and photos marked as not having the gaze or mouth the pair asks for, are left out. Generate one for this pair from the Shot List.");
-  const job: RankingJob = { piece, state: 'working', looked: candidates.length, ai, title: choice.pick.title };
+  const job: RankingJob = { piece, state: 'working', looked: candidates.length, ai, title: target.title };
   jobs.set(piece, job);
-  const finished = rankPair(piece, choice.pick, deps, ai).then(
+  const finished = rankPair(piece, target, deps, ai).then(
     () => {
       job.state = 'done';
     },
