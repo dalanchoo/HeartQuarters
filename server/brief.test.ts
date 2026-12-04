@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ACCURACY_RULE, briefSource, briefSourceText, chooseBriefPhoto, chooseBriefPick, errorInAnswer, expressionCategories, notesWithImages, saveResearchImages, findSource, fromHeading, noteWhoTookPart, picksFromAnswer, picksPrompt, readSource, reviewerPrompt, shortNote, srtToText, startBrief, writerPrompt, startPicks, parseBriefPlan, DEFAULT_BRIEF_PLAN, type AskAi, type BriefStep } from './brief';
+import { ACCURACY_RULE, briefSource, briefSourceText, chooseBriefPhoto, chooseBriefPick, errorInAnswer, expressionCategories, normalizeSdamPinnedComment, notesWithImages, saveResearchImages, findSource, fromHeading, noteWhoTookPart, picksFromAnswer, picksPrompt, readSource, reviewerPrompt, shortNote, srtToText, startBrief, writerPrompt, startPicks, parseBriefPlan, DEFAULT_BRIEF_PLAN, type AskAi, type BriefStep } from './brief';
 import { feedbackPrompt } from './thumbnail-feedback';
 import { readChoice, readPicks } from './projects';
 import { config } from './config';
@@ -208,6 +208,7 @@ describe('writing the brief', () => {
       expect(prompt).toContain('3 to 5 lowercase hashtags');
       expect(prompt).toContain('preserving acronyms such as #SDAM');
       expect(prompt).toContain('https://www.heartmindfusion.com/sdam-guide');
+      expect(prompt).toContain('Free SDAM guide: https://heartmindfusion.com/sdam-guide');
       expect(prompt).toContain('https://www.eventbrite.com/e/sdam-support-group-registration-1992895106912');
       expect(prompt).toContain('Leave AI disclosure lines out');
       expect(prompt).toContain('Leave out quotes, dialogue, title hooks');
@@ -579,5 +580,31 @@ describe('screenshots pasted into the brief boxes', () => {
       expect(s.images.map((i) => path.basename(i))).toEqual(['vidIQ 1.png']);
       expect(s.notes).toContain('From vidIQ:');
     }
+  });
+
+  it('puts the SDAM guide link on line 1 with no blank line in pinned comments', () => {
+    const expected = 'Free SDAM guide: https://heartmindfusion.com/sdam-guide\nWhat change has been hardest to witness?';
+    expect(normalizeSdamPinnedComment('What change has been hardest to witness?\n\nFree SDAM guide: https://www.heartmindfusion.com/sdam-guide')).toBe(expected);
+    expect(normalizeSdamPinnedComment('Free SDAM guide: heartmindfusion.com/sdam-guide\n\nWhat change has been hardest to witness?')).toBe(expected);
+    expect(normalizeSdamPinnedComment(expected)).toBe(expected);
+    expect(normalizeSdamPinnedComment('What is your earliest memory?')).toBe('What is your earliest memory?');
+
+    const answer = JSON.stringify({
+      picks: [1, 2, 3].map((n) => ({
+        title: `Title ${n}`,
+        thumbnailText: `TEXT ${n}`,
+        accent: 'TEXT',
+        expression: 'Composure > Calm',
+        background: 'dark',
+        why: 'because',
+        backedBy: ['Claude'],
+        description: 'Desc',
+        tags: 'SDAM, memory',
+        pinnedComment: n === 1 ? 'Question?\n\nhttps://www.heartmindfusion.com/sdam-guide' : 'Plain question?',
+      })),
+    });
+    const parsed = picksFromAnswer(answer);
+    expect(parsed[0].pinnedComment).toBe('Free SDAM guide: https://heartmindfusion.com/sdam-guide\nQuestion?');
+    expect(parsed[1].pinnedComment).toBe('Plain question?');
   });
 });

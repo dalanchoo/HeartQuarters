@@ -202,7 +202,9 @@ const NOTES_NOTE = "John's notes for this brief (what he wants, what he doesn't 
 
 const TAG_RULES = 'Write at least 10 comma-separated YouTube tags in Title Case (ideally 10 to 15, always including "Heart Mind Fusion"), preserving acronyms such as SDAM and KKK. Choose specific topics, names, and natural phrases a viewer would type into YouTube search. Leave out quotes, dialogue, title hooks, and near-duplicates. Prefer relevant exact phrases with positive search volume or scores from vidIQ, and omit exact phrases reported at zero volume or score. Where metrics are unavailable, use plausible search terms and never invent scores.';
 
-const PACKAGING_RULES = 'Put 3 to 5 lowercase hashtags (preserving acronyms such as #SDAM) on one line inside the description. If the video is about SDAM, the description must mention the downloadable guide (https://www.heartmindfusion.com/sdam-guide) and include the Eventbrite group link (https://www.eventbrite.com/e/sdam-support-group-registration-1992895106912), while the pinned comment must point only to the downloadable guide (https://www.heartmindfusion.com/sdam-guide). Leave AI disclosure lines out of the description; John handles those with checkboxes in HeartQuarters.';
+const SDAM_GUIDE_LINE = 'Free SDAM guide: https://heartmindfusion.com/sdam-guide';
+
+const PACKAGING_RULES = `Put 3 to 5 lowercase hashtags (preserving acronyms such as #SDAM) on one line inside the description. If the video is about SDAM, the description must mention the downloadable guide (https://www.heartmindfusion.com/sdam-guide) and include the Eventbrite group link (https://www.eventbrite.com/e/sdam-support-group-registration-1992895106912); for the pinned comment on an SDAM video, put "${SDAM_GUIDE_LINE}" on line 1, followed immediately on line 2 (with no blank line) by one short, grounded question or reflection specific to the video, and do not include the Eventbrite link. Leave AI disclosure lines out of the description; John handles those with checkboxes in HeartQuarters.`;
 
 /**
  * Accuracy is a hard rule for every AI that writes, reviews, picks or judges packaging (John, 2026-11-25). The skill's
@@ -406,6 +408,22 @@ export function picksPrompt(hasNotes: boolean, comparison = ''): string {
   ].join('\n\n');
 }
 
+/** Puts the SDAM guide link on line 1 with no blank line before the question when a pinned comment links to it. */
+export function normalizeSdamPinnedComment(comment: string): string {
+  if (!/heartmindfusion\.com\/sdam-guide/i.test(comment)) return comment;
+  const body = comment
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/(?:(?:free\s+)?sdam\s+guide\s*:\s*)?(?:https?:\/\/)?(?:www\.)?heartmindfusion\.com\/sdam-guide\/?/gi, '')
+        .trim()
+    )
+    .filter(Boolean)
+    .join('\n');
+  return body ? `${SDAM_GUIDE_LINE}\n${body}` : SDAM_GUIDE_LINE;
+}
+
 /** The picks in an AI's answer: the JSON between its first { and last }. */
 export function picksFromAnswer(answer: string): BriefPick[] {
   const start = answer.indexOf('{');
@@ -418,9 +436,11 @@ export function picksFromAnswer(answer: string): BriefPick[] {
   }
   if (!picks) throw new Error("The top 3 weren't in the expected form.");
   for (const pick of picks) {
-    if (!pick.tags) continue;
-    pick.tags = pick.tags.replace(/[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu, (word) =>
-      word === word.toLowerCase() ? word.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()) : word);
+    if (pick.tags) {
+      pick.tags = pick.tags.replace(/[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu, (word) =>
+        word === word.toLowerCase() ? word.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()) : word);
+    }
+    if (pick.pinnedComment) pick.pinnedComment = normalizeSdamPinnedComment(pick.pinnedComment);
   }
   return picks;
 }
