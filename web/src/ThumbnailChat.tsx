@@ -55,18 +55,38 @@ export function ThumbnailChat({
   const logRef = useRef<HTMLDivElement>(null);
   const defaultSendRef = useRef<HTMLButtonElement>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const pendingScrollRef = useRef(false);
   const updateScrollBottom = () => {
     const el = logRef.current;
     setShowScrollBottom(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 40);
   };
+  const lastMessageId = messages[messages.length - 1]?.id ?? '';
   useEffect(() => {
-    updateScrollBottom();
+    if (lastMessageId) pendingScrollRef.current = true;
+    const sync = () => {
+      const el = logRef.current;
+      const last = el?.lastElementChild as HTMLElement | null;
+      if (pendingScrollRef.current && el && last && el.clientHeight > 0) {
+        // Align the top of the latest message with the top of the box so long replies start in view.
+        el.scrollTop += last.getBoundingClientRect().top - el.getBoundingClientRect().top;
+        pendingScrollRef.current = false;
+      }
+      updateScrollBottom();
+    };
+    sync();
+    const raf = requestAnimationFrame(sync);
     const el = logRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(updateScrollBottom);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [messages.length, loadUrl]);
+    if (!el) return () => cancelAnimationFrame(raf);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    ro?.observe(el);
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(sync) : null;
+    io?.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      io?.disconnect();
+    };
+  }, [lastMessageId, loadUrl]);
   const replying = job?.state === 'working';
   const waitingAi = replying ? (job?.ai ?? 'claude') : generatingAi;
   const lastMessageAi = [...messages].reverse().find((m): m is DiscussionMessage & { from: AiId } => m.from !== 'john')?.from;

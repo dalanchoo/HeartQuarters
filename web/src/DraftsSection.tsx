@@ -37,18 +37,16 @@ export function DraftsSection({ piece, drafts, research, onChanged }: { piece: s
         </span>
       </summary>
       {open && (
-        <details className="brief-area" open={briefOpen} onToggle={(e) => setBriefOpen(e.currentTarget.open)}>
-          <summary>
-            Brief, Top 3 and Make Drafts <span className="muted small-text">· {drafts?.brief ? 'brief written' : 'no brief yet'}</span>
-          </summary>
-          <WriteBrief piece={piece} hasBrief={!!drafts?.brief} hasPicks={!!drafts?.picks} folder={drafts?.path} briefFile={drafts?.brief ?? null} research={research} onChanged={onChanged} />
-          {drafts && (drafts.brief || drafts.picks) && <ShotListSuggestions piece={piece} brief={drafts.brief} picks={drafts.picks ?? []} />}
-          {drafts?.picks && <TopPicks piece={piece} picks={drafts.picks} thumbs={thumbs} onChanged={onChanged} />}
-        </details>
-      )}
-      {drafts && (
         <>
-          {conversations > 0 && (
+          <details className="brief-area" open={briefOpen} onToggle={(e) => setBriefOpen(e.currentTarget.open)}>
+            <summary>
+              Brief, Top 3 and Make Drafts <span className="muted small-text">· {drafts?.brief ? 'brief written' : 'no brief yet'}</span>
+            </summary>
+            <WriteBrief piece={piece} hasBrief={!!drafts?.brief} hasPicks={!!drafts?.picks} folder={drafts?.path} briefFile={drafts?.brief ?? null} research={research} onChanged={onChanged} />
+            {drafts && (drafts.brief || drafts.picks) && <ShotListSuggestions piece={piece} brief={drafts.brief} picks={drafts.picks ?? []} />}
+            {drafts?.picks && <TopPicks piece={piece} picks={drafts.picks} thumbs={thumbs} onChanged={onChanged} />}
+          </details>
+          {drafts && conversations > 0 && (
             <details className="yt-section generated-packages" open>
               <summary>Generated Packages <span className="muted">{conversations} {conversations === 1 ? 'conversation' : 'conversations'} · {images} {images === 1 ? 'image' : 'images'}{thumbs.jobs.some((j) => j.state === 'working') ? ' · some still being made' : ''}</span></summary>
               <div className="drafts-grid">
