@@ -245,6 +245,13 @@ Print White, 1px Rule Line border, 6px radius, the app font. Focus turns the bor
 - **Top tabs:** Frame Text on Charcoal. Hover lightens the background. The active tab is white with a 3px Grease Red underline.
 - **Project list:** compact rows of number, title and grey counts on Charcoal Raised. The open project is ringed in Grease Red (12px radius), drawn on when chosen. Children indent beneath their parent.
 
+### Chat List
+The Chat page's left list works like other AI chat tools (John, 2026-12-04): plain text rows, no boxes.
+- **New Chat** and **New Folder** are rows with a small line icon (plus, folder-plus); the hide-list toggle is an icon beside New Chat.
+- **Folders** show a folder icon that is open or closed with the folder, in place of the ▶/▼ triangle. A folder's New, Rename and Delete (red) appear as small clickable text only while the pointer or keyboard is on its row; otherwise the row shows its chat count.
+- **Chats** are text rows with their message count; hover lightens the row, and the open chat is ringed in Grease Red.
+- Small "Folders" and "Chats" labels separate the two groups. The open chat's Rename, Clear and Delete sit in its header as clickable text.
+
 ### Tables
 `channel-table`: plain-text headings on Sheet Grey that stick to the top, 1px row dividers, numbers right-aligned in tabular figures. Sortable headings are a borderless control with ▼/▲, Grease Red on hover.
 

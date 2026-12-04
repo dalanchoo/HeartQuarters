@@ -82,6 +82,19 @@ function SidebarToggleIcon({ open }: { open: boolean }) {
   );
 }
 
+// Small line icons for the chat list, drawn in one stroke weight like the sidebar toggle.
+function ChatIcon({ kind }: { kind: 'plus' | 'folder-plus' | 'folder' | 'folder-open' }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="chat-row-icon" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      {kind === 'plus' && <path d="M8 3.5v9M3.5 8h9" />}
+      {kind === 'folder-open'
+        ? <path d="M1.8 12.5V4a1 1 0 0 1 1-1h3.2l1.5 1.6h5.2a1 1 0 0 1 1 1V7M1.8 12.5l1.8-5a1 1 0 0 1 .9-.6h9.6a.7.7 0 0 1 .7.9l-1.6 4.7H1.8Z" />
+        : kind !== 'plus' && <path d="M1.8 12.3V4a1 1 0 0 1 1-1h3.2l1.5 1.6h5.7a1 1 0 0 1 1 1v6.7a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1Z" />}
+      {kind === 'folder-plus' && <path d="M8 7v3.6M6.2 8.8h3.6" />}
+    </svg>
+  );
+}
+
 function InsertArrowIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" className="chat-sidebar-icon">
@@ -554,13 +567,14 @@ export function ChatPage() {
       <button
         key={c.id}
         type="button"
-        className={`chat-nav-item${active ? ' active' : ''}`}
+        className={`chat-row chat-nav-item${active ? ' active' : ''}`}
+        aria-current={active ? 'page' : undefined}
         disabled={!!asking}
         onClick={() => void selectChat(c.id)}
         title={c.title}
       >
-        <span className="ellipsis">{c.title}</span>
-        {c.messageCount > 0 && <span className="muted small-text">{c.messageCount}</span>}
+        <span className="ellipsis chat-row-title">{c.title}</span>
+        {c.messageCount > 0 && <span className="chat-count">{c.messageCount}</span>}
       </button>
     );
   };
@@ -571,43 +585,40 @@ export function ChatPage() {
         <>
           <aside className="sidebar chat-sidebar">
             <div className="chat-sidebar-actions">
+              <button type="button" className="chat-row chat-row-action" disabled={!!asking} onClick={() => void startNewChat(null)}>
+                <ChatIcon kind="plus" /> New Chat
+              </button>
               <button
                 type="button"
-                className="small chat-sidebar-toggle"
+                className="chat-sidebar-toggle"
                 onClick={toggleSidebar}
                 aria-label="Hide Sidebar"
                 title="Hide Sidebar"
               >
                 <SidebarToggleIcon open />
               </button>
-              <button type="button" className="small" disabled={!!asking} onClick={() => void startNewChat(null)}>
-                New Chat
-              </button>
-              <button type="button" className="small" disabled={!!asking} onClick={() => void addFolder()}>
-                New Folder
-              </button>
             </div>
+            <button type="button" className="chat-row chat-row-action" disabled={!!asking} onClick={() => void addFolder()}>
+              <ChatIcon kind="folder-plus" /> New Folder
+            </button>
 
+            {index.folders.length > 0 && <h4 className="chat-list-heading">Folders</h4>}
             {index.folders.map((folder) => {
               const folderChats = index.chats.filter((c) => c.folderId === folder.id);
               return (
-                <details key={folder.id} className="yt-section chat-folder" open>
-                  <summary>
-                    <span className="ellipsis">{folder.name}</span>
-                    <span className="muted small-text">{folderChats.length}</span>
+                <details key={folder.id} className="chat-folder" open>
+                  <summary className="chat-row">
+                    <span className="chat-folder-closed"><ChatIcon kind="folder" /></span>
+                    <span className="chat-folder-open"><ChatIcon kind="folder-open" /></span>
+                    <span className="ellipsis chat-row-title">{folder.name}</span>
+                    <span className="chat-folder-tools">
+                      <button type="button" className="text-action" disabled={!!asking} title={`New Chat in ${folder.name}`} onClick={(e) => { e.preventDefault(); void startNewChat(folder.id); }}>New</button>
+                      <button type="button" className="text-action" disabled={!!asking} onClick={(e) => { e.preventDefault(); void renameOneFolder(folder.id, folder.name); }}>Rename</button>
+                      <button type="button" className="text-action delete-action" disabled={!!asking} onClick={(e) => { e.preventDefault(); void deleteOneFolder(folder.id, folder.name); }}>Delete</button>
+                    </span>
+                    <span className="chat-count">{folderChats.length}</span>
                   </summary>
-                  <div className="chat-folder-tools">
-                    <button type="button" className="small" disabled={!!asking} onClick={() => void startNewChat(folder.id)}>
-                      New
-                    </button>
-                    <button type="button" className="small" disabled={!!asking} onClick={() => void renameOneFolder(folder.id, folder.name)}>
-                      Rename
-                    </button>
-                    <button type="button" className="small" disabled={!!asking} onClick={() => void deleteOneFolder(folder.id, folder.name)}>
-                      Delete
-                    </button>
-                  </div>
-                  <div className="chat-nav-list">
+                  <div className="chat-nav-list chat-folder-chats">
                     {folderChats.length === 0
                       ? <p className="muted small-text chat-empty-folder">Empty</p>
                       : folderChats.map(renderChatButton)}
@@ -616,6 +627,7 @@ export function ChatPage() {
               );
             })}
 
+            {unfiledChats.length > 0 && <h4 className="chat-list-heading">Chats</h4>}
             <div className="chat-nav-list">
               {unfiledChats.map(renderChatButton)}
               {index.chats.length === 0 && index.folders.length === 0 && (
@@ -757,18 +769,18 @@ export function ChatPage() {
                       <option key={f.id} value={f.id}>{f.name}</option>
                     ))}
                   </select>
-                  <button type="button" className="small" disabled={!!asking} onClick={() => void renameCurrentChat()}>
+                  <button type="button" className="text-action" disabled={!!asking} onClick={() => void renameCurrentChat()}>
                     Rename
                   </button>
                   <button
                     type="button"
-                    className="small"
+                    className="text-action"
                     disabled={!!asking || (!messages.length && !pending.length)}
                     onClick={() => void clear()}
                   >
                     Clear
                   </button>
-                  <button type="button" className="small" disabled={!!asking} onClick={() => void deleteCurrentChat()}>
+                  <button type="button" className="text-action delete-action" disabled={!!asking} onClick={() => void deleteCurrentChat()}>
                     Delete
                   </button>
                 </>

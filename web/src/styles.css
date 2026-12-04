@@ -990,12 +990,12 @@ textarea[readonly]:focus { outline: none; }
 /* Consistent, visible disclosure indicators for expandable sections and trees. */
 details:not(.action-menu):not(.new-version):not(.quota-badge):not(.packaging-choice):not(.playlist-select details) > summary { list-style: none; }
 details:not(.action-menu):not(.new-version):not(.quota-badge):not(.packaging-choice):not(.playlist-select details) > summary::-webkit-details-marker { display: none; }
-details:not(.action-menu):not(.new-version):not(.quota-badge):not(.packaging-choice):not(.playlist-select details) > summary::before {
+details:not(.action-menu):not(.new-version):not(.quota-badge):not(.packaging-choice):not(.chat-folder):not(.playlist-select details) > summary::before {
   content: '▶'; display: inline-block; flex: 0 0 1em; width: 1em; margin-right: 0.35rem;
   color: #626971; font-size: 0.85rem; line-height: 1; text-align: center; vertical-align: middle;
   transition: transform 0.15s;
 }
-details[open]:not(.action-menu):not(.new-version):not(.quota-badge):not(.packaging-choice):not(.playlist-select details) > summary::before { transform: rotate(90deg); }
+details[open]:not(.action-menu):not(.new-version):not(.quota-badge):not(.packaging-choice):not(.chat-folder):not(.playlist-select details) > summary::before { transform: rotate(90deg); }
 details.page-section:not(.action-menu):not(.new-version):not(.playlist-select details) > summary::before { font-size: 1rem; }
 .compare-field > summary { grid-template-columns: 1rem minmax(8rem, 10rem) 1fr; }
 .tree-leaf { padding-left: 1.2rem; }
@@ -1555,19 +1555,41 @@ button.remove-x:hover:not(:disabled) { color: #c0392b; background: none; }
 .chat-popped-notice { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; margin: 0; }
 .chat-popped-actions { display: flex; align-items: center; gap: 0.5rem; }
 .chat-split { height: 100%; overflow: hidden; }
-.chat-sidebar { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.6rem; }
-.chat-sidebar-collapsed { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; padding: 0.6rem 0.45rem; background: var(--panel); border-right: 1px solid var(--line); }
-.chat-sidebar-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; }
-.chat-sidebar-actions button:not(.chat-sidebar-toggle) { flex: 1; }
-.chat-sidebar-toggle { display: inline-flex; align-items: center; justify-content: center; padding: 0.15rem 0.4rem; flex: 0 0 auto; }
+.chat-sidebar { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.5rem; }
+.chat-sidebar-collapsed { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; padding: 0.6rem 0.45rem; background: var(--charcoal-2); border-right: 1px solid #15171a; color: #e9e8e4; }
+.chat-sidebar-actions { display: flex; align-items: center; gap: 0.25rem; }
+/* Chat list rows (Chat page): plain text with line icons, like other AI chat tools; no boxes. */
+button.chat-row, summary.chat-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 1.9rem; padding: 0.25rem 0.5rem; border-radius: 8px; color: var(--text); cursor: pointer; font-size: 0.9rem; }
+button.chat-row:hover:not(:disabled), summary.chat-row:hover { background: var(--bg); }
+button.chat-row:disabled { opacity: 0.5; cursor: default; }
+button.chat-row:focus-visible, summary.chat-row:focus-visible { outline: 3px solid #508ee2; outline-offset: -1px; }
+.chat-row-action { font-weight: 600; }
+.chat-row-title { flex: 1; min-width: 0; }
+.chat-row-icon { flex: none; display: block; color: var(--muted); }
+.chat-count { flex: none; color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.chat-list-heading { margin: 0.7rem 0.5rem 0.2rem; color: var(--muted); }
+button.chat-sidebar-toggle { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; border-radius: 8px; color: var(--muted); cursor: pointer; flex: none; }
+button.chat-sidebar-toggle:hover { background: var(--bg); color: var(--text); }
+.chat-sidebar-actions .chat-row { flex: 1; }
+.chat-sidebar-collapsed button.chat-sidebar-toggle:hover { background: #3a3d44; color: #fff; }
 .chat-sidebar-icon { display: block; }
 .chat-folder { margin: 0; }
-.chat-folder > summary { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; }
-.chat-folder-tools { display: flex; gap: 0.25rem; margin: 0.3rem 0; flex-wrap: wrap; }
-.chat-nav-list { display: flex; flex-direction: column; gap: 0.25rem; }
-.chat-nav-item { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; width: 100%; text-align: left; font-weight: 500; }
-.chat-nav-item.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-.chat-empty-folder { margin: 0.2rem 0.25rem; }
+.chat-folder > summary::-webkit-details-marker { display: none; }
+.chat-folder > summary { list-style: none; }
+.chat-folder .chat-folder-open, .chat-folder[open] .chat-folder-closed { display: none; }
+.chat-folder[open] .chat-folder-open, .chat-folder .chat-folder-closed { display: contents; }
+/* A folder's New, Rename and Delete show when the pointer or keyboard is on the folder, so the list stays quiet. */
+.chat-folder-tools { display: none; gap: 0.1rem; flex: none; }
+.chat-folder > summary:hover .chat-folder-tools, .chat-folder > summary:focus-within .chat-folder-tools { display: flex; }
+.chat-folder > summary:hover .chat-count, .chat-folder > summary:focus-within .chat-count { display: none; }
+.chat-folder-chats { padding-left: 1.5rem; }
+.sidebar button.text-action { color: #b8c7da; font-size: 0.8rem; padding: 0.05rem 0.25rem; }
+.sidebar button.text-action:hover:not(:disabled) { color: #fff; }
+.sidebar button.text-action.delete-action { color: #f0907f; }
+.sidebar button.text-action.delete-action:hover:not(:disabled) { color: #ffb3a7; }
+.chat-nav-list { display: flex; flex-direction: column; gap: 0.05rem; }
+button.chat-nav-item.active { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 12px; color: #fff; font-weight: 600; }
+.chat-empty-folder { margin: 0.2rem 0.5rem; color: var(--muted); }
 .chat-idea-links { margin-top: 0.35rem; border-top: 1px solid var(--line); padding-top: 0.45rem; }
 .chat-idea-links > summary { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; }
 .chat-idea-link-list { display: flex; flex-direction: column; gap: 0.15rem; margin-top: 0.25rem; }
