@@ -210,7 +210,7 @@ export async function checkYoutubeVideos(value: unknown) {
 
 /** Link a video the owner identifies, after verifying it belongs to the connected channel. */
 export async function linkYoutubeVideo(piece: string, value: unknown): Promise<UploadJob> {
-  if (!piece || !fs.statSync(safeResolve('projects', piece)).isDirectory()) throw new Error('Choose a project folder.');
+  if (!piece || !fs.statSync(safeResolve('projects', piece), { throwIfNoEntry: false })?.isDirectory()) throw new Error('Choose a project folder.');
   const videoId = youtubeVideoId(value);
   const existing = uploadsFor(piece).find((j) => j.videoId === videoId && j.status === 'done');
   if (existing) return existing;

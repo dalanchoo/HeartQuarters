@@ -24,6 +24,7 @@ describe('saving the combined YouTube form', () => {
     expect(linked.videoId).toBe('Abc_123-xyz');
     mocks.read.mockResolvedValue({ resource: { snippet: { channelId: 'other' } } });
     await expect(linkYoutubeVideo('piece', 'https://youtu.be/Another_123')).rejects.toThrow(/not on the connected/);
+    await expect(linkYoutubeVideo('missing-piece', 'https://youtu.be/Abc_123-xyz')).rejects.toThrow(/Choose a project folder/);
   });
   it('saves video settings and only the changed playlist selections (reading playlists once)', async () => {
     mocks.items.mockResolvedValueOnce([]).mockResolvedValueOnce(['item']);
