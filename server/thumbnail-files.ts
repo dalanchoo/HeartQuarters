@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { safeResolve, type RootId } from './config.js';
+import { imageExt } from './image-ai.js';
 import { versionFolder } from './packaging-version.js';
 
 const MAX_IMAGE = 2_000_000;
@@ -15,9 +16,9 @@ export const THUMBNAIL_FOLDER = 'Thumbnail';
 export function savePackagingThumbnail(piece: string, version: string, data: Buffer, root: RootId = 'projects'): { path: string } {
   versionFolder(piece, version, root);
   if (!Buffer.isBuffer(data) || !data.length || data.length > MAX_IMAGE) throw new Error('Choose an image up to 2 MB.');
-  const png = data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  const jpeg = data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
-  if (!png && !jpeg) throw new Error('Choose a PNG or JPEG image.');
+  const ext = imageExt(data);
+  if (ext !== '.png' && ext !== '.jpg') throw new Error('Choose a PNG or JPEG image.');
+  const png = ext === '.png';
   const folder = safeResolve(root, path.join(version, THUMBNAIL_FOLDER));
   fs.mkdirSync(folder, { recursive: true });
   const folderStat = fs.lstatSync(folder);

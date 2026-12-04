@@ -250,15 +250,22 @@ export function runJob(key: string, ai: ImageAi, work: (job: ImageJob) => Promis
   return { job, finished };
 }
 
+/** Identifies a PNG, JPEG, or WebP buffer from its leading magic bytes, or null if unrecognized. */
+export function imageExt(data: Buffer): '.png' | '.jpg' | '.webp' | null {
+  if (data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return '.png';
+  if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return '.jpg';
+  if (data.subarray(0, 4).toString('ascii') === 'RIFF' && data.subarray(8, 12).toString('ascii') === 'WEBP') return '.webp';
+  return null;
+}
+
 /** A pasted image, checked: a PNG, JPEG or WebP up to 15 MB. Returns its bytes and file extension. */
 export function decodeReference(value: unknown): { data: Buffer; ext: string } {
   if (typeof value !== 'string' || !value || value.length > Math.ceil(MAX_REF_BYTES / 3) * 4 + 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
     throw new Error('A reference image could not be read. Paste a PNG, JPEG or WebP up to 15 MB.');
   }
   const data = Buffer.from(value, 'base64');
-  if (data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return { data, ext: '.png' };
-  if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return { data, ext: '.jpg' };
-  if (data.subarray(0, 4).toString('ascii') === 'RIFF' && data.subarray(8, 12).toString('ascii') === 'WEBP') return { data, ext: '.webp' };
+  const ext = imageExt(data);
+  if (ext) return { data, ext };
   throw new Error('A reference image must be a PNG, JPEG or WebP.');
 }
 
