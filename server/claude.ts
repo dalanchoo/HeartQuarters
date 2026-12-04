@@ -26,6 +26,7 @@ import {
 } from './ai.js';
 import { appDir, config, safeResolve } from './config.js';
 import { findDraft } from './create.js';
+import { writeFileSafely } from './files.js';
 import type { ShortSegment, ShortsStrategy } from './shorts.js';
 
 export interface ClaudeMessage {
@@ -101,17 +102,7 @@ function persist() {
   const file = conversationsFile();
   if (!file) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = `${file}.tmp`;
-  const data = JSON.stringify(Object.fromEntries(allRuns()));
-  fs.writeFileSync(temp, data);
-  try {
-    fs.renameSync(temp, file);
-  } catch (e) {
-    // Windows backup/antivirus tools can briefly lock conversations.json against renameSync.
-    if ((e as NodeJS.ErrnoException).code !== 'EPERM') throw e;
-    fs.writeFileSync(file, data);
-    fs.rmSync(temp, { force: true });
-  }
+  writeFileSafely(file, JSON.stringify(Object.fromEntries(allRuns())));
 }
 
 function load(key: string): ClaudeRun | null {
