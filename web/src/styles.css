@@ -35,6 +35,9 @@ button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0 0 #a8
 button:focus-visible, .button-link:focus-visible, .action-menu > summary:focus-visible, .new-version > summary:focus-visible { outline: 3px solid #508ee2; outline-offset: 2px; }
 button:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
 button.small { min-height: 24px; padding: 0.1rem 0.7rem; font-size: 0.9rem; text-transform: none; letter-spacing: 0; }
+/* Clickable text (DESIGN.md): secondary actions such as opening a folder or a small edit. No box; turns rose on hover. */
+button.text-action { min-height: 0; padding: 0.1rem 0.3rem; border: 0; border-radius: 4px; background: none; box-shadow: none; color: #273b58; }
+button.text-action:hover:not(:disabled), button.text-action:active:not(:disabled) { background: none; color: var(--accent); transform: none; box-shadow: none; }
 button:has(> .youtube-icon), button:has(> .substack-icon) { display: inline-flex; align-items: center; gap: 0.35rem; }
 .youtube-icon, .substack-icon { display: inline-block; vertical-align: middle; position: relative; top: 1px; flex: none; }
 

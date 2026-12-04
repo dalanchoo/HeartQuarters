@@ -505,7 +505,7 @@ function ProjectView({
           {(project.kind === 'project' || project.kind === 'part') && (
             <NewFolderButton kind="short" parent={project.id} onCreated={onCreated} />
           )}
-          <button onClick={() => openInExplorer('projects', project.path)}>Open {project.kind === 'series' ? 'Series' : 'Video'} Folder</button>
+          <button className="text-action" onClick={() => openInExplorer('projects', project.path)}>Open {project.kind === 'series' ? 'Series' : 'Video'} Folder</button>
           {project.kind === 'series' && <ManageButtons what="Series" path={project.id} onDone={onManaged} />}
         </div>
       </div>
@@ -673,7 +673,7 @@ function ExportFirst({ piece, draft }: { piece: Piece; draft: string }) {
       </p>
       <div className="next-step-actions">
         <OpenInCapCut draft={draft} />
-        <button className="small" onClick={openFolder}>Open Exports Folder</button>
+        <button className="text-action" onClick={openFolder}>Open Exports Folder</button>
       </div>
       {problem && <p className="error small-text">{problem}</p>}
     </div>
@@ -685,7 +685,7 @@ function OpenInCapCut({ draft }: { draft: string }) {
   return (
     <>
       <button
-        className="small"
+        className="text-action"
         title={`Starts CapCut and copies "${draft}"`}
         onClick={() => {
           setMessage(null);
@@ -946,7 +946,7 @@ function PieceCard({
             <VideoPreview key={piece.path} exports={piece.exports} covers={version?.covers ?? []} />
             <div className="versions piece-actions">
               {piece.kind !== 'reel' && <OpenInCapCut draft={draft ?? piece.name} />}
-              <button className="small" onClick={() => openInExplorer('projects', piece.path)}>Open {piece.kind === 'short' ? 'Short' : 'Video'} Folder</button>
+              <button className="text-action" onClick={() => openInExplorer('projects', piece.path)}>Open {piece.kind === 'short' ? 'Short' : 'Video'} Folder</button>
               {manage && <ManageButtons what={manage.path === piece.path && piece.kind === 'short' ? 'Short' : 'Video'} path={manage.path} onDone={manage.onDone} />}
             </div>
           </div>
@@ -976,7 +976,7 @@ function PieceCard({
                       {!isDraft && (
                         <>
                           <div className="versions version-actions">
-                            <button className="small" onClick={() => openInExplorer('projects', version.path)}>Open {versionLabel(version.name)} Folder</button>
+                            <button className="text-action" onClick={() => openInExplorer('projects', version.path)}>Open {versionLabel(version.name)} Folder</button>
                             <DeletePackagingVersion key={`delete-${version.path}`} piece={piece} version={version} locked={locked} onChanged={() => { setUnlocked(null); setVersionName(realVersions.find((v) => v.path !== version.path)?.name ?? piece.versions.find((v) => v.path !== version.path)?.name ?? ''); onChanged?.(); }} />
                             <NewPackagingVersion key={version.path} piece={piece} source={version} onCreated={(name) => { setVersionName(name); setUnlocked(version.path.replace(/[^/]+$/, name)); onChanged?.(); }} />
                             <LockSwitch locked={locked} name={versionLabel(version.name)} onToggle={() => toggleLock(version.path)} />
@@ -993,7 +993,7 @@ function PieceCard({
                       {isDraft && (
                         <>
                           <div className="versions version-actions">
-                            <button className="small" onClick={() => openInExplorer('projects', version.path)}>Open {versionLabel(version.name)} Folder</button>
+                            <button className="text-action" onClick={() => openInExplorer('projects', version.path)}>Open {versionLabel(version.name)} Folder</button>
                             <DeletePackagingVersion key={`delete-${version.path}`} piece={piece} version={version} locked={locked} onChanged={() => { setUnlocked(null); setVersionName(realVersions.find((v) => v.path !== version.path)?.name ?? piece.versions.find((v) => v.path !== version.path)?.name ?? ''); onChanged?.(); }} />
                             <LockSwitch locked={locked} name={versionLabel(version.name)} onToggle={() => toggleLock(version.path)} />
                           </div>

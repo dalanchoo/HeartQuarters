@@ -11,7 +11,7 @@ export function ManageButtons({ path, onDone, what = 'Video' }: { path: string; 
   const [mode, setMode] = useState<Mode | null>(null);
   return (
     <>
-      <button className="small" onClick={() => setMode('rename')}>
+      <button className="text-action" onClick={() => setMode('rename')}>
         Rename {what}
       </button>
       <button className="small danger-outline" onClick={() => setMode('delete')}>

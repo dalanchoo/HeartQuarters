@@ -41,7 +41,7 @@ export function VersionNotes({ version, locked = false, root = 'projects' }: { v
       <div className="version-notes-head">
         <h4>Notes</h4>
         {draft === null && (
-          <button className="small" disabled={locked} onClick={() => setDraft({ text: saved, was: saved })}>
+          <button className="text-action" disabled={locked} onClick={() => setDraft({ text: saved, was: saved })}>
             {saved.trim() ? 'Edit' : 'Add Notes'}
           </button>
         )}
