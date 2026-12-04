@@ -6,23 +6,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { appDir } from './config.js';
+import { createLimiter } from './limit.js';
 
 const cacheDir = path.join(appDir, 'data', 'video-previews');
-const MAX_AT_ONCE = 2;
 const pending = new Map<string, Promise<string>>();
-let running = 0;
-const waiting: (() => void)[] = [];
-
-async function limited<T>(fn: () => Promise<T>): Promise<T> {
-  if (running >= MAX_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
-  running++;
-  try {
-    return await fn();
-  } finally {
-    running--;
-    waiting.shift()?.();
-  }
-}
+const limited = createLimiter(2);
 
 /** The FFmpeg arguments: 960 pixels wide, the picture laid over a dark grey fill (so see-through parts show), H.264 and AAC. */
 export function previewArgs(source: string, out: string): string[] {
