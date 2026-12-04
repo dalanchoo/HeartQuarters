@@ -39,7 +39,7 @@ button:active:not(:disabled) { box-shadow: none; background: #e6e4e0; }
 button:focus-visible, .button-link:focus-visible, .action-menu > summary:focus-visible, .new-version > summary:focus-visible { outline: 3px solid #508ee2; outline-offset: 2px; }
 button:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
 button.small { min-height: 24px; padding: 0.1rem 0.7rem; font-size: 0.9rem; text-transform: none; letter-spacing: 0; }
-/* Clickable text (DESIGN.md): secondary actions such as opening a folder or a small edit. No box; turns rose on hover. */
+/* Clickable text (DESIGN.md): everything except a main action or a choice. No box; turns red on hover. */
 button.text-action { min-height: 0; padding: 0.1rem 0.3rem; border: 0; border-radius: 4px; background: none; box-shadow: none; color: #34567a; }
 button.text-action:hover:not(:disabled), button.text-action:active:not(:disabled) { background: none; color: var(--accent); transform: none; box-shadow: none; }
 /* Red clickable text for deleting: stands out as the dangerous one, still asks before it does anything. */
@@ -133,7 +133,7 @@ select::picker-icon { display: none; }
 .trim-handle:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .trim-scale { display: flex; justify-content: space-between; gap: 0.6rem; margin-top: 0.2rem; }
 .short-buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0.4rem 0; }
-.error-note { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0; padding: 0.55rem 0.75rem; border: 1px solid var(--bad); border-left-width: 5px; border-radius: 6px; background: #fff0ef; color: var(--bad); font-weight: 600; }
+.error-note { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0; padding: 0.55rem 0.75rem; border: 1px solid var(--bad); border-radius: 6px; background: #fff0ef; color: var(--bad); font-weight: 600; }
 .error-note svg { flex: 0 0 auto; }
 .unmade-shorts, .made-shorts, .near-misses { margin-top: 0.8rem; }
 .unmade-shorts > summary, .made-shorts > summary, .near-misses > summary { cursor: pointer; font-weight: 600; margin-bottom: 0.3rem; }
@@ -321,7 +321,7 @@ body.is-resizing-sidebar { cursor: col-resize; user-select: none; }
 .versions { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
 .version-drafts[open] > summary { margin-bottom: 0.45rem; }
 /* The film strip (Contact Sheet's signature): frames on near-black film, amber frame labels, the chosen frame ringed red. */
-.film-strip { display: flex; flex-wrap: wrap; gap: 0.7rem 0.55rem; padding: 0.55rem 0.6rem 0.4rem; background: #1a1c20; border-radius: 4px; }
+.film-strip { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; gap: 0.7rem 0.55rem; padding: 0.55rem 0.6rem 0.4rem; background: #1a1c20; border-radius: 4px; }
 button.film-frame { all: unset; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; cursor: pointer; border-radius: 3px; }
 button.film-frame img, .film-empty { display: block; width: 7.5rem; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 2px; background: #3a3d44; }
 .film-empty { display: grid; place-items: center; color: #a2a6ad; font-size: 0.72rem; }
@@ -1204,11 +1204,11 @@ ul.ai-suggestions { list-style: none; padding-left: 0; }
 .suggest-actions { display: flex; gap: 0.4rem; }
 
 /* A clear "do this next" notice at the top of a video's card (for example, Export before metadata). */
-.next-step { margin: 0 0 0.7rem; padding: 0.6rem 0.85rem; border: 1px solid #e0a100; border-left-width: 5px; border-radius: 6px; background: #fff8e1; color: #5c4300; }
+.next-step { margin: 0 0 0.7rem; padding: 0.6rem 0.85rem; border: 1px solid #e0a100; border-radius: 6px; background: #fff8e1; color: #5c4300; }
 .next-step > strong { font-size: 1rem; }
 .next-step > p { margin: 0.25rem 0 0.45rem; }
 .next-step-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
-.upload-hint { margin: 0.4rem 0 0.6rem; padding: 0.55rem 0.8rem; border: 1px solid #b5cdf0; border-left-width: 5px; border-radius: 6px; background: #eef4fd; color: #1d3f72; }
+.upload-hint { margin: 0.4rem 0 0.6rem; padding: 0.55rem 0.8rem; border: 1px solid #b5cdf0; border-radius: 6px; background: #eef4fd; color: #1d3f72; }
 .upload-hint > p { margin: 0.2rem 0 0.45rem; }
 
 /* Videos sidebar: "Show" and "Find" on the right of their column, their boxes lined up on the left. */
