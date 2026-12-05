@@ -220,6 +220,7 @@ Packaging versions and drafts on Video Projects and Substack writings (`FilmStri
 - **The rule (John, 2026-12-04):** a button is only for the one main thing a section exists to do and for choosing one of a group. Everything else is clickable text: opening things, Rename, Edit, Clone, Delete.
 - **Look:** Link Blue, 600 weight, no box. Hover turns it Grease Red. Delete is Stop Red text, darker on hover, and always asks for confirmation.
 - **One look per row:** actions sitting together share the same look.
+- It is always underlined (a soft underline that turns solid on hover), so it never looks like plain text (John, 2026-12-05).
 - In code it is a `<button className="text-action">` (add `delete-action` for delete).
 
 ### Buttons

@@ -45,8 +45,8 @@ button.main-action { background: var(--charcoal); border-color: var(--charcoal);
 button.main-action:hover:not(:disabled) { background: #3a3d44; border-color: #3a3d44; color: #fff; }
 button.main-action:active:not(:disabled) { background: #15171a; border-color: #15171a; }
 /* Clickable text (DESIGN.md): everything except a main action or a choice. No box; turns red on hover. */
-button.text-action { min-height: 0; padding: 0.1rem 0.3rem; border: 0; border-radius: 4px; background: none; box-shadow: none; color: #34567a; }
-button.text-action:hover:not(:disabled), button.text-action:active:not(:disabled) { background: none; color: var(--accent); transform: none; box-shadow: none; }
+button.text-action { min-height: 0; padding: 0.1rem 0.3rem; border: 0; border-radius: 4px; background: none; box-shadow: none; color: #34567a; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+button.text-action:hover:not(:disabled), button.text-action:active:not(:disabled) { background: none; color: var(--accent); transform: none; box-shadow: none; text-decoration-color: currentColor; }
 /* Red clickable text for deleting: stands out as the dangerous one, still asks before it does anything. */
 button.text-action.delete-action { color: var(--bad); }
 button.text-action.delete-action:hover:not(:disabled), button.text-action.delete-action:active:not(:disabled) { color: #7a1812; }
