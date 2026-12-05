@@ -14,6 +14,8 @@ import { uploadsFor } from './youtube.js';
 import { chatFilePath } from './chat.js';
 import { checkDraftName, createCapCutDraft, createVideoFolder, draftsForVideo, findDraft, numberOf } from './create.js';
 import { deleteFolder, system, trashDraft } from './manage.js';
+import { readProject } from './projects.js';
+import { parseFields } from '../web/src/packaging.js';
 
 export interface ShortSegment {
   role?: string;
@@ -675,6 +677,21 @@ export function readLongformUrl(video: string): string | null {
   if (linked?.videoId) return `https://www.youtube.com/watch?v=${encodeURIComponent(linked.videoId)}`;
   try {
     return fs.readFileSync(longformUrlFile(video), 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** The longform's YouTube Title from its newest non-draft packaging version, for searching Related Video in Studio. */
+export function readLongformTitle(video: string): string | null {
+  try {
+    const project = readProject(video);
+    const longform = project.videos.flatMap((v) => v.pieces).find((p) => p.kind === 'longform');
+    const latest = longform?.versions.filter((v) => !/^D\d+/i.test(v.name)).at(-1);
+    const doc = latest?.docs.find((d) => /^youtube.*\.md$/i.test(path.posix.basename(d.name)));
+    if (!doc) return null;
+    const text = readText(safeResolve('projects', doc.path));
+    return parseFields(text)?.find((field) => field.label.toLowerCase() === 'title')?.value.trim() || null;
   } catch {
     return null;
   }

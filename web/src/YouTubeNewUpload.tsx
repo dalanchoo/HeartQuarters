@@ -80,13 +80,15 @@ export function PlaylistChoices({ playlists, selected, setSelected }: { playlist
 
 export function Related({ longform }: { longform?: string }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [title, setTitle] = useState<string | null>(null);
   useEffect(() => {
-    if (longform) getJson<{ url: string | null }>(`/api/youtube/related?video=${encodeURIComponent(longform)}`).then((r) => setUrl(r.url)).catch(() => undefined);
+    if (longform) getJson<{ url: string | null; title?: string | null }>(`/api/youtube/related?video=${encodeURIComponent(longform)}`).then((r) => { setUrl(r.url); setTitle(r.title ?? null); }).catch(() => undefined);
   }, [longform]);
   if (!longform) return null;
   return (
     <p className="small-text">
       Related video must be chosen in YouTube Studio.{' '}
+      {title && <>{<CopyButton text={title} label="Copy Long-Form Title" />}{' '}</>}
       {url ? <CopyButton text={url} label="Copy Long-Form Link" /> : 'Add the long-form YouTube link on its video page to have it handy here.'}
     </p>
   );
@@ -98,7 +100,7 @@ export function NewUpload({ piece, version, doc, covers, link, longform, localTh
   const [video, setVideo] = useState(piece.exports[0]?.path ?? '');
   const [cover, setCover] = useState(localThumb?.path ?? '');
   const [subtitle, setSubtitle] = useState(defaultSubtitle(subtitles));
-  const [visibility, setVisibility] = useState<VisibilityChoice>('private');
+  const [visibility, setVisibility] = useState<VisibilityChoice>('unlisted');
   const [scheduledAt, setScheduledAt] = useState('');
   const [playlists, setPlaylists] = useState<YoutubePlaylist[] | null>(null);
   const [selected, setSelected] = useState<string[]>([]);

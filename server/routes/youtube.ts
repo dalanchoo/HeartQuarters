@@ -11,7 +11,7 @@ import { readChannelVideos, refreshChannelVideos } from '../channel-videos.js';
 import { channelOverview, channelVideoDetail, fetchChannelVideoAnalytics, refreshChannelWorkspace, startChannelVideoAnalysis } from '../channel-workspace.js';
 import { draftCommentReply } from '../comment-reply-ai.js';
 import { outsideOverview, runYoutubeScan, saveScanSettings } from '../outside-youtube.js';
-import { readLongformUrl } from '../shorts.js';
+import { readLongformTitle, readLongformUrl } from '../shorts.js';
 import { discussShortsReport, parseGroupSize, saveStyleHistory, shortsAnalysis, startShortsAnalysis, trashShortsReport } from '../shorts-analysis.js';
 import { reviewShorts } from '../shorts-review.js';
 import { readSocialLinks, saveSocialLink } from '../social-links.js';
@@ -144,7 +144,7 @@ export function youtubeRouter(): Router {
     const video = String(req.query.video ?? '');
     const uploaded = uploadsFor(path.posix.join(video, 'Longform')).find((j) => j.videoId && j.status === 'done');
     const url = readLongformUrl(video) ?? (uploaded?.videoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(uploaded.videoId)}` : null);
-    res.json({ url });
+    res.json({ url, title: readLongformTitle(video) });
   }));
   router.post('/api/youtube/upload', handle((req, res) => { res.json(startUpload(req.body as UploadInput)); }));
   router.post('/api/youtube/acknowledge', handle((req, res) => { acknowledgeUpload(String(req.body?.piece ?? ''), String(req.body?.id ?? '')); res.json({ ok: true }); }));

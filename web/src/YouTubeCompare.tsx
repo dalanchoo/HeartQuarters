@@ -560,6 +560,25 @@ export function LocalVsYouTube({ piece, doc: originalDoc, covers, version, link,
                 <VisibilityFields visibility={visibility} scheduledAt={scheduledAt} onVisibilityChange={setVisibility} onScheduledAtChange={setScheduledAt} />
               </div>
               <Related longform={longform} />
+              {piece.kind === 'short' && (
+                <div className="next-step" role="note">
+                  <strong>Before Publishing This Short</strong>
+                  <ul>
+                    <li>
+                      <strong>Link the Related Video in YouTube Studio</strong> (YouTube&apos;s API doesn&apos;t let apps set a Short&apos;s Related Video).
+                      {job.videoId && <> <YouTubeOpenLink href={`https://studio.youtube.com/video/${encodeURIComponent(job.videoId)}/edit`} studio /></>}
+                    </li>
+                    <li>
+                      <strong>Post &amp; pin the Pinned Comment:</strong>{' '}
+                      {comment && !comment.posted && !comment.disabled
+                        ? 'no comment is posted yet — copy Pinned Comment above, post it on the Short, and pin it in Studio.'
+                        : 'confirm the Pinned Comment is pinned in YouTube Studio (apps cannot see or set pins).'}
+                    </li>
+                    <li><strong>Check captions, Shorts frame/thumbnail, and playlists</strong> are all set above.</li>
+                    <li><strong>Check YouTube Studio Checks</strong> (copyright / ad suitability) before switching from Unlisted to Public or Scheduled.</li>
+                  </ul>
+                </div>
+              )}
             </details>
           ) : (
             <p className="muted small-text">

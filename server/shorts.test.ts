@@ -14,6 +14,7 @@ import {
   makeShort,
   readPlan,
   readTranscript,
+  readLongformTitle,
   readLongformUrl,
   regenerateShort,
   retentionInfo,
@@ -311,6 +312,15 @@ describe("the longform's YouTube URL", () => {
     expect(shortsOverview(NUMBERED).longformUrl).toBe('https://youtu.be/abc');
     saveLongformUrl(NUMBERED, '');
     expect(readLongformUrl(NUMBERED)).toBeNull();
+  });
+
+  it('reads the longform Title from the newest non-draft packaging version', () => {
+    const packaging = path.join(tmp, 'Videos', NUMBERED, 'Longform', 'Packaging');
+    fs.mkdirSync(path.join(packaging, 'V01'), { recursive: true });
+    fs.mkdirSync(path.join(packaging, 'D01'), { recursive: true });
+    fs.writeFileSync(path.join(packaging, 'V01', 'YouTube.md'), '## Title\nWhy I Wrote It Down\n');
+    fs.writeFileSync(path.join(packaging, 'D01', 'YouTube.md'), '## Title\nDraft Title\n');
+    expect(readLongformTitle(NUMBERED)).toBe('Why I Wrote It Down');
   });
 });
 
