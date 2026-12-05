@@ -68,17 +68,17 @@ export function VersionNotes({ version, locked = false, root = 'projects', showY
   return (
     <>
       {showYoutubeDates && <VersionDates notes={saved} version={version.name} />}
-      <div className="version-notes">
-        <div className="version-notes-head">
-          <h4>Notes</h4>
-          {draft === null && (
-            <button className="text-action" disabled={locked} onClick={() => setDraft({ text: saved, was: saved })}>
-              {saved.trim() ? 'Edit' : 'Add Notes'}
-            </button>
-          )}
-        </div>
+      <details className="yt-section version-notes">
+        <summary>Notes</summary>
         {draft === null ? (
-          saved.trim() ? <p className="version-notes-text">{saved.trim()}</p> : <p className="muted small-text">No notes for this version.</p>
+          <>
+            <div className="version-notes-head">
+              <button className="text-action" disabled={locked} onClick={() => setDraft({ text: saved, was: saved })}>
+                {saved.trim() ? 'Edit' : 'Add Notes'}
+              </button>
+            </div>
+            {saved.trim() ? <p className="version-notes-text">{saved.trim()}</p> : <p className="muted small-text">No notes for this version.</p>}
+          </>
         ) : (
           <>
             <textarea rows={4} disabled={locked} value={draft.text} autoFocus onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder="What this version tried, where it came from…" />
@@ -93,7 +93,7 @@ export function VersionNotes({ version, locked = false, root = 'projects', showY
           </>
         )}
         {error && <p className="error">{error}</p>}
-      </div>
+      </details>
     </>
   );
 }

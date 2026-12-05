@@ -21,6 +21,11 @@ export function packagingDates(notes: string, version: string): Record<Packaging
       if (fields.includes('Title')) add('Title', sent[1]);
       if (fields.includes('Thumbnail')) add('Thumbnail', sent[1]);
     }
+    const trimmed = /^On YouTube: (\d{4}-\d{2}-\d{2}) \(trimmed in YouTube Studio: [^)]+\)\./.exec(line);
+    if (trimmed) {
+      add('Title', trimmed[1]);
+      add('Thumbnail', trimmed[1]);
+    }
 
     if (line.startsWith('## ') || line === 'Video history with no verified local version:') {
       ownHistory = line.startsWith('## vidIQ YouTube history for ' + version + ' (');
