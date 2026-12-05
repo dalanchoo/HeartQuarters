@@ -16,6 +16,7 @@ import { AiHighlightedText, AiWritingChecker } from './AiWritingChecker';
 import { setFieldValue } from './packaging';
 import { fieldKey } from './fieldSuggestions';
 import { PackagingChoice } from './PackagingChoice';
+import { sameCutRanges, videoTime } from './cutTimeline';
 
 const YOUTUBE_FILE = /(^|\/)youtube\.md$/i;
 /** The platform file each version is compared by: YouTube.md for a video, Substack.md for a writing. */
@@ -156,6 +157,31 @@ export function VersionCompare({ versions, version, doc: originalDoc, locked, on
           <div>{thumb ? <img className="lvy-thumb" src={thumbUrl(root, thumb.path, 320, fileStamp(thumb))} alt={`${name} thumbnail`} /> : <NoThumbnail ratio={root === 'writing' ? '1200 / 630' : '16 / 9'} width={420} />}</div></div>;
       })}</div>
     </CopyDirectionFrame></div>}
+    {ready && (leftVersion?.youtubeCut || rightVersion?.youtubeCut) && (() => {
+      const leftRemoved = leftVersion?.youtubeCut?.removed ?? [];
+      const rightRemoved = rightVersion?.youtubeCut?.removed ?? [];
+      const cutsMatch = sameCutRanges(leftRemoved, rightRemoved, 0.05);
+      const formatCut = (v?: PackagingVersion) => v?.youtubeCut
+        ? `Removed: ${v.youtubeCut.removed.map((r) => `${videoTime(r.startSeconds, true)}–${videoTime(r.endSeconds, true)}`).join(', ')}`
+        : '(no Studio cuts)';
+      const cutStatus = right ? (
+        <span className={`comparison-status ${cutsMatch ? 'comparison-same' : 'comparison-different'}`}>
+          {cutsMatch ? '✓ Same' : '≠ Different'}
+        </span>
+      ) : null;
+      return (
+        <ComparisonRow key="YouTube Studio Cuts" label="YouTube Studio Cuts" status={cutStatus} actions={null} collapsible={false}>
+          {right ? (
+            <div className="compare-columns">
+              <div><pre className="lvy-value">{formatCut(leftVersion)}</pre></div>
+              <div><pre className="lvy-value">{formatCut(rightVersion)}</pre></div>
+            </div>
+          ) : (
+            <pre className="lvy-value">{formatCut(leftVersion)}</pre>
+          )}
+        </ComparisonRow>
+      );
+    })()}
     {ready && labels.map(label => {
       const displayValue = (value: string | undefined) => value !== undefined && label.toLowerCase() === 'tags' ? sortTags(value) : value;
       const savedFields = parseFields(originalDoc.text ?? '') ?? [];
