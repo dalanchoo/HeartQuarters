@@ -15,11 +15,13 @@ Automation levels:
 
 ## Current Focus and Decisions
 
+- **YouTube cut playback (John, 2026-12-05).** A longform version with a cut record offers Original and YouTube Cut in the Video Player. Cut playback uses the named local export, marks the removed ranges on its original timeline, and shows elapsed time in the shortened cut.
+
 - **Packaging dates on the selected longform version (John, 2026-12-05).** Show YouTube title and thumbnail dates beneath the version filmstrip, above Notes. Read the dates from the version's existing notes, label possible matches, and distinguish saved snapshots from dated packaging changes.
 
 - **Longform packaging history (John, 2026-12-05).** Added dated vidIQ title and thumbnail evidence to `Notes.md` for all 126 existing packaging versions across 33 longforms, including videos with no known trims. Dates use Pacific time. The notes flag shared titles and thumbnails, preserve unmatched video-level events, and record when vidIQ returned no history. Thumbnail evidence confirms 018's August 26 image matches V03. The dates show when packaging was observed and leave unknown edit dates unresolved.
 
-- **Versioning YouTube cuts (John, 2026-12-05).** Save cumulative removed ranges in original export time in `Packaging\Vxx\YouTube Cuts.json`, with a matching caption snapshot when available. Use the packaging version that was live when the trim was made, or the latest packaging version if the date is unknown. Cloning a version should copy its cut record and caption snapshot so a later trim can be added without changing the older cut. Versioned records are in Drive. Clone behavior and playback are pending.
+- **Versioning YouTube cuts (John, 2026-12-05).** Save cumulative removed ranges in original export time in `Packaging\Vxx\YouTube Cuts.json`, with a matching caption snapshot when available. Use the packaging version that was live when the trim was made, or the latest packaging version if the date is unknown. Cloning a version should copy its cut record and caption snapshot so a later trim can be added without changing the older cut. Versioned records are in Drive. Clone behavior is pending.
 
 - **YouTube Studio trim backfill (2026-12-05).** Audio matching refined the cut ranges for 001/V07 (0–12.0 s), 002/V08 (0–5.7 s), 003/V09 (0–6.0 s), 010E/V03 (8.9–21.0 s), 018/V04 (0–75.4 s), and 022/V02 (0–45.2 s and 67.6–78.7 s). The first five were already cut in the November 12 snapshot and use the latest-version fallback. John confirmed December 4, 2026 for both 022 cuts. The first five have caption copies inside their versions. The versioned files supersede the earlier estimates at the Packaging root, which were retained.
 

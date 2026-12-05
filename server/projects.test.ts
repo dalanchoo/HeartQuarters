@@ -18,6 +18,14 @@ beforeAll(() => {
     '022 - Worth Telling Them/Longform/Packaging/V05_Shock/YouTube.md': 'v5',
     '022 - Worth Telling Them/Longform/Packaging/V05_Shock/Thumbnail.png': 'png',
     '022 - Worth Telling Them/Longform/Packaging/V10/YouTube.md': 'v10',
+    '022 - Worth Telling Them/Longform/Packaging/V10/YouTube Cuts.json': JSON.stringify({
+      sourceExport: 'Exports/022.mp4', sourceDurationSeconds: 100,
+      removed: [{ startSeconds: 0, endSeconds: 10 }, { startSeconds: 30, endSeconds: 40 }],
+    }),
+    '022 - Worth Telling Them/Longform/Packaging/V02/YouTube Cuts.json': JSON.stringify({
+      sourceExport: 'Exports/022.mp4', sourceDurationSeconds: 100,
+      removed: [{ startSeconds: 5, endSeconds: 20 }, { startSeconds: 19, endSeconds: 21 }],
+    }),
     '022 - Worth Telling Them/Longform/Packaging/V10/Covers/Thumbnail.png': 'png',
     '022 - Worth Telling Them/Longform/Packaging/V10/Covers/Source/Layer.png': 'psd layer',
     '022 - Worth Telling Them/Longform/Packaging/V02/YouTube.md': 'v2',
@@ -48,6 +56,16 @@ afterAll(() => {
 });
 
 describe('listProjects', () => {
+  it('returns playback cuts only for the version with valid ranges and a matching export', () => {
+    const piece = readProject('022 - Worth Telling Them').videos[0].pieces[0];
+    expect(piece.versions.find((v) => v.name === 'V10')?.youtubeCut).toEqual({
+      sourcePath: '022 - Worth Telling Them/Longform/Exports/022.mp4',
+      sourceDurationSeconds: 100,
+      removed: [{ startSeconds: 0, endSeconds: 10 }, { startSeconds: 30, endSeconds: 40 }],
+    });
+    expect(piece.versions.find((v) => v.name === 'V02')?.youtubeCut).toBeUndefined();
+    expect(piece.versions.find((v) => v.name === 'V05_Shock')?.youtubeCut).toBeUndefined();
+  });
   it('finds the preceding numbered longform across ordinary projects, series parts and legacy layouts', () => {
     expect(previousLongformPiece('023 – En Dash Name/Longform')).toBe('022 - Worth Telling Them/Longform');
     expect(previousLongformPiece('022 - Worth Telling Them/Longform')).toBe('006 - Old Layout');

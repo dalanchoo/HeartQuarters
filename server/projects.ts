@@ -32,6 +32,17 @@ export interface FileRef {
   modified?: number;
 }
 
+export interface RemovedRange {
+  startSeconds: number;
+  endSeconds: number;
+}
+
+export interface YoutubeCut {
+  sourcePath: string;
+  sourceDurationSeconds: number;
+  removed: RemovedRange[];
+}
+
 export interface PackagingVersion {
   /** Folder name: "Legacy", "V01", "V05_Shock", ... */
   name: string;
@@ -42,6 +53,7 @@ export interface PackagingVersion {
   notes: FileRef | null;
   /** Images anywhere in the version, except Source folders. */
   covers: FileRef[];
+  youtubeCut?: YoutubeCut;
 }
 
 /** One AI conversation in Packaging\Drafts (e.g. "ChatGPT 02"): its images in order, and what was asked. */
@@ -288,8 +300,36 @@ function versionOrder(name: string): number {
   return 9999;
 }
 
+/** A cut is tied to a particular export. Ignore incomplete records or invalid time ranges. */
+function readYoutubeCut(folder: string, exports: FileRef[]): YoutubeCut | undefined {
+  try {
+    const cut = JSON.parse(readText(path.join(folder, 'YouTube Cuts.json')).replace(/^\uFEFF/, '')) as {
+      sourceExport?: string;
+      sourceDurationSeconds?: number;
+      removed?: RemovedRange[];
+    };
+    const source = exports.find((file) => 'Exports/' + file.name === cut.sourceExport);
+    const duration = cut.sourceDurationSeconds;
+    if (!source || typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0 ||
+        !Array.isArray(cut.removed) || !cut.removed.length) return;
+    let lastEnd = 0;
+    let removedSeconds = 0;
+    for (const range of cut.removed) {
+      if (!range || !Number.isFinite(range.startSeconds) || !Number.isFinite(range.endSeconds) ||
+          range.startSeconds < lastEnd || range.endSeconds <= range.startSeconds || range.endSeconds > duration) return;
+      removedSeconds += range.endSeconds - range.startSeconds;
+      lastEnd = range.endSeconds;
+    }
+    if (removedSeconds >= duration) return;
+    return { sourcePath: source.path, sourceDurationSeconds: duration, removed: cut.removed };
+  } catch {
+    return;
+  }
+}
+
 function readPiece(dir: string, kind: Piece['kind'], name: string): Piece {
   const packagingRoot = path.join(dir, 'Packaging');
+  const exports = filesIn(path.join(dir, 'Exports'), VIDEO_EXTS);
   const versions = subfolders(packagingRoot)
     .filter((v) => /^[VD]\d+/i.test(v) || v.toLowerCase() === 'legacy')
     .sort((a, b) => versionOrder(a) - versionOrder(b))
@@ -303,6 +343,7 @@ function readPiece(dir: string, kind: Piece['kind'], name: string): Piece {
         docs: docs.filter((f) => !isNotes(f)),
         notes: docs.find(isNotes) ?? null,
         covers: filesDeep(vDir, IMAGE_EXTS),
+        youtubeCut: kind === 'longform' && !/^D\d+/i.test(v) ? readYoutubeCut(vDir, exports) : undefined,
       };
     });
   return {
@@ -312,7 +353,7 @@ function readPiece(dir: string, kind: Piece['kind'], name: string): Piece {
     packagingVersion: versions.filter((v) => !/^D\d+/i.test(v.name)).at(-1)?.name ?? null,
     versions,
     drafts: readDrafts(packagingRoot),
-    exports: filesIn(path.join(dir, 'Exports'), VIDEO_EXTS),
+    exports,
   };
 }
 
