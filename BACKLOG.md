@@ -15,7 +15,7 @@ Automation levels:
 
 ## Current Focus and Decisions
 
-- **YouTube cut playback (John, 2026-12-05).** A longform version with a cut record offers Original and YouTube Cut in the Video Player. Cut playback uses the named local export, marks the removed ranges on its original timeline, and shows elapsed time in the shortened cut.
+- **YouTube cut playback (John, 2026-12-05).** A longform version with a cut record offers Original and YouTube Cut in the Video Player. Cut playback uses the named local export, marks the removed ranges on its original timeline, and shows elapsed time in the shortened cut. The cut player's Full Screen and supported Pop Out modes keep the timeline with the video.
 
 - **Packaging dates on the selected longform version (John, 2026-12-05).** Show YouTube title and thumbnail dates beneath the version filmstrip, above Notes. Read the dates from the version's existing notes, label possible matches, and distinguish saved snapshots from dated packaging changes.
 
