@@ -3,7 +3,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { config } from './config';
 import { makeTree, removeTree } from './testing';
-import { archiveDraftRound, copyPackagingVersion, createFirstPackagingVersion, nextDraftName, nextVersionName, notYetOnYoutube, recordYoutubePackaging, trashPackagingVersion } from './packaging-version';
+import { archiveDraftRound, copyPackagingVersion, createFirstPackagingVersion, nextDraftName, nextVersionName, notYetOnYoutube, recordYoutubePackaging, recordYoutubeStudioEdit, trashPackagingVersion } from './packaging-version';
 let tmp: string; let old: string; let oldTrash: string;
 beforeEach(() => { tmp = makeTree({ 'Videos/piece/Packaging/V01/YouTube.md': 'original', 'Videos/piece/Packaging/V01/Covers/image.png': 'cover', 'Videos/piece/Packaging/V02/YouTube.md': 'existing', 'Videos/other/Packaging/V01/YouTube.md': 'other' }); old = config.videoProjectsDir; oldTrash = config.trashDir; config.videoProjectsDir = path.join(tmp, 'Videos'); config.trashDir = path.join(tmp, 'Trash'); });
 afterEach(() => { config.videoProjectsDir = old; config.trashDir = oldTrash; removeTree(tmp); });
@@ -119,5 +119,73 @@ describe('archiving generated drafts as D01, D02...', () => {
     expect(fs.readFileSync(path.join(tmp, 'Videos/piece/Packaging/D02/Notes.md'), 'utf8')).toContain('Round 2');
     expect(fs.existsSync(path.join(tmp, 'Videos/piece/Packaging/D03'))).toBe(false);
     expect(nextDraftName('piece')).toBe('D03');
+  });
+});
+
+describe('recording a YouTube Studio edit', () => {
+  it('clones the version, merges new cuts into YouTube Cuts.json, removes stale cut captions, and updates Notes.md', async () => {
+    fs.mkdirSync(path.join(tmp, 'Videos/piece/Exports'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'Videos/piece/Exports/piece.mp4'), 'video');
+    fs.writeFileSync(path.join(tmp, 'Videos/piece/Packaging/V02/Notes.md'), 'On YouTube: 2026-12-01 (sent Title).\n');
+    fs.writeFileSync(path.join(tmp, 'Videos/piece/Packaging/V02/YouTube Cut.srt'), 'old cut captions');
+    fs.writeFileSync(path.join(tmp, 'Videos/piece/Packaging/V02/Removed Captions.srt'), 'old removed captions');
+    fs.writeFileSync(path.join(tmp, 'Videos/piece/Packaging/V02/YouTube Cuts.json'), JSON.stringify({
+      youtubeId: 'abc12345678',
+      sourceExport: 'Exports/piece.mp4',
+      sourceDurationSeconds: 120,
+      removed: [{ startSeconds: 0, endSeconds: 10 }],
+    }));
+
+    const created = await recordYoutubeStudioEdit({
+      piece: 'piece',
+      source: 'piece/Packaging/V02',
+      sourceExport: 'Exports/piece.mp4',
+      sourceDurationSeconds: 120,
+      removed: [{ startSeconds: 30, endSeconds: 45.5 }],
+      trimmedOn: '2026-12-05',
+      note: 'Trimmed slow middle section.',
+    });
+
+    expect(created).toEqual({ name: 'V03', path: 'piece/Packaging/V03' });
+    const cutJson = JSON.parse(fs.readFileSync(path.join(tmp, 'Videos', created.path, 'YouTube Cuts.json'), 'utf8')) as {
+      youtubeId?: string;
+      sourceExport: string;
+      sourceDurationSeconds: number;
+      trimmedOn: string;
+      removed: { startSeconds: number; endSeconds: number }[];
+    };
+    expect(cutJson).toEqual({
+      youtubeId: 'abc12345678',
+      sourceExport: 'Exports/piece.mp4',
+      sourceDurationSeconds: 120,
+      trimmedOn: '2026-12-05',
+      removed: [{ startSeconds: 0, endSeconds: 10 }, { startSeconds: 30, endSeconds: 45.5 }],
+    });
+    expect(fs.existsSync(path.join(tmp, 'Videos', created.path, 'YouTube Cut.srt'))).toBe(false);
+    expect(fs.existsSync(path.join(tmp, 'Videos', created.path, 'Removed Captions.srt'))).toBe(false);
+    expect(fs.existsSync(path.join(tmp, 'Videos/piece/Packaging/V02/YouTube Cut.srt'))).toBe(true);
+    expect(fs.readFileSync(path.join(tmp, 'Videos', created.path, 'Notes.md'), 'utf8')).toBe(
+      'On YouTube: 2026-12-05 (trimmed in YouTube Studio: 0:00.0–0:10.0, 0:30.0–0:45.5). Trimmed slow middle section.\n',
+    );
+  });
+
+  it('rejects overlapping cuts before creating a new version', async () => {
+    fs.mkdirSync(path.join(tmp, 'Videos/piece/Exports'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'Videos/piece/Exports/piece.mp4'), 'video');
+    fs.writeFileSync(path.join(tmp, 'Videos/piece/Packaging/V02/YouTube Cuts.json'), JSON.stringify({
+      sourceExport: 'Exports/piece.mp4',
+      sourceDurationSeconds: 120,
+      removed: [{ startSeconds: 0, endSeconds: 10 }],
+    }));
+
+    await expect(recordYoutubeStudioEdit({
+      piece: 'piece',
+      source: 'piece/Packaging/V02',
+      sourceExport: 'Exports/piece.mp4',
+      sourceDurationSeconds: 120,
+      removed: [{ startSeconds: 5, endSeconds: 15 }],
+      trimmedOn: '2026-12-05',
+    })).rejects.toThrow(/overlap/);
+    expect(fs.existsSync(path.join(tmp, 'Videos/piece/Packaging/V03'))).toBe(false);
   });
 });

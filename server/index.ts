@@ -13,7 +13,8 @@ import { deleteFolder, manageInfo, renameFolder, openInCapCut } from './manage.j
 import { createSeries, createVideoFolder, draftsForVideo, listDrafts, parseKind, suggestPrefix } from './create.js';
 import { getJob, listTools, runTool } from './tools.js';
 import { savePackagingText, saveVersionNotes } from './metadata.js';
-import { copyPackagingVersion, createFirstPackagingVersion, trashPackagingVersion } from './packaging-version.js';
+import { copyPackagingVersion, createFirstPackagingVersion, recordYoutubeStudioEdit, trashPackagingVersion } from './packaging-version.js';
+import { detectYoutubeStudioCuts } from './cut-detect.js';
 import { decodeThumbnail, copyVersionThumbnail, savePackagingThumbnail } from './thumbnail-files.js';
 import { relatedWritingCount } from './related-projects.js';
 import { slowRequestLogger, watchEngineStalls } from './slow-watch.js';
@@ -304,6 +305,26 @@ app.post('/api/packaging/notes', handle((req, res) => {
 app.post('/api/packaging/first-version', handle((req, res) => { res.json(createFirstPackagingVersion(String(req.body?.piece ?? ''))); }));
 app.post('/api/packaging/copy-version', (req, res) => {
   copyPackagingVersion(String(req.body?.piece ?? ''), String(req.body?.source ?? '')).then(
+    (result) => res.json(result), (e) => res.status(400).json({ error: e instanceof Error ? e.message : String(e) }),
+  );
+});
+app.post('/api/packaging/detect-youtube-cut', (req, res) => {
+  detectYoutubeStudioCuts(String(req.body?.piece ?? ''), typeof req.body?.sourceExport === 'string' ? req.body.sourceExport : undefined).then(
+    (result) => res.json(result), (e) => res.status(400).json({ error: e instanceof Error ? e.message : String(e) }),
+  );
+});
+app.post('/api/packaging/youtube-cut', (req, res) => {
+  recordYoutubeStudioEdit({
+    piece: String(req.body?.piece ?? ''),
+    source: String(req.body?.source ?? ''),
+    sourceExport: String(req.body?.sourceExport ?? ''),
+    sourceDurationSeconds: Number(req.body?.sourceDurationSeconds),
+    removed: Array.isArray(req.body?.removed) ? req.body.removed : [],
+    replaceRemoved: Boolean(req.body?.replaceRemoved),
+    liveCaptionsSrt: typeof req.body?.liveCaptionsSrt === 'string' ? req.body.liveCaptionsSrt : undefined,
+    trimmedOn: typeof req.body?.trimmedOn === 'string' ? req.body.trimmedOn : undefined,
+    note: typeof req.body?.note === 'string' ? req.body.note : undefined,
+  }).then(
     (result) => res.json(result), (e) => res.status(400).json({ error: e instanceof Error ? e.message : String(e) }),
   );
 });

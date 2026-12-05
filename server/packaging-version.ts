@@ -3,7 +3,7 @@ import path from 'node:path';
 import { config, safeResolve, type RootId } from './config.js';
 import { moveToTrash } from './files.js';
 import { makeFolder, readText, writable, writeFile } from './safe-files.js';
-import { NOTES_FILE, type BriefPick } from './projects.js';
+import { NOTES_FILE, projectExports, type BriefPick, type RemovedRange } from './projects.js';
 import { pacificDay } from './youtube-quota.js';
 import { thumbnailIdea } from './round-packaging.js';
 
@@ -178,4 +178,99 @@ export async function copyPackagingVersion(piece: string, source: string): Promi
   const notes = fs.existsSync(notesPath) ? await fs.promises.readFile(notesPath, 'utf8') : '';
   await fs.promises.writeFile(notesPath, notYetOnYoutube(notes));
   return { name, path: path.relative(safeResolve('projects', ''), to).split(path.sep).join('/') };
+}
+
+export interface YoutubeStudioEditInput {
+  piece: string;
+  source: string;
+  sourceExport: string;
+  sourceDurationSeconds: number;
+  removed: RemovedRange[];
+  replaceRemoved?: boolean;
+  liveCaptionsSrt?: string;
+  trimmedOn?: string;
+  note?: string;
+}
+
+function formatCutTime(seconds: number): string {
+  const rounded = Math.round(seconds * 10) / 10;
+  const minutes = Math.floor(rounded / 60);
+  const remainder = rounded - minutes * 60;
+  return `${minutes}:${remainder.toFixed(1).padStart(4, '0')}`;
+}
+
+function validateCutRanges(ranges: RemovedRange[], duration: number): RemovedRange[] {
+  if (!ranges.length) throw new Error('Enter at least one removed time range.');
+  const sorted = [...ranges].sort((a, b) => a.startSeconds - b.startSeconds);
+  let lastEnd = 0;
+  let totalRemoved = 0;
+  for (const range of sorted) {
+    if (!range || !Number.isFinite(range.startSeconds) || !Number.isFinite(range.endSeconds) ||
+        range.startSeconds < 0 || range.endSeconds <= range.startSeconds || range.endSeconds > duration) {
+      throw new Error('Each removed range must be within the video duration.');
+    }
+    if (range.startSeconds < lastEnd) throw new Error('Removed ranges cannot overlap.');
+    totalRemoved += range.endSeconds - range.startSeconds;
+    lastEnd = range.endSeconds;
+  }
+  if (totalRemoved >= duration) throw new Error('Removed ranges cannot cover the entire video.');
+  return sorted;
+}
+
+/**
+ * Clone a packaging version and record a new YouTube Studio trim in YouTube Cuts.json and Notes.md.
+ * Merges new removed ranges with any existing cuts from the source version and removes stale cut captions.
+ */
+export async function recordYoutubeStudioEdit(input: YoutubeStudioEditInput): Promise<{ name: string; path: string }> {
+  const { piece, source, sourceExport, sourceDurationSeconds, removed, note } = input;
+  const from = versionFolder(piece, source);
+  if (!Number.isFinite(sourceDurationSeconds) || sourceDurationSeconds <= 0) {
+    throw new Error('Could not determine the export duration.');
+  }
+  const exports = projectExports(piece);
+  const matchedExport = exports.find((file) => 'Exports/' + file.name === sourceExport || file.path === sourceExport);
+  if (!matchedExport) throw new Error('Choose a video export from this project.');
+  const trimmedOn = input.trimmedOn?.trim() || pacificDay(new Date());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmedOn)) throw new Error('Enter the trim date as YYYY-MM-DD.');
+
+  let existing: { youtubeId?: string; removed?: RemovedRange[] } = {};
+  const existingCutFile = path.join(from, 'YouTube Cuts.json');
+  if (fs.existsSync(existingCutFile)) {
+    try {
+      existing = JSON.parse(readText(existingCutFile).replace(/^\uFEFF/, '')) as typeof existing;
+    } catch { /* Ignore unreadable source cut JSON and use the new ranges. */ }
+  }
+  const existingList = Array.isArray(existing.removed) ? existing.removed : [];
+  const merged = validateCutRanges(input.replaceRemoved ? removed : [...existingList, ...removed], sourceDurationSeconds);
+
+  const created = await copyPackagingVersion(piece, source);
+  const to = writable(safeResolve('projects', created.path));
+  writeFile(path.join(to, 'YouTube Cuts.json'), JSON.stringify({
+    ...(existing.youtubeId ? { youtubeId: existing.youtubeId } : {}),
+    sourceExport: 'Exports/' + matchedExport.name,
+    sourceDurationSeconds,
+    trimmedOn,
+    removed: merged,
+  }, null, 2) + '\n');
+
+  for (const stale of ['YouTube Cut.srt', 'Removed Captions.srt']) {
+    const found = fs.readdirSync(to).find((file) => file.toLowerCase() === stale.toLowerCase());
+    if (found) fs.unlinkSync(writable(path.join(to, found)));
+  }
+  if (input.liveCaptionsSrt?.trim()) {
+    writeFile(path.join(to, 'YouTube Cut.srt'), input.liveCaptionsSrt);
+  }
+
+  const notesName = fs.readdirSync(to).find((file) => file.toLowerCase() === NOTES_FILE.toLowerCase()) ?? NOTES_FILE;
+  const notesPath = writable(path.join(to, notesName));
+  const notes = fs.existsSync(notesPath) ? readText(notesPath) : '';
+  const eol = notes.includes('\r\n') ? '\r\n' : '\n';
+  const summary = merged.map((r) => `${formatCutTime(r.startSeconds)}–${formatCutTime(r.endSeconds)}`).join(', ');
+  const entry = `On YouTube: ${trimmedOn} (trimmed in YouTube Studio: ${summary}).${note?.trim() ? ` ${note.trim()}` : ''}`;
+  const placeholder = /^(\uFEFF?)On YouTube: not yet\.[ \t]*$/im;
+  const nextNotes = placeholder.test(notes)
+    ? notes.replace(placeholder, (_match, bom: string) => bom + entry)
+    : `${notes}${notes && !notes.endsWith('\n') ? eol : ''}${entry}${eol}`;
+  writeFile(notesPath, nextNotes);
+  return created;
 }

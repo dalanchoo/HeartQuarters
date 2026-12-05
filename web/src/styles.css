@@ -363,6 +363,9 @@ button.film-frame:focus-visible { outline: 3px solid #508ee2; outline-offset: 2p
 @keyframes grease-frame { from { outline-offset: 9px; outline-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { button.film-frame.active img, button.film-frame.active .film-empty { animation: none; } }
 .version-actions { margin-top: 0.45rem; }
+.youtube-cut-form { flex-basis: 100%; display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.35rem; padding: 0.55rem 0.65rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2, var(--panel)); }
+.youtube-cut-form label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; }
+.youtube-cut-form input { font: inherit; padding: 0.25rem 0.4rem; }
 .version-dates { margin-top: 0.6rem; }
 .version-dates h4, .version-dates p, .version-dates dl { margin: 0; }
 .version-dates dl { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin-top: 0.2rem; font-size: 0.85rem; }

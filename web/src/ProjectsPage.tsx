@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode,
 import { SidebarResizer } from './SidebarResizer';
 import {
   copyText,
+  fileUrl,
   formatSize,
   getJson,
   openInExplorer,
@@ -45,6 +46,7 @@ import { checkYoutubeVideo } from './videoChecks';
 import type { CommentCheck } from '../../server/youtube-comment';
 import type { YoutubeVideoSettings } from '../../server/youtube-video';
 import { matchesProjectSearch, matchesVideoSearch } from './videoSearch';
+import { sameCutRanges, videoTime } from './cutTimeline';
 
 type Filter = 'all' | 'no-capcut' | 'not-exported' | 'no-metadata' | 'no-thumbnail' | 'not-uploaded' | 'different' | 'no-comment' | 'youtube-cut' | 'clean-up';
 const FILTER_LABELS: Record<Filter, string> = { all: 'All Videos', 'no-capcut': 'No CapCut Project', 'not-exported': 'Not Exported', 'no-metadata': 'Metadata Incomplete', 'no-thumbnail': 'No Thumbnail', 'not-uploaded': 'Not Uploaded', different: 'Problems on YouTube', 'no-comment': 'No Comment Posted', 'youtube-cut': 'Edited on YouTube Studio', 'clean-up': 'Can Clean Up' };
@@ -643,6 +645,113 @@ function NewPackagingVersion({ piece, source, onCreated }: { piece: Piece; sourc
   </>;
 }
 
+function LogYoutubeCutVersion({ piece, source, onCreated }: { piece: Piece; source: Piece['versions'][number]; onCreated: (name: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [detecting, setDetecting] = useState(false);
+  const [detected, setDetected] = useState<{ startSeconds: number; endSeconds: number }[] | null>(null);
+  const [note, setNote] = useState('');
+  const [trimmedOn, setTrimmedOn] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }));
+  const defaultExport = source.youtubeCut?.sourcePath ?? piece.exports[0]?.path ?? '';
+  const [exportPath, setExportPath] = useState(defaultExport);
+  const [duration, setDuration] = useState<number>(source.youtubeCut?.sourceDurationSeconds ?? 0);
+  const [liveCaptionsSrt, setLiveCaptionsSrt] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const next = `V${String(Math.max(0, ...piece.versions.map((v) => Number(/^V(\d+)/i.exec(v.name)?.[1] ?? 0))) + 1).padStart(2, '0')}`;
+  const selectedExport = piece.exports.find((item) => item.path === exportPath) ?? piece.exports[0];
+
+  const detect = async (exportFile = selectedExport) => {
+    if (!exportFile) return;
+    setDetecting(true);
+    setError('');
+    setDetected(null);
+    try {
+      const result = await postJson<{
+        sourceExport: string;
+        sourceDurationSeconds: number;
+        youtubeDurationSeconds: number;
+        removed: { startSeconds: number; endSeconds: number }[];
+        liveCaptionsSrt?: string;
+      }>('/api/packaging/detect-youtube-cut', { piece: piece.path, sourceExport: 'Exports/' + exportFile.name });
+      setDuration(result.sourceDurationSeconds);
+      setLiveCaptionsSrt(result.liveCaptionsSrt);
+      const previous = source.youtubeCut?.removed ?? [];
+      if (!result.removed.length || sameCutRanges(result.removed, previous)) {
+        setOpen(false);
+        window.alert(`No new YouTube Studio edits were detected compared to ${versionLabel(source.name)}.`);
+        return;
+      }
+      setDetected(result.removed);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDetecting(false);
+    }
+  };
+
+  const save = async () => {
+    setError('');
+    if (!selectedExport) { setError('No video export found for this project.'); return; }
+    if (!Number.isFinite(duration) || duration <= 0) { setError('Could not read the export duration.'); return; }
+    if (!detected?.length) { setError('No detected cuts to save.'); return; }
+    setBusy(true);
+    try {
+      const result = await postJson<{ name: string }>('/api/packaging/youtube-cut', {
+        piece: piece.path,
+        source: source.path,
+        sourceExport: 'Exports/' + selectedExport.name,
+        sourceDurationSeconds: duration,
+        removed: detected,
+        replaceRemoved: true,
+        liveCaptionsSrt,
+        trimmedOn,
+        note,
+      });
+      setOpen(false);
+      setDetected(null);
+      setNote('');
+      setLiveCaptionsSrt(undefined);
+      onCreated(result.name);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+
+  return <>
+    <button type="button" className="text-action" disabled={busy || detecting || !piece.exports.length}
+      title={piece.exports.length ? `Check YouTube against ${selectedExport?.name ?? 'the local export'} for Studio edits, and clone ${source.name} into ${next} if new cuts are found.` : 'Needs a video in Exports first.'}
+      onClick={() => {
+        const nextOpen = !open;
+        setOpen(nextOpen);
+        setError('');
+        if (nextOpen) void detect(selectedExport);
+      }}>{detecting ? 'Checking YouTube Studio…' : 'Check for YouTube Studio Edits'}</button>
+    {open && <div className="youtube-cut-form">
+      {selectedExport && duration === 0 && <video hidden preload="metadata" src={fileUrl('projects', selectedExport.path)}
+        onLoadedMetadata={(e) => { if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration); }} />}
+      {detecting && <p className="muted small-text">Comparing YouTube audio with {selectedExport?.name}…</p>}
+      {!detecting && detected && <>
+        <p className="small-text"><strong>Detected removed ranges:</strong> {detected.map((r) => `${videoTime(r.startSeconds, true)}–${videoTime(r.endSeconds, true)}`).join(', ')}</p>
+        {liveCaptionsSrt && <p className="muted small-text">Live YouTube captions downloaded and will be saved as YouTube Cut.srt.</p>}
+      </>}
+      {piece.exports.length > 1 && <label>Export <select value={selectedExport?.path ?? ''} disabled={detecting || busy} onChange={(e) => {
+        const nextExport = piece.exports.find((item) => item.path === e.target.value);
+        setExportPath(e.target.value);
+        if (nextExport) void detect(nextExport);
+      }}>{piece.exports.map((item) => <option key={item.path} value={item.path}>{item.name}</option>)}</select></label>}
+      {!detecting && detected && <>
+        <label>Date <input type="date" disabled={busy} value={trimmedOn} onChange={(e) => setTrimmedOn(e.target.value)} /></label>
+        <label>Note (optional) <input type="text" disabled={busy} placeholder="What was cut and why" value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      </>}
+      <div className="versions">
+        {!detecting && detected && <button type="button" className="main-action" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : `Save ${next}`}</button>}
+        <button type="button" className="text-action" disabled={busy || detecting} onClick={() => void detect(selectedExport)}>Re-detect</button>
+        <button type="button" className="text-action" disabled={busy} onClick={() => { setOpen(false); setError(''); }}>Cancel</button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>}
+  </>;
+}
+
 function DeletePackagingVersion({ piece, version, locked, onChanged }: { piece: Piece; version: { name: string; path: string }; locked?: boolean; onChanged: () => void }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const isDraft = /^D\d+/i.test(version.name);
@@ -976,6 +1085,7 @@ function PieceCard({
                             <button className="text-action" onClick={() => openInExplorer('projects', version.path)}>Open {versionLabel(version.name)} Folder</button>
                             <DeletePackagingVersion key={`delete-${version.path}`} piece={piece} version={version} locked={locked} onChanged={() => { setUnlocked(null); setVersionName(realVersions.find((v) => v.path !== version.path)?.name ?? piece.versions.find((v) => v.path !== version.path)?.name ?? ''); onChanged?.(); }} />
                             <NewPackagingVersion key={version.path} piece={piece} source={version} onCreated={(name) => { setVersionName(name); setUnlocked(version.path.replace(/[^/]+$/, name)); onChanged?.(); }} />
+                            {piece.kind === 'longform' && <LogYoutubeCutVersion key={`cut-${version.path}`} piece={piece} source={version} onCreated={(name) => { setVersionName(name); setUnlocked(version.path.replace(/[^/]+$/, name)); onChanged?.(); }} />}
                             <LockSwitch locked={locked} name={versionLabel(version.name)} onToggle={() => toggleLock(version.path)} />
                           </div>
                           <VersionNotes key={`notes-${version.path}`} version={version} locked={locked} showYoutubeDates={piece.kind === 'longform'} />
