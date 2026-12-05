@@ -14,7 +14,7 @@ export type LinkState = 'linked' | 'missing' | 'unknown';
  * packaging version's YouTube text still lacks (empty when it's complete). localThumbnail: that version has a
  * thumbnail. Being on YouTube is `link`.
  */
-export interface VideoOverview { path: string; projectId: string; name: string; kind: 'longform' | 'short' | 'reel'; link: LinkState; videoId?: string; localThumbnail: boolean; titles?: string[]; capcut: boolean; exported: boolean; metadataMissing: string[]; stats?: LatestStats; }
+export interface VideoOverview { path: string; projectId: string; name: string; kind: 'longform' | 'short' | 'reel'; link: LinkState; videoId?: string; localThumbnail: boolean; titles?: string[]; capcut: boolean; exported: boolean; metadataMissing: string[]; youtubeCut?: boolean; stats?: LatestStats; }
 type RecordInfo = { piece?: string; status?: string; videoId?: string };
 type SavedLink = { state: LinkState; id?: string };
 
@@ -75,6 +75,7 @@ export function makeVideoOverview(videos: { projectId: string; video: Video }[],
       capcut: capcutNames.has(plainDraftName(piece.kind === 'longform' ? path.posix.basename(projectId) : piece.name).toLowerCase()),
       exported: piece.exports.length > 0,
       metadataMissing: piece.kind === 'reel' ? [] : versionMissing(latest),
+      ...(piece.versions.some((v) => !/^D\d+/i.test(v.name) && !!v.youtubeCut) ? { youtubeCut: true } : {}),
       ...(() => { const stats = statsFor(piece.path); return stats ? { stats } : {}; })() };
   }));
 }

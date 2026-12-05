@@ -63,4 +63,18 @@ describe('video overview', () => {
       expect(makeVideoOverview([{ projectId: 'piece', video }], { jobs: [], complete: true }, () => ({ state: 'missing' }))[0].titles).toEqual(['That Might Be a Story']);
     } finally { config.videoProjectsDir = old; }
   });
+  it('marks videos that have a YouTube Studio cut in a non-draft packaging version', () => {
+    const cut = { sourcePath: 'p/Longform/Exports/p.mp4', sourceDurationSeconds: 120, removed: [{ startSeconds: 0, endSeconds: 10 }] };
+    const cutVideo: Video = { name: 'p', path: 'p', pieces: [
+      { name: 'Longform', kind: 'longform', path: 'p/Longform', exports: [], packagingVersion: 'V02', drafts: null, versions: [
+        { name: 'V01', path: 'p/Longform/Packaging/V01', docs: [], covers: [], notes: null },
+        { name: 'V02', path: 'p/Longform/Packaging/V02', docs: [], covers: [], notes: null, youtubeCut: cut },
+      ] },
+      { name: 'Uncut', kind: 'longform', path: 'q/Longform', exports: [], packagingVersion: 'D01', drafts: null, versions: [
+        { name: 'D01', path: 'q/Longform/Packaging/D01', docs: [], covers: [], notes: null, youtubeCut: cut },
+      ] },
+    ] };
+    const result = makeVideoOverview([{ projectId: 'p', video: cutVideo }], { jobs: [], complete: true }, () => ({ state: 'missing' }));
+    expect(result.map((item) => item.youtubeCut)).toEqual([true, undefined]);
+  });
 });

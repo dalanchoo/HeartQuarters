@@ -46,8 +46,8 @@ import type { CommentCheck } from '../../server/youtube-comment';
 import type { YoutubeVideoSettings } from '../../server/youtube-video';
 import { matchesProjectSearch, matchesVideoSearch } from './videoSearch';
 
-type Filter = 'all' | 'no-capcut' | 'not-exported' | 'no-metadata' | 'no-thumbnail' | 'not-uploaded' | 'different' | 'no-comment' | 'clean-up';
-const FILTER_LABELS: Record<Filter, string> = { all: 'All Videos', 'no-capcut': 'No CapCut Project', 'not-exported': 'Not Exported', 'no-metadata': 'Metadata Incomplete', 'no-thumbnail': 'No Thumbnail', 'not-uploaded': 'Not Uploaded', different: 'Problems on YouTube', 'no-comment': 'No Comment Posted', 'clean-up': 'Can Clean Up' };
+type Filter = 'all' | 'no-capcut' | 'not-exported' | 'no-metadata' | 'no-thumbnail' | 'not-uploaded' | 'different' | 'no-comment' | 'youtube-cut' | 'clean-up';
+const FILTER_LABELS: Record<Filter, string> = { all: 'All Videos', 'no-capcut': 'No CapCut Project', 'not-exported': 'Not Exported', 'no-metadata': 'Metadata Incomplete', 'no-thumbnail': 'No Thumbnail', 'not-uploaded': 'Not Uploaded', different: 'Problems on YouTube', 'no-comment': 'No Comment Posted', 'youtube-cut': 'Edited on YouTube Studio', 'clean-up': 'Can Clean Up' };
 /** The Show menu's choices, drawn with the YouTube icon where YouTube is meant. */
 const showFilter = (value: string) => value === 'different' ? <>Problems on <YouTubeIcon /></> : FILTER_LABELS[value as Filter];
 const StatusContext = createContext<{ items: VideoOverview[]; checks: Record<string, YoutubeChecks>; focus: string | null; cleanup: CleanupStatus['pieces'] }>({ items: [], checks: {}, focus: null, cleanup: {} });
@@ -72,6 +72,7 @@ function matchesFilter(item: VideoOverview, checks: Record<string, YoutubeChecks
     case 'not-uploaded': return item.link !== 'linked';
     case 'different': return problemsOnYoutube(item, checks);
     case 'no-comment': return !!checks[item.path]?.issues.includes('no comment posted');
+    case 'youtube-cut': return !!item.youtubeCut;
     case 'clean-up': return canCleanUp(item, cleanup);
   }
 }
