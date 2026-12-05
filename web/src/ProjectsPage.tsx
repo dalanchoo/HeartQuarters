@@ -975,7 +975,7 @@ function PieceCard({
                             <NewPackagingVersion key={version.path} piece={piece} source={version} onCreated={(name) => { setVersionName(name); setUnlocked(version.path.replace(/[^/]+$/, name)); onChanged?.(); }} />
                             <LockSwitch locked={locked} name={versionLabel(version.name)} onToggle={() => toggleLock(version.path)} />
                           </div>
-                          <VersionNotes key={`notes-${version.path}`} version={version} locked={locked} />
+                          <VersionNotes key={`notes-${version.path}`} version={version} locked={locked} showYoutubeDates={piece.kind === 'longform'} />
                         </>
                       )}
                     </details>

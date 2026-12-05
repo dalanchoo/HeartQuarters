@@ -15,6 +15,8 @@ Automation levels:
 
 ## Current Focus and Decisions
 
+- **Packaging dates on the selected longform version (John, 2026-12-05).** Show YouTube title and thumbnail dates beneath the version filmstrip, above Notes. Read the dates from the version's existing notes, label possible matches, and distinguish saved snapshots from dated packaging changes.
+
 - **Longform packaging history (John, 2026-12-05).** Added dated vidIQ title and thumbnail evidence to `Notes.md` for all 126 existing packaging versions across 33 longforms, including videos with no known trims. Dates use Pacific time. The notes flag shared titles and thumbnails, preserve unmatched video-level events, and record when vidIQ returned no history. Thumbnail evidence confirms 018's August 26 image matches V03. The dates show when packaging was observed and leave unknown edit dates unresolved.
 
 - **Versioning YouTube cuts (John, 2026-12-05).** Put `YouTube Cut.json` and its matching caption snapshot, when available, inside the packaging version (`Packaging\Vxx`). Each record contains all known removed ranges for that cut in original export time. Cloning a version copies its cut record and caption snapshot if present, so later trims can add ranges in the new version while the earlier version still previews its own cut. Version-level storage, clone behavior and playback are pending. Verify which packaging versions the existing records belong to before moving them.

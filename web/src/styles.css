@@ -337,6 +337,12 @@ button.film-frame:focus-visible { outline: 3px solid #508ee2; outline-offset: 2p
 @keyframes grease-frame { from { outline-offset: 9px; outline-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { button.film-frame.active img, button.film-frame.active .film-empty { animation: none; } }
 .version-actions { margin-top: 0.45rem; }
+.version-dates { margin-top: 0.6rem; }
+.version-dates h4, .version-dates p, .version-dates dl { margin: 0; }
+.version-dates dl { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin-top: 0.2rem; font-size: 0.85rem; }
+.version-dates dl > div { display: flex; gap: 0.35rem; }
+.version-dates dt { font-weight: 600; }
+.version-dates dd { margin: 0; color: var(--muted); }
 button.version { display: flex; align-items: center; gap: 0.35rem; }
 button.version.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .latest { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; background: var(--accent);
