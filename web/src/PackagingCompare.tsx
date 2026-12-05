@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type Ref, type SetStateAction } from 'react';
 import type { PackagingVersion, Piece } from './api';
 import { lockDocs, usePackagingDocs, type LoadedDoc } from './PackagingDoc';
 import { LocalVsYouTube, type YoutubeLink } from './YouTubeCard';
@@ -11,7 +11,7 @@ import { PackagingChoice } from './PackagingChoice';
 export { PackagingChoice };
 
 /** One set of selectors for viewing and comparing packaging, whether local or on YouTube. */
-export function PackagingCompare({ piece, version, doc, locked, unlocked, onToggleLock, link, onChanged, longform, onDirtyChange, choices, setChoices, open, setOpen }: { piece: Piece; version: PackagingVersion; doc: LoadedDoc; locked: boolean; unlocked: string | null; onToggleLock: (path: string) => void; link: YoutubeLink; onChanged?: () => void; longform?: string; onDirtyChange?: (dirty: boolean) => void; choices: ComparisonChoices; setChoices: Dispatch<SetStateAction<ComparisonChoices>>; open: boolean; setOpen: (open: boolean) => void }) {
+export function PackagingCompare({ piece, version, doc, locked, unlocked, onToggleLock, link, onChanged, longform, onDirtyChange, choices, setChoices, open, setOpen, sectionRef }: { piece: Piece; version: PackagingVersion; doc: LoadedDoc; locked: boolean; unlocked: string | null; onToggleLock: (path: string) => void; link: YoutubeLink; onChanged?: () => void; longform?: string; onDirtyChange?: (dirty: boolean) => void; choices: ComparisonChoices; setChoices: Dispatch<SetStateAction<ComparisonChoices>>; open: boolean; setOpen: (open: boolean) => void; sectionRef?: Ref<HTMLDetailsElement> }) {
   const versions = piece.versions.filter(v => v.docs.some(d => /(^|\/)youtube\.md$/i.test(d.name)));
   // Archived drafts (D01...), then versions (Legacy, V01...), then YouTube; the left is always earlier than the right.
   const draftPaths = versions.filter(v => /^D\d+$/i.test(v.name)).map(v => v.path);
@@ -59,7 +59,7 @@ export function PackagingCompare({ piece, version, doc, locked, unlocked, onTogg
   };
   const leftOptions = order.filter(value => rightChoices(value, order).length > 0 || value === YOUTUBE);
 
-  return <details className="yt-section" open={open} onToggle={e => setOpen(e.currentTarget.open)}><summary>View and Compare Packaging</summary>
+  return <details ref={sectionRef} className="yt-section" open={open} onToggle={e => setOpen(e.currentTarget.open)}><summary>View and Compare Packaging</summary>
     <div className="compare-columns">
       <div className="packaging-choice-field"><span>First Selection</span><PackagingChoice name="First Selection" value={left} options={leftOptions} label={label} onChange={value => changeSelection('left', value)} /></div>
       <div className="packaging-choice-field"><span>Compare With</span><PackagingChoice name="Compare With" value={right} options={['', ...rightChoices(left, order)]} label={value => value ? label(value) : 'Nothing'} onChange={value => changeSelection('right', value)} /></div>

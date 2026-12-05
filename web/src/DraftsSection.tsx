@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { NoThumbnail } from './NoThumbnail';
 import { BriefBox, BriefPlanPicker, DEFAULT_BRIEF_SLOTS, STATE_WORDS, ThumbnailWords, briefPlan, isBriefSlots, type BriefSlots, type Pasted } from './BriefParts';
 import { fileUrl, getJson, getText, openInExplorer, postJson, thumbUrl, type BatchThumbJob, type BriefJob, type BriefPick, type BriefSource, type DraftConversation, type Drafts, type ThumbJob } from './api';
@@ -18,15 +18,20 @@ import { ExpressionChooser, ExpressionReference } from './ExpressionChooser';
 // AI picks the top 3 title and thumbnail pairs (server/brief.ts). The top 3 show as cards to choose from; the full brief opens below them, then one
 // box per AI conversation with every image it made, newest first, and what was asked. Once a pair and its photo are
 // chosen, Make Drafts asks ChatGPT or Gemini for an image (server/thumbnails.ts), and each draft has a box for changes.
-export function DraftsSection({ piece, drafts, research, onChanged }: { piece: string; drafts: Drafts | null; research?: Research; onChanged?: () => void }) {
-  const [open, setOpen] = useState(false);
+export function DraftsSection({ piece, drafts, research, onChanged, open: controlledOpen, onToggle, sectionRef }: { piece: string; drafts: Drafts | null; research?: Research; onChanged?: () => void; open?: boolean; onToggle?: (open: boolean) => void; sectionRef?: Ref<HTMLDetailsElement> }) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = (next: boolean) => {
+    setLocalOpen(next);
+    onToggle?.(next);
+  };
   const thumbs = useThumbJobs(piece, open, onChanged);
   const images = drafts?.conversations.reduce((n, c) => n + c.images.length, 0) ?? 0;
   const conversations = drafts?.conversations.length ?? 0;
   // The brief, the top 3 and the photos take a lot of room; once there are drafts, they start folded away.
   const [briefOpen, setBriefOpen] = useState(conversations === 0);
   return (
-    <details className="drafts" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details ref={sectionRef} className="drafts" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         Generate Packaging{' '}
         <span className="muted small-text">
@@ -424,8 +429,8 @@ function WriteBrief({ piece, hasBrief, hasPicks, folder, briefFile, research, on
             <details className="yt-section">
               <summary>Notes and Answers <span className="muted">{[boxes.notes, boxes.vidiq, boxes.studio].filter((v) => v.trim()).length} of 3 filled in</span></summary>
               <BriefBox label="Notes for the AIs" value={boxes.notes} onText={(v) => setBox('notes', v)} images={shots.notes} onImages={(i) => setShots({ ...shots, notes: i })} placeholder="Optional: for example what you don't like about the current thumbnail, or which version is on YouTube" />
-              <BriefBox label="vidIQ's answer" value={boxes.vidiq} onText={(v) => setBox('vidiq', v)} images={shots.vidiq} onImages={(i) => setShots({ ...shots, vidiq: i })} placeholder="Paste what vidIQ suggested, such as its title and tag scores" />
-              <BriefBox label="Ask Studio's answer" value={boxes.studio} onText={(v) => setBox('studio', v)} images={shots.studio} onImages={(i) => setShots({ ...shots, studio: i })} placeholder="Paste what Ask Studio suggested" />
+              <BriefBox label="vidIQ's Answer" value={boxes.vidiq} onText={(v) => setBox('vidiq', v)} images={shots.vidiq} onImages={(i) => setShots({ ...shots, vidiq: i })} placeholder="Paste what vidIQ suggested, such as its title and tag scores" />
+              <BriefBox label="Ask Studio's Answer" value={boxes.studio} onText={(v) => setBox('studio', v)} images={shots.studio} onImages={(i) => setShots({ ...shots, studio: i })} placeholder="Paste what Ask Studio suggested" />
             </details>
           </details>
           <BriefPlanPicker

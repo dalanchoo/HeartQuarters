@@ -63,7 +63,7 @@ export function BriefBox({ label, value, onText, images, onImages, placeholder }
     <div className="brief-box" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); add([...e.dataTransfer.files]); }}>
       <span>{label}</span>
       <textarea
-        rows={2}
+        rows={3}
         value={value}
         onChange={(e) => onText(e.target.value)}
         onPaste={(e) => {

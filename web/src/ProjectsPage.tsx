@@ -47,6 +47,7 @@ import type { CommentCheck } from '../../server/youtube-comment';
 import type { YoutubeVideoSettings } from '../../server/youtube-video';
 import { matchesProjectSearch, matchesVideoSearch } from './videoSearch';
 import { sameCutRanges, videoTime } from './cutTimeline';
+import { nextPieceStep, type PieceNextStep } from './nextPieceStep';
 
 type Filter = 'all' | 'no-capcut' | 'not-exported' | 'no-metadata' | 'no-thumbnail' | 'not-uploaded' | 'different' | 'no-comment' | 'youtube-cut' | 'clean-up';
 const FILTER_LABELS: Record<Filter, string> = { all: 'All Videos', 'no-capcut': 'No CapCut Project', 'not-exported': 'Not Exported', 'no-metadata': 'Metadata Incomplete', 'no-thumbnail': 'No Thumbnail', 'not-uploaded': 'Not Uploaded', different: 'Problems on YouTube', 'no-comment': 'No Comment Posted', 'youtube-cut': 'Edited on YouTube Studio', 'clean-up': 'Can Clean Up' };
@@ -131,10 +132,10 @@ function StatsPill({ stats }: { stats: NonNullable<VideoOverview['stats']> }) {
 function StatusBadges({ item, checks }: { item?: VideoOverview; checks?: YoutubeChecks }) {
   const { cleanup } = useContext(StatusContext);
   if (!item) return null;
-  // First line: the steps bar (CapCut, Exported, Metadata, Thumbnail, Uploaded) and the latest views. Second line, only
+  // First line: the steps bar (CapCut, Exported, Uploaded, Packaging, Pkg Uploaded) and the latest views. Second line, only
   // when there is something: smaller notes worth a look (missing metadata, problems on YouTube, files to clean up).
   const notes = [item.metadataMissing.length > 0 && item.metadataMissing.length < 8, item.link === 'unknown', !!checks?.issues.length, !!checks?.unknown.length, hasCleanup(cleanupParts(item, cleanup))].some(Boolean);
-  return <span className="status-badges"><span className="status-main"><VideoSteps item={item} />{item.stats && <StatsPill stats={item.stats} />}</span>{notes && <span className="status-notes">{item.metadataMissing.length > 0 && item.metadataMissing.length < 8 && <span className="status-pill status-review" title="The newest packaging version's YouTube text is missing these. Add them in View and Compare Packaging.">Missing: {item.metadataMissing.join(', ')}</span>}{item.link === 'unknown' && <span className="status-pill status-unknown" title="The saved link status could not be determined.">YT Unknown</span>}{checks && checks.issues.length > 0 && <span className="status-pill status-review" title="Found by Check Linked Videos on YouTube: something to fix on YouTube itself." aria-label={`On YouTube: ${checks.issues.join(', ')}`}>On <YouTubeIcon />: {checks.issues.join(', ')}</span>}{checks && checks.unknown.length > 0 && <span className="status-pill status-unknown" title={`YouTube could not confirm: ${checks.unknown.join('; ')}`}>Check Incomplete</span>}<CleanupBadge item={item} /></span>}</span>;
+  return <span className="status-badges"><span className="status-main"><VideoSteps item={item} checks={checks} />{item.stats && <StatsPill stats={item.stats} />}</span>{notes && <span className="status-notes">{item.metadataMissing.length > 0 && item.metadataMissing.length < 8 && <span className="status-pill status-review" title="The newest packaging version's YouTube text is missing these. Add them in View and Compare Packaging.">Missing: {item.metadataMissing.join(', ')}</span>}{item.link === 'unknown' && <span className="status-pill status-unknown" title="The saved link status could not be determined.">YT Unknown</span>}{checks && checks.issues.length > 0 && <span className="status-pill status-review" title="Found by Check Linked Videos on YouTube: something to fix on YouTube itself." aria-label={`On YouTube: ${checks.issues.join(', ')}`}>On <YouTubeIcon />: {checks.issues.join(', ')}</span>}{checks && checks.unknown.length > 0 && <span className="status-pill status-unknown" title={`YouTube could not confirm: ${checks.unknown.join('; ')}`}>Check Incomplete</span>}<CleanupBadge item={item} /></span>}</span>;
 }
 function PieceStatus({ path, details = false }: { path: string; details?: boolean }) {
   const { items, checks } = useContext(StatusContext);
@@ -366,7 +367,11 @@ function NoteBox({ note, onDismiss }: { note: Note; onDismiss: () => void }) {
 }
 
 function NodeLink({ node, selected }: { node: ProjectNode; selected: string | null }) {
-  const { focus } = useContext(StatusContext);
+  const { items: overviewItems, checks, focus } = useContext(StatusContext);
+  const youtubeSectionRef = useRef<HTMLDetailsElement>(null);
+  const draftsSectionRef = useRef<HTMLDetailsElement>(null);
+  const compareSectionRef = useRef<HTMLDetailsElement>(null);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   return (
     <a href={linkTo(node.id)} className={`project-link ${node.id === selected && !focus ? 'active' : ''}`}>
       {node.number && <span className="num">{node.number}</span>}
@@ -455,6 +460,24 @@ function ProjectView({
     window.addEventListener(RELATED_PROJECTS_CHANGED, update);
     return () => window.removeEventListener(RELATED_PROJECTS_CHANGED, update);
   }, []);
+
+  // Coming back to the window catches changes made elsewhere, like an export from CapCut.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onFocus = () => {
+      if (document.hidden) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const requested = id;
+        getJson<ProjectViewData>(`/api/project?id=${encodeURIComponent(requested)}`).then(
+          (p) => { if (activeIdRef.current === requested) setProject(p); },
+          () => {},
+        );
+      }, 1200);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => { clearTimeout(timer); window.removeEventListener('focus', onFocus); };
+  }, [id]);
 
   // Picks up what changed in the folders, such as a new packaging version, without emptying the page first.
   const refresh = () => {
@@ -764,29 +787,100 @@ function DeletePackagingVersion({ piece, version, locked, onChanged }: { piece: 
   </>;
 }
 
-/** Starts CapCut and copies the project's name. CapCut can't be told which project to open, so that step is John's. */
 /**
- * At the top of a longform or short with nothing in Exports: export comes first, before the metadata, because
- * uploading to YouTube needs the video file. "Open Exports Folder" makes the folder if it isn't there yet.
+ * At the top of a longform or short: guides John through the next step in order:
+ * Export -> Upload to YouTube -> Generate Packaging (metadata + thumbnail) -> Upload Packaging.
  */
-function ExportFirst({ piece, draft }: { piece: Piece; draft: string }) {
+function PieceNextStepBanner({
+  step,
+  piece,
+  draft,
+  versionLabelText,
+  metadataMissing,
+  hasLocalThumbnail,
+  youtubeIssues,
+  canOpenCompare,
+  onOpenUpload,
+  onOpenYoutubeLink,
+  onOpenGeneratePackaging,
+  onOpenCompare,
+}: {
+  step: PieceNextStep;
+  piece: Piece;
+  draft: string;
+  versionLabelText: string;
+  metadataMissing: string[];
+  hasLocalThumbnail: boolean;
+  youtubeIssues: string[];
+  canOpenCompare: boolean;
+  onOpenUpload: () => void;
+  onOpenYoutubeLink: () => void;
+  onOpenGeneratePackaging: () => void;
+  onOpenCompare: () => void;
+}) {
   const [problem, setProblem] = useState('');
-  const openFolder = () => {
-    setProblem('');
-    postJson('/api/open-exports', { piece: piece.path }).catch((e: Error) => setProblem(e.message));
-  };
+  const noun = piece.kind === 'short' ? 'Short' : 'Video';
+  if (step === 'export') {
+    const openFolder = () => {
+      setProblem('');
+      postJson('/api/open-exports', { piece: piece.path }).catch((e: Error) => setProblem(e.message));
+    };
+    return (
+      <div className="next-step" role="status">
+        <strong>Next Step: Export the {noun}</strong>
+        <p>
+          There's no video in this {piece.kind === 'short' ? "short's" : "video's"} Exports folder yet. Export it from CapCut into that folder first:
+          uploading to YouTube needs the video file, and the Exported step stays empty until then.
+        </p>
+        <div className="next-step-actions">
+          <OpenInCapCut draft={draft} />
+          <button className="text-action" onClick={openFolder}>Open Exports Folder</button>
+        </div>
+        {problem && <p className="error small-text">{problem}</p>}
+      </div>
+    );
+  }
+  if (step === 'upload') {
+    return (
+      <div className="next-step" role="status">
+        <strong>Next Step: Upload to YouTube</strong>
+        <p>
+          The video is exported. Upload it to YouTube{canOpenCompare ? ' under View and Compare Packaging' : ''}, or link an existing YouTube upload, before generating packaging.
+        </p>
+        <div className="next-step-actions">
+          {canOpenCompare && <button type="button" className="text-action" onClick={onOpenUpload}>Open Upload to YouTube</button>}
+          <button type="button" className="text-action" onClick={onOpenYoutubeLink}>Open YouTube Link</button>
+        </div>
+      </div>
+    );
+  }
+  if (step === 'generate-packaging') {
+    const missingParts = [
+      ...(metadataMissing.length > 0 ? [`Metadata (${metadataMissing.join(', ')})`] : []),
+      ...(!hasLocalThumbnail ? ['Thumbnail'] : []),
+    ];
+    return (
+      <div className="next-step" role="status">
+        <strong>Next Step: Generate Packaging</strong>
+        <p>
+          The video is on YouTube. Generate its metadata and thumbnail together under Generate Packaging, then save the chosen packaging into {versionLabelText}.
+          {missingParts.length > 0 && <> Still missing in {versionLabelText}: {missingParts.join('; ')}.</>}
+        </p>
+        <div className="next-step-actions">
+          <button type="button" className="text-action" onClick={onOpenGeneratePackaging}>Open Generate Packaging</button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="next-step" role="status">
-      <strong>Next Step: Export the {piece.kind === 'short' ? 'Short' : 'Video'}</strong>
+      <strong>Next Step: Upload Packaging</strong>
       <p>
-        There's no video in this {piece.kind === 'short' ? "short's" : "video's"} Exports folder yet. Export it from CapCut into that folder before
-        writing the metadata: uploading to YouTube needs the video file, and the Exported step stays empty until then.
+        Packaging is ready in {versionLabelText}, and YouTube still needs updates ({youtubeIssues.join(', ')}). Open View and Compare Packaging to send the metadata and thumbnail to YouTube.
       </p>
       <div className="next-step-actions">
-        <OpenInCapCut draft={draft} />
-        <button className="text-action" onClick={openFolder}>Open Exports Folder</button>
+        <button type="button" className="text-action" onClick={onOpenCompare}>Open View and Compare Packaging</button>
       </div>
-      {problem && <p className="error small-text">{problem}</p>}
     </div>
   );
 }
@@ -865,7 +959,11 @@ function Section({
   detail?: ReactNode;
   children: ReactNode;
 }) {
-  const { focus } = useContext(StatusContext);
+  const { items: overviewItems, checks, focus } = useContext(StatusContext);
+  const youtubeSectionRef = useRef<HTMLDetailsElement>(null);
+  const draftsSectionRef = useRef<HTMLDetailsElement>(null);
+  const compareSectionRef = useRef<HTMLDetailsElement>(null);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   const [open, setOpen] = useState(() => (name === 'longform' && focus ? false : rememberedOpen(name)));
   useEffect(() => {
     if (name === 'shorts' && focus) {
@@ -978,7 +1076,11 @@ function PieceCard({
       window.removeEventListener(LONGFORM_OPENED, close);
     };
   }, [piece.path, piece.kind]);
-  const { focus } = useContext(StatusContext);
+  const { items: overviewItems, checks, focus } = useContext(StatusContext);
+  const youtubeSectionRef = useRef<HTMLDetailsElement>(null);
+  const draftsSectionRef = useRef<HTMLDetailsElement>(null);
+  const compareSectionRef = useRef<HTMLDetailsElement>(null);
+  const [draftsOpen, setDraftsOpen] = useState(false);
   // The link to YouTube, shared by the status line and Local vs YouTube. Nothing is read while the card is closed.
   const link = useYoutubeLink(piece, longformProject, (plain || open) && piece.kind !== 'reel');
   const finishedUpload = link.job?.status === 'done' && link.job.video ? link.job.id : null;
@@ -1032,11 +1134,45 @@ function PieceCard({
     setVersionName(v.name);
     setUnlocked(path);
   };
+  const overviewItem = overviewItems.find((item) => item.path === piece.path);
+  const pieceChecks = checks[piece.path];
+  const hasLocalThumbnail = overviewItem?.localThumbnail ?? !!version?.covers.some((c) => /\.(png|jpe?g)$/i.test(c.name));
+  const nextStep = nextPieceStep({
+    kind: piece.kind,
+    exported: piece.exports.length > 0,
+    uploading: link.job?.status === 'uploading',
+    linked: link.job?.status === 'done' || overviewItem?.link === 'linked',
+    linkKnown: link.jobs !== null || overviewItem?.link === 'linked',
+    hasOverview: !!overviewItem,
+    metadataMissing: overviewItem?.metadataMissing ?? [],
+    hasLocalThumbnail,
+    youtubeIssues: pieceChecks?.issues,
+  });
+  const scrollToDetails = (ref: { current: HTMLDetailsElement | null }, setSectionOpen?: (open: boolean) => void) => {
+    setSectionOpen?.(true);
+    if (ref.current) ref.current.open = true;
+    requestAnimationFrame(() => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
   const contents = (
     <>
-      {piece.kind !== 'reel' && !piece.exports.length && <ExportFirst piece={piece} draft={draft ?? piece.name} />}
+      {nextStep && (
+        <PieceNextStepBanner
+          step={nextStep}
+          piece={piece}
+          draft={draft ?? piece.name}
+          versionLabelText={version ? versionLabel(version.name) : 'the current version'}
+          metadataMissing={overviewItem?.metadataMissing ?? []}
+          hasLocalThumbnail={hasLocalThumbnail}
+          youtubeIssues={pieceChecks?.issues ?? []}
+          canOpenCompare={!!(version && youtubeDoc)}
+          onOpenUpload={() => scrollToDetails(compareSectionRef, setCompareOpen)}
+          onOpenYoutubeLink={() => scrollToDetails(youtubeSectionRef)}
+          onOpenGeneratePackaging={() => scrollToDetails(draftsSectionRef, setDraftsOpen)}
+          onOpenCompare={() => scrollToDetails(compareSectionRef, setCompareOpen)}
+        />
+      )}
       {piece.kind !== 'reel' && (
-        <details className="yt-section">
+        <details ref={youtubeSectionRef} className="yt-section">
           <summary aria-label="YouTube" title="YouTube"><YouTubeIcon /></summary>
           <PieceStatus path={piece.path} details />
           <YouTubeLinkBar piece={piece} link={link} />
@@ -1130,9 +1266,9 @@ function PieceCard({
         </details>
       )}
 
-      {piece.kind !== 'reel' && <DraftsSection key={piece.path} piece={piece.path} drafts={piece.drafts} research={research} onChanged={reloadDocs} />}
+      {piece.kind !== 'reel' && <DraftsSection key={piece.path} piece={piece.path} drafts={piece.drafts} research={research} onChanged={reloadDocs} open={draftsOpen} onToggle={setDraftsOpen} sectionRef={draftsSectionRef} />}
       {version && youtubeDoc && piece.kind !== 'reel' ? (
-        <PackagingCompare key={`${version.path}|${unlocked ?? ''}`} piece={piece} version={version} doc={youtubeDoc} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} link={link} onChanged={onChanged} longform={piece.kind === 'short' ? video : undefined} onDirtyChange={setCompareDirty} choices={compareChoices} setChoices={setCompareChoices} open={compareOpen} setOpen={setCompareOpen} />
+        <PackagingCompare key={`${version.path}|${unlocked ?? ''}`} piece={piece} version={version} doc={youtubeDoc} locked={locked} unlocked={unlocked} onToggleLock={toggleLock} link={link} onChanged={onChanged} longform={piece.kind === 'short' ? video : undefined} onDirtyChange={setCompareDirty} choices={compareChoices} setChoices={setCompareChoices} open={compareOpen} setOpen={setCompareOpen} sectionRef={compareSectionRef} />
       ) : (
         <details className="yt-section">
           <summary>View and Compare Packaging</summary>
