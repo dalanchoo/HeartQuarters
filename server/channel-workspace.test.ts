@@ -63,7 +63,10 @@ it('shows channel totals and each video’s own reported reach window', () => {
 it('finds playable exports and the transcript by linked video and checks the requested ID', async () => {
   await expect(channelVideoDetail('abcdefghijk')).resolves.toEqual({
     piece: 'Video/Longform',
-    exports: [{ name: 'Video.mp4', path: 'Video/Longform/Exports/Video.mp4', size: 7, modified: expect.any(Number) }],
+    exports: [{
+      name: 'Video.mp4', path: 'Video/Longform/Exports/Video.mp4', size: 7, modified: expect.any(Number),
+      captions: { name: 'Captions.srt', path: 'Video/Longform/Subtitles/Captions.srt', size: 19, modified: expect.any(Number) },
+    }],
     transcript: { source: 'transcript', text: 'A local transcript.' },
   });
   await expect(channelVideoDetail('lmnopqrstuv')).resolves.toEqual({ piece: null, exports: [], transcript: null });

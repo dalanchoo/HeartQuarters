@@ -9,10 +9,9 @@ describe('YouTube cut timeline', () => {
     { startSeconds: 90, endSeconds: 100 },
   ]);
 
-  it('starts after the opening trim and skips consecutive removed ranges in either direction', () => {
+  it('starts after the opening trim and skips consecutive removed ranges during playback', () => {
     expect(cutSeek(0, kept)).toEqual({ time: 10, finished: false });
     expect(cutSeek(30, kept)).toEqual({ time: 50, finished: false });
-    expect(cutSeek(49, kept, true)).toEqual({ time: 29.96, finished: false });
     expect(cutSeek(20, kept)).toEqual({ time: 20, finished: false });
   });
 

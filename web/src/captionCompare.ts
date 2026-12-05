@@ -4,19 +4,19 @@ import { metadataDiff, type DiffPart } from './metadataDiff';
 
 export interface Cue { start: number; end: number; text: string }
 
-const TIME = /(\d+):(\d\d):(\d\d)[,.](\d{1,3})\s*-->\s*(\d+):(\d\d):(\d\d)[,.](\d{1,3})/;
+const TIME = /^(?:(\d+):)?(\d\d):(\d\d)[,.](\d{1,3})\s*(?:-->|,)\s*(?:(\d+):)?(\d\d):(\d\d)[,.](\d{1,3})/;
 const seconds = (h: string, m: string, s: string, ms: string) => +h * 3600 + +m * 60 + +s + +ms.padEnd(3, '0') / 1000;
 
-/** The cues of an .srt or .vtt: when each shows, and its words on one line. */
+/** The cues of an SRT, VTT, or SBV file, with the text on one line. */
 export function parseCues(text: string): Cue[] {
   const cues: Cue[] = [];
   const lines = text.replace(/^﻿/, '').split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    const m = TIME.exec(lines[i]);
+    const m = TIME.exec(lines[i].trim());
     if (!m) continue;
     const words: string[] = [];
     for (i++; i < lines.length && lines[i].trim(); i++) words.push(lines[i].trim());
-    cues.push({ start: seconds(m[1], m[2], m[3], m[4]), end: seconds(m[5], m[6], m[7], m[8]), text: words.join(' ') });
+    cues.push({ start: seconds(m[1] ?? '0', m[2], m[3], m[4]), end: seconds(m[5] ?? '0', m[6], m[7], m[8]), text: words.join(' ') });
   }
   return cues;
 }

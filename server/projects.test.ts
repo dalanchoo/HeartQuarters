@@ -14,10 +14,14 @@ beforeAll(() => {
     '--- LONGFORM TEMPLATE/Packaging/V01/YouTube.md': '',
     'Claude + CapCut/notes.txt': '',
     '022 - Worth Telling Them/Longform/Exports/022.mp4': 'video',
+    '022 - Worth Telling Them/Longform/Subtitles/022-captions.srt': 'Local captions',
+    '022 - Worth Telling Them/Longform/Exports/022.srt': 'Export sidecar',
     '022 - Worth Telling Them/Longform/Packaging/Legacy/Metadata/YouTube.md': 'old',
     '022 - Worth Telling Them/Longform/Packaging/V05_Shock/YouTube.md': 'v5',
     '022 - Worth Telling Them/Longform/Packaging/V05_Shock/Thumbnail.png': 'png',
     '022 - Worth Telling Them/Longform/Packaging/V10/YouTube.md': 'v10',
+    '022 - Worth Telling Them/Longform/Packaging/V10/YouTube Cut.srt': 'Published captions',
+    '022 - Worth Telling Them/Longform/Packaging/V10/Removed Captions.srt': 'Removed words',
     '022 - Worth Telling Them/Longform/Packaging/V10/YouTube Cuts.json': JSON.stringify({
       sourceExport: 'Exports/022.mp4', sourceDurationSeconds: 100,
       removed: [{ startSeconds: 0, endSeconds: 10 }, { startSeconds: 30, endSeconds: 40 }],
@@ -58,10 +62,16 @@ afterAll(() => {
 describe('listProjects', () => {
   it('returns playback cuts only for the version with valid ranges and a matching export', () => {
     const piece = readProject('022 - Worth Telling Them').videos[0].pieces[0];
-    expect(piece.versions.find((v) => v.name === 'V10')?.youtubeCut).toEqual({
+    expect(piece.exports[0]).toMatchObject({
+      captions: { name: '022-captions.srt' },
+      exportCaptions: { name: '022.srt' },
+    });
+    expect(piece.versions.find((v) => v.name === 'V10')?.youtubeCut).toMatchObject({
       sourcePath: '022 - Worth Telling Them/Longform/Exports/022.mp4',
       sourceDurationSeconds: 100,
       removed: [{ startSeconds: 0, endSeconds: 10 }, { startSeconds: 30, endSeconds: 40 }],
+      publishedCaptions: { name: 'YouTube Cut.srt' },
+      removedCaptions: { name: 'Removed Captions.srt' },
     });
     expect(piece.versions.find((v) => v.name === 'V02')?.youtubeCut).toBeUndefined();
     expect(piece.versions.find((v) => v.name === 'V05_Shock')?.youtubeCut).toBeUndefined();

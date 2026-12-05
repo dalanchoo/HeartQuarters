@@ -95,7 +95,8 @@ function ChannelVideoView({ id, video }: { id: string; video?: ChannelVideo }) {
       <summary>Published Packaging</summary>
       {video ? <p>{video.title}</p> : <p className="muted">Refresh YouTube Data to show the published title and thumbnail.</p>}
       {(poster || !!detail?.exports.length) && <div className={`channel-video-preview${video?.kind === 'short' ? ' channel-video-preview--short' : ''}`}>
-        <VideoPreview exports={detail?.exports ?? []} covers={[]} poster={poster} />
+        <VideoPreview exports={detail?.exports ?? []} covers={[]} poster={poster} cut={detail?.cut}
+          captionCuts={detail?.cut ? [detail.cut.details] : undefined} />
       </div>}
       {detail && !detail.exports.length && <p className="muted small-text">No local video export is available.</p>}
     </details>

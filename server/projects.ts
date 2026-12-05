@@ -18,6 +18,7 @@ import { applyRoundPackaging, roundNumber, type RoundPackaging } from './round-p
 const VIDEO_EXTS = new Set(['.mp4', '.mov', '.mkv', '.webm']);
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const DOC_EXTS = new Set(['.md', '.txt']);
+const CAPTION_EXTS = new Set(['.srt', '.vtt', '.sbv']);
 /** Each packaging version's notes: what it tried, where it came from. Shown in its own box, not as a platform's file. */
 export const NOTES_FILE = 'Notes.md';
 const PROJECT_RE = /^(\d+)\s*[-–]\s*(.+)$/; // "022 - Worth Telling Them" (hyphen or en-dash)
@@ -37,10 +38,17 @@ export interface RemovedRange {
   endSeconds: number;
 }
 
+export interface VideoExport extends FileRef {
+  captions?: FileRef;
+  exportCaptions?: FileRef;
+}
+
 export interface YoutubeCut {
   sourcePath: string;
   sourceDurationSeconds: number;
   removed: RemovedRange[];
+  publishedCaptions?: FileRef;
+  removedCaptions?: FileRef;
 }
 
 export interface PackagingVersion {
@@ -189,7 +197,7 @@ export interface Piece {
   versions: PackagingVersion[];
   /** Packaging\Drafts, or null when there's none yet. */
   drafts: Drafts | null;
-  exports: FileRef[];
+  exports: VideoExport[];
 }
 
 export interface Video {
@@ -257,9 +265,28 @@ function filesIn(dir: string, exts: Set<string>, checkFile = (file: string) => f
   }
 }
 
-export function projectExports(piece: string): FileRef[] {
+export function projectExports(piece: string): VideoExport[] {
   try {
-    return filesIn(safeResolve('projects', path.join(piece, 'Exports')), VIDEO_EXTS, readable);
+    const dir = safeResolve('projects', piece);
+    const exportsDir = path.join(dir, 'Exports');
+    const exports = filesIn(exportsDir, VIDEO_EXTS, readable);
+    const sidecars = filesIn(exportsDir, CAPTION_EXTS, readable);
+    const subtitles = filesIn(path.join(dir, 'Subtitles'), CAPTION_EXTS, readable);
+    const preferred = (files: FileRef[]) => ['.srt', '.vtt', '.sbv']
+      .flatMap((ext) => files.filter((file) => path.extname(file.name).toLowerCase() === ext))[0];
+    const stem = (file: FileRef) => path.parse(file.name).name.toLowerCase();
+    return exports.map((file) => {
+      const name = stem(file);
+      const matching = subtitles.filter((caption) => [name, name + '-captions'].includes(stem(caption)));
+      const conventional = subtitles.filter((caption) => stem(caption).endsWith('-captions'));
+      const candidates = conventional.length ? conventional : subtitles;
+      const fallback = exports.length === 1 && new Set(candidates.map(stem)).size === 1 ? candidates : [];
+      return {
+        ...file,
+        captions: preferred(matching.length ? matching : fallback),
+        exportCaptions: preferred(sidecars.filter((caption) => stem(caption) === name)),
+      };
+    });
   } catch { return []; }
 }
 
@@ -321,15 +348,35 @@ function readYoutubeCut(folder: string, exports: FileRef[]): YoutubeCut | undefi
       lastEnd = range.endSeconds;
     }
     if (removedSeconds >= duration) return;
-    return { sourcePath: source.path, sourceDurationSeconds: duration, removed: cut.removed };
+    const captions = filesIn(folder, CAPTION_EXTS, readable);
+    const publishedCaptions = captions.find((file) => file.name.toLowerCase() === 'youtube cut.srt');
+    const removedCaptions = captions.find((file) => file.name.toLowerCase() === 'removed captions.srt');
+    return {
+      sourcePath: source.path, sourceDurationSeconds: duration, removed: cut.removed,
+      ...(publishedCaptions && { publishedCaptions }), ...(removedCaptions && { removedCaptions }),
+    };
   } catch {
     return;
   }
 }
 
+export function latestYoutubeCut(piece: string, exports: VideoExport[]) {
+  if (!exports.length) return;
+  try {
+    const packaging = safeResolve('projects', path.join(piece, 'Packaging'));
+    const versions = subfolders(packaging).filter((name) => /^V\d+/i.test(name))
+      .sort((a, b) => versionOrder(b) - versionOrder(a));
+    for (const name of versions) {
+      const folder = path.join(packaging, name);
+      const details = readYoutubeCut(folder, exports);
+      if (details) return { versionPath: rel(folder), details };
+    }
+  } catch { return; }
+}
+
 function readPiece(dir: string, kind: Piece['kind'], name: string): Piece {
   const packagingRoot = path.join(dir, 'Packaging');
-  const exports = filesIn(path.join(dir, 'Exports'), VIDEO_EXTS);
+  const exports = projectExports(rel(dir));
   const versions = subfolders(packagingRoot)
     .filter((v) => /^[VD]\d+/i.test(v) || v.toLowerCase() === 'legacy')
     .sort((a, b) => versionOrder(a) - versionOrder(b))

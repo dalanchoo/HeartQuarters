@@ -945,7 +945,8 @@ function PieceCard({
         <div className={`piece-body${piece.kind === 'short' ? ' piece-body--short' : ''}`}>
           <div className="piece-media">
             <VideoPreview key={piece.path} exports={piece.exports} covers={version?.covers ?? []}
-              cut={version?.youtubeCut ? { versionPath: version.path, details: version.youtubeCut } : undefined} />
+              cut={version?.youtubeCut ? { versionPath: version.path, details: version.youtubeCut } : undefined}
+              captionCuts={piece.versions.map((item) => item.youtubeCut).filter((item) => item !== undefined).reverse()} />
             <div className="versions piece-actions">
               {piece.kind !== 'reel' && <OpenInCapCut draft={draft ?? piece.name} />}
               <button className="text-action" onClick={() => openInExplorer('projects', piece.path)}>Open {piece.kind === 'short' ? 'Short' : 'Video'} Folder</button>

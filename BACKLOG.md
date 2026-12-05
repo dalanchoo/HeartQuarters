@@ -15,6 +15,8 @@ Automation levels:
 
 ## Current Focus and Decisions
 
+- **Reviewing removed footage (John, 2026-12-05).** The Video Player has a Captions toggle that stays with the player in Full Screen and Pop Out. In YouTube Cut, the original timeline can scrub into removed ranges. Play Through Cuts includes that footage, with a red hatched border and a Removed Section label. Pop-out controls are sized for the separate window. Five older cut versions have locally transcribed `Removed Captions.srt` in original export time. 022 already has original export captions in `Subtitles`.
+
 - **YouTube cut playback (John, 2026-12-05).** A longform version with a cut record offers Original and YouTube Cut in the Video Player. Cut playback uses the named local export, marks the removed ranges on its original timeline, and shows elapsed time in the shortened cut. The cut player's Full Screen and supported Pop Out modes keep the timeline with the video.
 
 - **Packaging dates on the selected longform version (John, 2026-12-05).** Show YouTube title and thumbnail dates beneath the version filmstrip, above Notes. Read the dates from the version's existing notes, label possible matches, and distinguish saved snapshots from dated packaging changes.

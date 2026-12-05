@@ -5,11 +5,13 @@ function setup(connected = true) {
   const style = { tagName: 'STYLE' };
   const link = { tagName: 'LINK', href: 'http://localhost/assets/player.css' };
   const home = { isConnected: connected, append: vi.fn() };
-  const host = { ownerDocument: { head: { querySelectorAll: () => [style, link] } } };
+  const host = { ownerDocument: { baseURI: 'http://localhost/', head: { querySelectorAll: () => [style, link] } } };
   const nextDocument = {
     title: '',
     importNode: vi.fn((node: typeof style | typeof link) => ({ tagName: node.tagName })),
-    head: { append: vi.fn() },
+    createElement: vi.fn(() => ({ href: '' })),
+    head: { append: vi.fn(), prepend: vi.fn() },
+    documentElement: { classList: { add: vi.fn() } },
     body: { classList: { add: vi.fn() }, append: vi.fn() },
   };
   const popup = Object.assign(new EventTarget(), { document: nextDocument });
@@ -22,6 +24,7 @@ describe('cut player pop-out', () => {
   it('carries styles and returns the same player exactly once when closed', () => {
     const { host, home, popup, nextDocument, onReturn } = setup();
     expect(nextDocument.head.append).toHaveBeenCalledWith({ tagName: 'LINK', href: 'http://localhost/assets/player.css' });
+    expect(nextDocument.head.prepend).toHaveBeenCalledWith({ href: 'http://localhost/' });
     expect(nextDocument.body.append).toHaveBeenCalledWith(host);
     popup.dispatchEvent(new Event('pagehide'));
     popup.dispatchEvent(new Event('pagehide'));

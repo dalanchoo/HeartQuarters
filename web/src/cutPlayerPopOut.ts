@@ -3,6 +3,7 @@ type DocumentPictureInPicture = {
 };
 
 export function cutPlayerPopOut() {
+  if (typeof window === 'undefined') return;
   return (window as Window & { documentPictureInPicture?: DocumentPictureInPicture }).documentPictureInPicture;
 }
 
@@ -16,6 +17,10 @@ export function moveCutPlayer(player: HTMLElement, home: HTMLElement, popup: Win
     target.head.append(copy);
   }
   target.title = 'HeartQuarters Video Player';
+  const base = target.createElement('base');
+  base.href = source.baseURI;
+  target.head.prepend(base);
+  target.documentElement.classList.add('cut-player-window');
   target.body.classList.add('cut-player-window');
   popup.addEventListener('pagehide', () => {
     if (!home.isConnected) return;
